@@ -8,9 +8,11 @@ import { motionToolSchemas, executeMotionTool } from './tools/motion-tools'
 import { gitToolSchemas, executeGitTool } from './tools/git-tools'
 import { auditToolSchemas, executeAuditTool } from './tools/audit-tools'
 import { presenterToolSchemas, executePresenterTool } from './tools/presenter-tools'
+import { createToolSession } from './engine/session'
+import type { ToolContext, ToolInput, ToolOutcome, ToolResult } from './engine/types'
 
 // ─────────────────────────────────────────────────────────────────
-// Aggregated Tool Schemas (sent to server / streamText)
+// Aggregated Tool Schemas (sent to server / streamText / MCP)
 // ─────────────────────────────────────────────────────────────────
 
 export const agentToolSchemas = {
@@ -27,44 +29,37 @@ export const agentToolSchemas = {
 }
 
 export type AgentToolName = keyof typeof agentToolSchemas
-
-type ToolResult = { success: boolean; [key: string]: unknown }
+export type { ToolInput, ToolOutcome, ToolResult }
 
 // ─────────────────────────────────────────────────────────────────
-// Central Tool Executor — dispatches to domain executors
+// Pure engine entry point — NO editor store, NO browser globals.
+// Shared by the in-app Copilot (via execute-in-editor.ts) and server-side agents.
 // ─────────────────────────────────────────────────────────────────
 
-export async function executeAgentTool(toolName: AgentToolName, args: Record<string, unknown>): Promise<ToolResult> {
-  if (toolName in slideToolSchemas) {
-    return executeSlideTool(toolName, args)
-  }
-  if (toolName in elementToolSchemas) {
-    return executeElementTool(toolName, args)
-  }
-  if (toolName in diagramToolSchemas) {
-    return executeDiagramTool(toolName, args)
-  }
-  if (toolName in animationToolSchemas) {
-    return executeAnimationTool(toolName, args)
-  }
-  if (toolName in deckSynthesisToolSchemas) {
-    return executeDeckSynthesisTool(toolName as any, args)
-  }
-  if (toolName in themeToolSchemas) {
-    return executeThemeTool(toolName as any, args)
-  }
-  if (toolName in motionToolSchemas) {
-    return executeMotionTool(toolName as any, args)
-  }
-  if (toolName in gitToolSchemas) {
-    return executeGitTool(toolName as any, args)
-  }
-  if (toolName in auditToolSchemas) {
-    return executeAuditTool(toolName as any, args)
-  }
-  if (toolName in presenterToolSchemas) {
-    return executePresenterTool(toolName as any, args)
-  }
-
+async function dispatch(ctx: ToolContext, toolName: AgentToolName, args: Record<string, unknown>): Promise<ToolResult> {
+  if (toolName in slideToolSchemas) return executeSlideTool(ctx, toolName, args)
+  if (toolName in elementToolSchemas) return executeElementTool(ctx, toolName, args)
+  if (toolName in diagramToolSchemas) return executeDiagramTool(ctx, toolName, args)
+  if (toolName in animationToolSchemas) return executeAnimationTool(ctx, toolName, args)
+  if (toolName in deckSynthesisToolSchemas) return executeDeckSynthesisTool(ctx, toolName as any, args)
+  if (toolName in themeToolSchemas) return executeThemeTool(ctx, toolName as any, args)
+  if (toolName in motionToolSchemas) return executeMotionTool(ctx, toolName as any, args)
+  if (toolName in gitToolSchemas) return executeGitTool(ctx, toolName as any, args)
+  if (toolName in auditToolSchemas) return executeAuditTool(ctx, toolName as any, args)
+  if (toolName in presenterToolSchemas) return executePresenterTool(ctx, toolName as any, args)
   return { success: false, error: `Unknown tool: ${toolName}` }
+}
+
+/**
+ * Apply one agent tool to an immutable project. Never mutates `input`.
+ * Returns the next project, the tool result, and host-side effects to perform.
+ */
+export async function applyAgentTool(
+  input: ToolInput,
+  toolName: AgentToolName,
+  args: Record<string, unknown>,
+): Promise<ToolOutcome> {
+  const { ctx, finish } = createToolSession(input)
+  const result = await dispatch(ctx, toolName, args)
+  return finish(result)
 }
