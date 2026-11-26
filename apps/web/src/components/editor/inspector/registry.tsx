@@ -1,4 +1,4 @@
-import type { TextContent, CodeContent, ShapeContent, LineContent, ChartContent, SectionContent, SceneElement, HotspotContent } from '@motionslides/shared'
+import type { TextContent, CodeContent, ShapeContent, LineContent, ChartContent, SectionContent, SceneElement, HotspotContent, TableContent } from '@motionslides/shared'
 import { TextSection } from './text-section'
 import { CodeSection } from './code-section'
 import { ShapeSection } from './shape-section'
@@ -6,6 +6,7 @@ import { LineSection } from './line-section'
 import { ChartSection } from './chart-section'
 import { SectionSection } from './section-section'
 import { HotspotSection } from './hotspot-section'
+import { TableSection } from './table-section'
 
 export interface InspectorSectionProps {
   element: SceneElement
@@ -57,6 +58,12 @@ export const INSPECTOR_REGISTRY: Record<string, React.ComponentType<InspectorSec
     <HotspotSection
       content={props.element.content as HotspotContent}
       onUpdate={(c) => props.onUpdate({ content: { ...(props.element.content as HotspotContent), ...c } })}
+    />
+  ),
+  table: (props) => (
+    <TableSection
+      content={props.element.content as TableContent}
+      onUpdate={(c) => props.onUpdate({ content: { ...(props.element.content as TableContent), ...c } })}
     />
   ),
 }
