@@ -1,6 +1,11 @@
-import React from 'react'
+import React, { useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
-import type { LineContent, SceneElement } from '@motionslides/shared'
+import type {
+  LineContent,
+  LineFlowAnimation,
+  LineFlowSpeed,
+  SceneElement,
+} from '@motionslides/shared'
 import { useMotionContext } from '@/context/motion-context'
 import { CODE_PHASE } from '@/lib/motion-engine'
 import { useLineEditing } from '@/hooks/use-line-editing'
@@ -16,9 +21,145 @@ import {
   buildRoundedPath,
 } from './line-helpers'
 
-interface Props { 
-  element: SceneElement 
+interface Props {
+  element: SceneElement
   isSelected?: boolean
+}
+
+const FLOW_PERIOD_MS: Record<LineFlowSpeed, number> = {
+  slow: 2000,
+  normal: 1000,
+  fast: 500,
+}
+
+interface AnimatedConnectorPathProps {
+  d: string
+  color: string
+  strokeWidth: number
+  style?: 'solid' | 'dashed' | 'dotted'
+  markerEnd?: string
+  markerStart?: string
+  flowAnimation?: LineFlowAnimation
+  flowSpeed?: LineFlowSpeed
+  transition: Record<string, unknown>
+}
+
+function AnimatedConnectorPath({
+  d,
+  color,
+  strokeWidth,
+  style,
+  markerEnd,
+  markerStart,
+  flowAnimation = 'none',
+  flowSpeed = 'normal',
+  transition,
+}: AnimatedConnectorPathProps) {
+  const pathRef = useRef<SVGPathElement>(null)
+  const haloRef = useRef<SVGCircleElement>(null)
+  const orbRef = useRef<SVGCircleElement>(null)
+
+  const isDashFlow =
+    flowAnimation === 'forward' ||
+    flowAnimation === 'reverse' ||
+    flowAnimation === 'dash-and-packet'
+  const hasPacket = flowAnimation === 'packet' || flowAnimation === 'dash-and-packet'
+  const isReverse = flowAnimation === 'reverse'
+
+  const dashPeriod = style === 'dotted' ? 8 : 16
+  const strokeDasharray = isDashFlow
+    ? style === 'dotted'
+      ? '2 6'
+      : '10 6'
+    : style === 'dashed'
+      ? '8 5'
+      : style === 'dotted'
+        ? '2 4'
+        : undefined
+
+  useEffect(() => {
+    const pathEl = pathRef.current
+    if (!pathEl || flowAnimation === 'none') {
+      if (pathEl) pathEl.style.strokeDashoffset = ''
+      return
+    }
+
+    const periodMs = FLOW_PERIOD_MS[flowSpeed] ?? FLOW_PERIOD_MS.normal
+    const dashShift = dashPeriod * 3
+    let rafId = 0
+
+    const updateFrame = () => {
+      const now = performance.now()
+      const progress = (now % periodMs) / periodMs
+
+      if (isDashFlow && pathRef.current) {
+        const offset = (isReverse ? 1 : -1) * progress * dashShift
+        pathRef.current.style.strokeDashoffset = `${offset}`
+      }
+
+      if (hasPacket && pathRef.current) {
+        try {
+          const totalLen = pathRef.current.getTotalLength()
+          if (totalLen > 0) {
+            const pt = pathRef.current.getPointAtLength(progress * totalLen)
+            if (haloRef.current) {
+              haloRef.current.setAttribute('cx', `${pt.x}`)
+              haloRef.current.setAttribute('cy', `${pt.y}`)
+            }
+            if (orbRef.current) {
+              orbRef.current.setAttribute('cx', `${pt.x}`)
+              orbRef.current.setAttribute('cy', `${pt.y}`)
+            }
+          }
+        } catch {
+          // Ignore transient invalid path geometry during intermediate renders
+        }
+      }
+
+      rafId = requestAnimationFrame(updateFrame)
+    }
+
+    updateFrame()
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId)
+    }
+  }, [flowAnimation, flowSpeed, dashPeriod, isDashFlow, hasPacket, isReverse, d])
+
+  return (
+    <>
+      <motion.path
+        ref={pathRef}
+        d={d}
+        fill="none"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeDasharray={strokeDasharray}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        markerEnd={markerEnd}
+        markerStart={markerStart}
+        animate={{ d, stroke: color, strokeWidth }}
+        transition={transition}
+      />
+      {hasPacket && (
+        <g style={{ pointerEvents: 'none' }}>
+          <circle
+            ref={haloRef}
+            r={Math.max(5.5, strokeWidth * 2.6)}
+            fill={color}
+            opacity={0.28}
+          />
+          <circle
+            ref={orbRef}
+            r={Math.max(2.8, strokeWidth * 1.35)}
+            fill="#ffffff"
+            stroke={color}
+            strokeWidth={1.5}
+          />
+        </g>
+      )}
+    </>
+  )
 }
 
 export function LineElement({ element, isSelected }: Props) {
@@ -55,7 +196,7 @@ export function LineElement({ element, isSelected }: Props) {
   const isFork = content.lineType === 'branching'
   const mainD = content.customPath || buildLinePath(w, h, { ...content, branches: undefined })
   const labelPos = getLabelPosition(w, h, content)
-  
+
   return (
     <svg
       viewBox={`-50 -50 ${w + 100} ${h + 100}`}
@@ -80,21 +221,15 @@ export function LineElement({ element, isSelected }: Props) {
             strokeWidth={Math.max(24, content.strokeWidth * 4)}
             style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
           />
-          <motion.path
+          <AnimatedConnectorPath
             d={mainD}
-            fill="none"
-            stroke={content.color}
+            color={content.color}
             strokeWidth={content.strokeWidth}
-            strokeDasharray={
-              content.style === 'dashed' ? '8 5'
-              : content.style === 'dotted' ? '2 4'
-              : undefined
-            }
-            strokeLinecap="round"
-            strokeLinejoin="round"
+            style={content.style}
             markerEnd={content.arrow !== 'none' ? `url(#arrow-end-${sanitizeId(content.color)})` : undefined}
             markerStart={content.arrow === 'both' ? `url(#arrow-start-${sanitizeId(content.color)})` : undefined}
-            animate={{ d: mainD, stroke: content.color, strokeWidth: content.strokeWidth }}
+            flowAnimation={content.flowAnimation}
+            flowSpeed={content.flowSpeed}
             transition={pathTransition}
           />
           {isEditing ? (
@@ -128,10 +263,10 @@ export function LineElement({ element, isSelected }: Props) {
             </foreignObject>
           ) : (
             content.label && (
-              <LabelGroup 
-                text={content.label} 
-                x={labelPos.x} 
-                y={labelPos.y} 
+              <LabelGroup
+                text={content.label}
+                x={labelPos.x}
+                y={labelPos.y}
                 fontSize={content.labelFontSize || 10}
               />
             )
@@ -144,7 +279,7 @@ export function LineElement({ element, isSelected }: Props) {
         const by = toSafeNum(b.y) * h
         const x1 = toSafeNum(content.x1) * w
         const y1 = toSafeNum(content.y1) * h
-        
+
         const branchContent: LineContent = {
           ...content,
           startConnection: content.startConnection,
@@ -152,17 +287,19 @@ export function LineElement({ element, isSelected }: Props) {
         }
         const branchPoints = buildElbowPoints(x1, y1, bx, by, branchContent)
         const branchD = buildRoundedPath(branchPoints, 16)
-        
+
         const branchColor = b.color || content.color
         const branchStyle = b.style || content.style
         const hasArrow = b.arrow === 'end' || (b.arrow === undefined && content.arrow !== 'none')
+        const branchFlow = b.flowAnimation ?? content.flowAnimation
+        const branchSpeed = b.flowSpeed ?? content.flowSpeed
 
         const branchMid = getPathMidpoint(branchPoints)
         const lx = branchMid.x
         const ly = branchMid.y
 
         return (
-          <React.Fragment key={i}>
+          <React.Fragment key={b.id ?? i}>
             <path
               d={branchD}
               fill="none"
@@ -170,34 +307,28 @@ export function LineElement({ element, isSelected }: Props) {
               strokeWidth={Math.max(24, content.strokeWidth * 4)}
               style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
             />
-            <motion.path
+            <AnimatedConnectorPath
               d={branchD}
-              fill="none"
-              stroke={branchColor}
+              color={branchColor}
               strokeWidth={content.strokeWidth}
-              strokeDasharray={
-                branchStyle === 'dashed' ? '8 5'
-                : branchStyle === 'dotted' ? '2 4'
-                : undefined
-              }
-              strokeLinecap="round"
-              strokeLinejoin="round"
+              style={branchStyle}
               markerEnd={hasArrow ? `url(#arrow-end-${sanitizeId(branchColor)})` : undefined}
-              animate={{ d: branchD, stroke: branchColor, strokeWidth: content.strokeWidth }}
+              flowAnimation={branchFlow}
+              flowSpeed={branchSpeed}
               transition={pathTransition}
             />
             {b.label && (
-              <LabelGroup 
-                text={b.label} 
-                x={lx} 
-                y={ly} 
+              <LabelGroup
+                text={b.label}
+                x={lx}
+                y={ly}
                 fontSize={b.labelFontSize || content.labelFontSize || 10}
               />
             )}
           </React.Fragment>
         )
       })}
-      
+
       {isSelected && (
         <rect
           x={-10}
