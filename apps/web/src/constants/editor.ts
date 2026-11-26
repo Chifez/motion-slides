@@ -158,3 +158,65 @@ export const CHART_TYPE_OPTIONS = [
   { value: 'area', label: 'Area', icon: '△' },
   { value: 'pie', label: 'Pie', icon: '○' },
 ] as const
+
+export const DEFAULT_TABLE_ELEMENT = {
+  type: 'table' as const,
+  position: { x: 240, y: 190 },
+  size: { width: 800, height: 280 },
+  rotation: 0,
+  opacity: 1,
+  zIndex: 10,
+  animation: 'fade-in' as const,
+  animationDelay: 0,
+  content: {
+    title: 'Service SLA Matrix',
+    subtitle: 'us-east-1 · Production',
+    variant: 'bordered' as const,
+    dimUnfocused: true,
+    fontSize: 13,
+    columns: [
+      { id: 'tier', header: 'Service Tier', align: 'left' as const, widthWeight: 1.4 },
+      { id: 'latency', header: 'Latency (p99)', align: 'right' as const, widthWeight: 1 },
+      { id: 'throughput', header: 'Throughput', align: 'right' as const, widthWeight: 1 },
+      { id: 'status', header: 'SLA Status', align: 'center' as const, widthWeight: 1 },
+    ],
+    rows: [
+      {
+        id: 'row-edge',
+        cells: {
+          tier: { text: 'Edge Gateway', mono: false },
+          latency: { text: '14 ms', mono: true },
+          throughput: { text: '48.2k req/s', mono: true },
+          status: { text: 'Healthy', badge: 'Healthy', tone: 'success' as const },
+        },
+      },
+      {
+        id: 'row-core',
+        cells: {
+          tier: { text: 'Core Compute API', mono: false },
+          latency: { text: '38 ms', mono: true },
+          throughput: { text: '21.6k req/s', mono: true },
+          status: { text: 'Optimal', badge: 'Optimal', tone: 'info' as const },
+        },
+      },
+      {
+        id: 'row-batch',
+        cells: {
+          tier: { text: 'Ingest Workers', mono: false },
+          latency: { text: '185 ms', mono: true },
+          throughput: { text: '9.4k jobs/s', mono: true },
+          status: { text: 'Degraded', badge: 'Degraded', tone: 'warning' as const },
+        },
+      },
+      {
+        id: 'row-replica',
+        cells: {
+          tier: { text: 'Read Replica Pool', mono: false },
+          latency: { text: '22 ms', mono: true },
+          throughput: { text: '31.0k req/s', mono: true },
+          status: { text: 'Healthy', badge: 'Healthy', tone: 'success' as const },
+        },
+      },
+    ],
+  },
+}
