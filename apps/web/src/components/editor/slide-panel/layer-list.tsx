@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Type, Code2, Square, Minus, BarChart3, Lock, Unlock, Trash2, Combine, ChevronDown, ChevronRight } from 'lucide-react'
+import { Type, Code2, Square, Minus, BarChart3, Lock, Unlock, Trash2, Combine, ChevronDown, ChevronRight, Table2 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useEditorStore } from '@/store/editor-store'
 import { useIsMobile } from '@/hooks/use-media-query'
@@ -75,6 +75,7 @@ function ElementIcon({ type }: { type: SceneElement['type'] }) {
     case 'shape': return <Square size={9} className={cls} />
     case 'line': return <Minus size={9} className={cls} />
     case 'chart': return <BarChart3 size={9} className={cls} />
+    case 'table': return <Table2 size={9} className={cls} />
     default: return <Square size={9} className={cls} />
   }
 }
@@ -88,6 +89,7 @@ function elementLabel(el: SceneElement): string {
     case 'code': return (el.content as { language: string }).language || 'Code'
     case 'shape': return (el.content as { shapeType: string }).shapeType || 'Shape'
     case 'line': return 'Line'
+    case 'table': return (el.content as { title?: string }).title?.trim() || 'Table'
     default: return el.type
   }
 }

@@ -6,8 +6,16 @@ import { LineElement } from './elements/line-element'
 import { ChartElement } from './elements/chart-element'
 import { SectionElement } from './elements/section-element'
 import { HotspotElement } from './elements/hotspot-element'
+import { TableElement } from './elements/table-element'
 
-import type { HotspotContent, CodeContent, ShapeContent, ChartContent, SectionContent } from '@motionslides/shared'
+import type {
+  HotspotContent,
+  CodeContent,
+  ShapeContent,
+  ChartContent,
+  SectionContent,
+  TableContent,
+} from '@motionslides/shared'
 
 interface Props {
   element: any
@@ -23,6 +31,7 @@ export const ElementRenderer = memo(function ElementRenderer({ element, isSelect
     case 'chart': return <ChartElement content={element.content as ChartContent} />
     case 'section': return <SectionElement element={element} content={element.content as SectionContent} />
     case 'hotspot': return <HotspotElement content={element.content as HotspotContent} elementId={element.id} pulseEffect={element.pulseEffect} />
+    case 'table': return <TableElement element={element} content={element.content as TableContent} isSelected={isSelected} />
     default: return null
   }
 })
