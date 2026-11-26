@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react'
-import { Plus, Type, Code2, Shapes, Minus, BarChart3, ChevronRight } from 'lucide-react'
+import { Plus, Type, Code2, Shapes, Minus, BarChart3, ChevronRight, Table2 } from 'lucide-react'
 import { useEditorStore } from '@/store/editor-store'
 import { uuid } from '@/lib/uuid'
 import {
@@ -8,6 +8,7 @@ import {
   DEFAULT_SHAPE_ELEMENT,
   DEFAULT_LINE_ELEMENT,
   DEFAULT_CHART_ELEMENT,
+  DEFAULT_TABLE_ELEMENT,
   LINE_TYPE_OPTIONS
 } from '@/constants/editor'
 import { useClickOutside } from '@/hooks/use-click-outside'
@@ -26,6 +27,7 @@ export function MobileElementDropdown() {
 
   const addText = () => { addElement({ ...DEFAULT_TEXT_ELEMENT, id: uuid() }); setIsOpen(false) }
   const addCode = () => { addElement({ ...DEFAULT_CODE_ELEMENT, id: uuid() }); setIsOpen(false) }
+  const addTable = () => { addElement({ ...DEFAULT_TABLE_ELEMENT, id: uuid() }); setIsOpen(false) }
   const addShape = () => { addElement({ ...DEFAULT_SHAPE_ELEMENT, id: uuid() }); setIsOpen(false) }
   const addChart = () => { addElement({ ...DEFAULT_CHART_ELEMENT, id: uuid() }); setIsOpen(false) }
 
@@ -51,6 +53,7 @@ export function MobileElementDropdown() {
         <div className="absolute left-0 top-full mt-2 bg-(--ms-bg-elevated) border border-(--ms-border) rounded-lg shadow-2xl z-60 p-1.5 w-48 transition-colors">
           <button onClick={addText} className="mobile-menu-item"><Type size={14} /> Text</button>
           <button onClick={addCode} className="mobile-menu-item"><Code2 size={14} /> Code</button>
+          <button onClick={addTable} className="mobile-menu-item"><Table2 size={14} /> Table</button>
           <button onClick={addShape} className="mobile-menu-item"><Shapes size={14} /> Shape</button>
           <button onClick={addChart} className="mobile-menu-item"><BarChart3 size={14} /> Chart</button>
 

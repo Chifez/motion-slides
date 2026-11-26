@@ -1,14 +1,14 @@
 import { memo, useState, useRef } from 'react'
 import {
   ChevronLeft, ChevronRight, MousePointer, Hand, Type, Layout, Code2,
-  Shapes, Minus, BarChart3, ChevronDown, Plus, LayoutGrid
+  Shapes, Minus, BarChart3, ChevronDown, Plus, LayoutGrid, Table2
 } from 'lucide-react'
 import { useEditorStore } from '@/store/editor-store'
 import { uuid } from '@/lib/uuid'
 import {
   DEFAULT_TEXT_ELEMENT, DEFAULT_CODE_ELEMENT, DEFAULT_SHAPE_ELEMENT,
-  DEFAULT_LINE_ELEMENT, DEFAULT_CHART_ELEMENT, LINE_TYPE_OPTIONS,
-  SHAPE_OPTIONS, CHART_TYPE_OPTIONS
+  DEFAULT_LINE_ELEMENT, DEFAULT_CHART_ELEMENT, DEFAULT_TABLE_ELEMENT,
+  LINE_TYPE_OPTIONS, SHAPE_OPTIONS, CHART_TYPE_OPTIONS
 } from '@/constants/editor'
 import { useClickOutside } from '@/hooks/use-click-outside'
 import type { LineType, ShapeType, ChartType } from '@motionslides/shared'
@@ -52,6 +52,10 @@ export const SlideNavigation = memo(function SlideNavigation() {
 
   const addText = () => addElement({ ...DEFAULT_TEXT_ELEMENT, id: uuid() })
   const addCode = () => addElement({ ...DEFAULT_CODE_ELEMENT, id: uuid() })
+  const addTable = () => {
+    addElement({ ...DEFAULT_TABLE_ELEMENT, id: uuid() })
+    setShowCompactInsert(false)
+  }
 
   const addShape = (shapeType: ShapeType = 'rectangle') => {
     const isAws = shapeType === 'aws-icon'
@@ -143,6 +147,9 @@ export const SlideNavigation = memo(function SlideNavigation() {
         </button>
         <button className={dockBtnCls} onClick={addCode} title="Add Code Block">
           <Code2 size={14} />
+        </button>
+        <button className={dockBtnCls} onClick={addTable} title="Add Table">
+          <Table2 size={14} />
         </button>
 
         {/* Shape Menu */}
@@ -247,6 +254,10 @@ export const SlideNavigation = memo(function SlideNavigation() {
             <button onClick={addCode} className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) cursor-pointer border-none bg-transparent text-left">
               <Code2 size={14} />
               <span>Code Block</span>
+            </button>
+            <button onClick={addTable} className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) cursor-pointer border-none bg-transparent text-left">
+              <Table2 size={14} />
+              <span>Table</span>
             </button>
             <button onClick={() => addShape('rectangle')} className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) cursor-pointer border-none bg-transparent text-left">
               <Shapes size={14} />

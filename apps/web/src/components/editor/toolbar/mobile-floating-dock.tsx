@@ -5,14 +5,14 @@ import {
   Square, Database, Server, Cloud, Monitor, Diamond,
   User, Archive, List, FileText, Sparkles, Box,
   LineChart, BarChart, AreaChart, PieChart,
-  MoveRight, CornerDownRight, Trello, GitCommit
+  MoveRight, CornerDownRight, Trello, GitCommit, Table2
 } from 'lucide-react'
 import { useEditorStore } from '@/store/editor-store'
 import { uuid } from '@/lib/uuid'
 import {
   DEFAULT_TEXT_ELEMENT, DEFAULT_CODE_ELEMENT, DEFAULT_SHAPE_ELEMENT,
-  DEFAULT_LINE_ELEMENT, DEFAULT_CHART_ELEMENT, LINE_TYPE_OPTIONS,
-  SHAPE_OPTIONS, CHART_TYPE_OPTIONS
+  DEFAULT_LINE_ELEMENT, DEFAULT_CHART_ELEMENT, DEFAULT_TABLE_ELEMENT,
+  LINE_TYPE_OPTIONS, SHAPE_OPTIONS, CHART_TYPE_OPTIONS
 } from '@/constants/editor'
 import { useClickOutside } from '@/hooks/use-click-outside'
 import type { LineType, ShapeType, ChartType } from '@motionslides/shared'
@@ -56,6 +56,7 @@ export const MobileFloatingDock = memo(function MobileFloatingDock() {
     switch (type) {
       case 'text': addElement({ ...DEFAULT_TEXT_ELEMENT, id: uuid() }); break
       case 'section': addSection(); break
+      case 'table': addElement({ ...DEFAULT_TABLE_ELEMENT, id: uuid() }); break
       case 'shape':
         const isAws = data === 'aws-icon'
         const isGcp = data === 'gcp-icon'
@@ -128,6 +129,7 @@ export const MobileFloatingDock = memo(function MobileFloatingDock() {
   const mainTools = [
     { id: 'text', icon: <Type size={18} />, label: 'Text' },
     { id: 'section', icon: <Layout size={18} />, label: 'Section' },
+    { id: 'table', icon: <Table2 size={18} />, label: 'Table' },
     { id: 'shape', icon: <Shapes size={18} />, label: 'Shape' },
     { id: 'line', icon: <Minus size={18} />, label: 'Line' },
     { id: 'chart', icon: <BarChart3 size={18} />, label: 'Chart' },

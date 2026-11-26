@@ -1,11 +1,11 @@
 import { useState, useRef } from 'react'
-import { Type, Code2, Shapes, Minus, ChevronDown, BarChart3, Layout } from 'lucide-react'
+import { Type, Code2, Shapes, Minus, ChevronDown, BarChart3, Layout, Table2 } from 'lucide-react'
 import { useEditorStore } from '@/store/editor-store'
 import { uuid } from '@/lib/uuid'
 import { 
   DEFAULT_TEXT_ELEMENT, DEFAULT_CODE_ELEMENT, DEFAULT_SHAPE_ELEMENT, 
-  DEFAULT_LINE_ELEMENT, DEFAULT_CHART_ELEMENT, LINE_TYPE_OPTIONS, 
-  SHAPE_OPTIONS, CHART_TYPE_OPTIONS 
+  DEFAULT_LINE_ELEMENT, DEFAULT_CHART_ELEMENT, DEFAULT_TABLE_ELEMENT,
+  LINE_TYPE_OPTIONS, SHAPE_OPTIONS, CHART_TYPE_OPTIONS 
 } from '@/constants/editor'
 import { useClickOutside } from '@/hooks/use-click-outside'
 import type { LineType, ShapeType, ChartType } from '@motionslides/shared'
@@ -29,6 +29,7 @@ export function ElementButtons() {
 
   const addText = () => addElement({ ...DEFAULT_TEXT_ELEMENT, id: uuid() })
   const addCode = () => addElement({ ...DEFAULT_CODE_ELEMENT, id: uuid() })
+  const addTable = () => addElement({ ...DEFAULT_TABLE_ELEMENT, id: uuid() })
 
   const addShape = (shapeType: ShapeType = 'rectangle') => {
     const isAws = shapeType === 'aws-icon'
@@ -93,6 +94,9 @@ export function ElementButtons() {
       </button>
       <button className={btnBase} onClick={addCode} title="Add Code Block">
         <Code2 size={14} />
+      </button>
+      <button className={btnBase} onClick={addTable} title="Add Table">
+        <Table2 size={14} />
       </button>
 
       <div className="relative" ref={shapeRef}>
