@@ -23,7 +23,7 @@ export type ShapeType =
 
 export type LineType = 'straight' | 'elbow' | 'curved' | 'step-after' | 'step-before' | 'branching'
 
-export type ElementType = 'text' | 'code' | 'shape' | 'image' | 'line' | 'chart' | 'section' | 'hotspot'
+export type ElementType = 'text' | 'code' | 'shape' | 'image' | 'line' | 'chart' | 'section' | 'hotspot' | 'table'
 
 export type AspectRatioKey = '16:9' | '9:16' | '1:1' | '4:3' | 'custom'
 
@@ -48,6 +48,8 @@ export interface TextContent {
   listStyle?: 'none' | 'bullet' | 'numbered'
 }
 
+export type CodeLineTone = 'added' | 'removed' | 'changed'
+
 export interface CodeContent {
   value: string
   language: string
@@ -56,6 +58,50 @@ export interface CodeContent {
   fontFamily?: string
   lineHeight?: number
   theme?: string
+  /** 1-based line numbers to spotlight */
+  highlightLines?: number[]
+  /** When true (default when highlightLines is non-empty), dims unfocused lines */
+  dimUnfocusedLines?: boolean
+  /** Optional 1-based line diff tones (rendered as full-width subtle background bands with NO left border) */
+  lineTones?: Record<number, CodeLineTone>
+}
+
+export type TableCellTone = 'default' | 'success' | 'warning' | 'danger' | 'info' | 'muted'
+export type TableAlign = 'left' | 'center' | 'right'
+export type TableVariant = 'bordered' | 'striped' | 'minimal'
+
+export interface TableCell {
+  text: string
+  subtext?: string
+  badge?: string
+  tone?: TableCellTone
+  mono?: boolean
+}
+
+export interface TableColumn {
+  id: string
+  header: string
+  align?: TableAlign
+  widthWeight?: number
+}
+
+export interface TableRow {
+  id: string
+  /** Cell values keyed by `TableColumn.id` */
+  cells: Record<string, string | TableCell>
+}
+
+export interface TableContent {
+  title?: string
+  subtitle?: string
+  variant?: TableVariant
+  columns: TableColumn[]
+  rows: TableRow[]
+  highlightRowIds?: string[]
+  highlightColumnIds?: string[]
+  dimUnfocused?: boolean
+  fontSize?: number
+  accentColor?: string
 }
 
 export type ChartType = 'bar' | 'line' | 'pie' | 'area'
@@ -118,10 +164,22 @@ export interface SectionContent {
   cornerRadius: number
 }
 
+export type ConnectionHandleId =
+  | 'top'
+  | 'right'
+  | 'bottom'
+  | 'left'
+  | 'center'
+  | `row:${string}:left`
+  | `row:${string}:right`
+
 export interface Connection {
   elementId: string
-  handleId: 'top' | 'right' | 'bottom' | 'left' | 'center'
+  handleId: ConnectionHandleId
 }
+
+export type LineFlowAnimation = 'none' | 'forward' | 'reverse' | 'packet' | 'dash-and-packet'
+export type LineFlowSpeed = 'slow' | 'normal' | 'fast'
 
 export interface BranchContent extends Position {
   /** Stable identifier used as React key; generated on creation, never changes. */
@@ -132,6 +190,8 @@ export interface BranchContent extends Position {
   arrow?: 'none' | 'end'
   connection?: Connection
   labelFontSize?: number
+  flowAnimation?: LineFlowAnimation
+  flowSpeed?: LineFlowSpeed
 }
 
 export interface LineContent {
@@ -150,6 +210,8 @@ export interface LineContent {
   strokeWidth: number
   label?: string
   labelFontSize?: number
+  flowAnimation?: LineFlowAnimation
+  flowSpeed?: LineFlowSpeed
   /** For AI-generated semantic routing paths */
   customPath?: string
 }
@@ -187,7 +249,7 @@ export interface SceneElement {
   hotspotBody?: string
   hotspotIconType?: 'info' | 'question' | 'warning' | 'star'
   hotspotColor?: string
-  content: TextContent | CodeContent | ShapeContent | LineContent | ChartContent | SectionContent | HotspotContent
+  content: TextContent | CodeContent | ShapeContent | LineContent | ChartContent | SectionContent | HotspotContent | TableContent
 }
 
 export interface SlideAudio {
