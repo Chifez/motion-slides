@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { useEditorStore } from '../../../store/editor-store'
-import { executeAgentTool, agentToolSchemas } from '../tools'
+import { agentToolSchemas } from '../tools'
+import { executeAgentTool } from '../execute-in-editor'
 import type { ChartContent, CodeContent } from '@motionslides/shared'
 
 describe('Element Agent Tools — Chart & Code', () => {
