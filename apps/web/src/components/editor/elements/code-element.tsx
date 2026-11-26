@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import type { CodeContent } from '@motionslides/shared'
+import type { CodeContent, CodeLineTone } from '@motionslides/shared'
 import { CODE_DEBOUNCE_MS } from '@/constants/animation'
 import { getTokenizedLines } from '@/lib/shiki-highlighter'
 import { tokenKey, CODE_PHASE } from '@/lib/motion-engine'
@@ -11,13 +11,12 @@ interface Props {
   elementId: string
 }
 
-
-
 interface FlatToken {
   key: string
   content: string
   color: string
   fontStyle: number
+  line: number
 }
 
 interface Rect {
@@ -78,15 +77,22 @@ async function buildFlatTokens(value: string, language: string): Promise<FlatTok
   const flat: FlatToken[] = []
 
   for (let li = 0; li < lines.length; li++) {
+    const lineNum = li + 1
     for (const rawTok of lines[li]) {
       for (const tok of splitToken(rawTok)) {
         const occ = occMap.get(tok.content) ?? 0
         occMap.set(tok.content, occ + 1)
-        flat.push({ key: tokenKey(tok.content, occ), content: tok.content, color: tok.color, fontStyle: tok.fontStyle })
+        flat.push({
+          key: tokenKey(tok.content, occ),
+          content: tok.content,
+          color: tok.color,
+          fontStyle: tok.fontStyle,
+          line: lineNum,
+        })
       }
     }
     if (li < lines.length - 1) {
-      flat.push({ key: `__nl${li}`, content: '\n', color: '', fontStyle: 0 })
+      flat.push({ key: `__nl${li}`, content: '\n', color: '', fontStyle: 0, line: lineNum })
     }
   }
   return flat
@@ -165,8 +171,9 @@ export function CodeElement({ content, elementId: _elementId }: Props) {
         const lines = (content.value || '').split('\n')
         const flat: FlatToken[] = []
         lines.forEach((text, i) => {
-          flat.push({ key: `__fb${i}`, content: text || '\u200b', color: '#e0e0e0', fontStyle: 0 })
-          if (i < lines.length - 1) flat.push({ key: `__nl${i}`, content: '\n', color: '', fontStyle: 0 })
+          const lineNum = i + 1
+          flat.push({ key: `__fb${i}`, content: text || '\u200b', color: '#e0e0e0', fontStyle: 0, line: lineNum })
+          if (i < lines.length - 1) flat.push({ key: `__nl${i}`, content: '\n', color: '', fontStyle: 0, line: lineNum })
         })
         transitionIdRef.current += 1
         setGhostTokens(flat)
@@ -231,13 +238,60 @@ export function CodeElement({ content, elementId: _elementId }: Props) {
 
 
 
+  const codeLines = (content.value || '').split('\n')
+  const fontSize = content.fontSize || 12
+  const lineHeightRatio = content.lineHeight || 1.5
+  const lineStep = fontSize * lineHeightRatio
+
+  const highlightSet = new Set(content.highlightLines ?? [])
+  const lineTones = content.lineTones ?? {}
+  const hasSpotlight = highlightSet.size > 0 && content.dimUnfocusedLines !== false
+
+  const LINE_TONE_BG: Record<CodeLineTone, string> = {
+    added: 'rgba(16, 185, 129, 0.14)',
+    removed: 'rgba(244, 63, 94, 0.14)',
+    changed: 'rgba(245, 158, 11, 0.14)',
+  }
+
+  const lineRects = new Map<number, { top: number; height: number }>()
+  for (const tok of animTokens) {
+    if (tok.status === 'removed') continue
+    const existing = lineRects.get(tok.line)
+    if (!existing) {
+      lineRects.set(tok.line, { top: tok.y, height: Math.max(tok.height, lineStep) })
+    } else {
+      const top = Math.min(existing.top, tok.y)
+      const bottom = Math.max(existing.top + existing.height, tok.y + tok.height)
+      lineRects.set(tok.line, { top, height: bottom - top })
+    }
+  }
+
+  const lineBands: Array<{ line: number; top: number; height: number; bg: string }> = []
+  for (let i = 0; i < codeLines.length; i++) {
+    const ln = i + 1
+    const tone = lineTones[ln]
+    const isFocused = highlightSet.has(ln)
+    if (!tone && !isFocused) continue
+    const measured = lineRects.get(ln)
+    lineBands.push({
+      line: ln,
+      top: measured?.top ?? i * lineStep,
+      height: measured?.height ?? lineStep,
+      bg: tone ? LINE_TONE_BG[tone] : 'rgba(59, 130, 246, 0.14)',
+    })
+  }
+
+  const bandTransition = isTransitioning
+    ? { duration: layoutDur, ease: FLIGHT_EASE }
+    : { duration: 0.2, ease: EASE_IN_OUT }
+
   return (
     <div
       className="bg-[#121212] rounded-lg px-3.5 py-3 w-full h-full overflow-auto flex flex-col"
       style={{
         fontFamily: content.fontFamily || 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
-        fontSize: content.fontSize || 12,
-        lineHeight: content.lineHeight || 1.5,
+        fontSize,
+        lineHeight: lineHeightRatio,
       }}
     >
       <div className="flex items-center justify-between mb-4 select-none shrink-0">
@@ -256,13 +310,44 @@ export function CodeElement({ content, elementId: _elementId }: Props) {
         </div>
       </div>
 
-      <div className="flex flex-1 min-h-0">
-        <div className="flex flex-col text-right pr-4 opacity-40 select-none shrink-0" style={{ minWidth: '2.5rem' }}>
-          {(content.value || '').split('\n').map((_, i) => (
-            <span key={i}>{i + 1}</span>
-          ))}
+      <div className="flex flex-1 min-h-0 relative">
+        {/* Full-width line focus & diff bands (no left border) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 bottom-0 -left-3.5 -right-3.5 overflow-hidden"
+        >
+          <AnimatePresence>
+            {lineBands.map((band) => (
+              <motion.div
+                key={`band-${band.line}`}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1, top: band.top, height: band.height, backgroundColor: band.bg }}
+                exit={{ opacity: 0 }}
+                transition={bandTransition}
+                className="absolute left-0 right-0"
+              />
+            ))}
+          </AnimatePresence>
         </div>
-        <div ref={wrapperRef} style={{ position: 'relative', flex: 1 }}>
+
+        <div className="flex flex-col text-right pr-4 select-none shrink-0 relative z-10" style={{ minWidth: '2.5rem' }}>
+          {codeLines.map((_, i) => {
+            const ln = i + 1
+            const isHighlighted = highlightSet.has(ln) || Boolean(lineTones[ln])
+            const targetGutterOpacity = hasSpotlight ? (isHighlighted ? 0.95 : 0.18) : 0.4
+            return (
+              <motion.span
+                key={ln}
+                animate={{ opacity: targetGutterOpacity }}
+                transition={bandTransition}
+                className={highlightSet.has(ln) ? 'text-blue-300 font-medium' : ''}
+              >
+                {ln}
+              </motion.span>
+            )
+          })}
+        </div>
+        <div ref={wrapperRef} style={{ position: 'relative', flex: 1 }} className="z-10">
 
           <div
             ref={ghostRef}
@@ -285,6 +370,9 @@ export function CodeElement({ content, elementId: _elementId }: Props) {
           <div style={{ position: 'absolute', top: 0, left: 0, right: 0, pointerEvents: 'none' }}>
             <AnimatePresence>
               {animTokens.map((tok) => {
+                const isLineHighlighted = highlightSet.has(tok.line) || Boolean(lineTones[tok.line])
+                const targetOpacity = hasSpotlight ? (isLineHighlighted ? 1 : 0.26) : 1
+
                 const baseStyle: React.CSSProperties = {
                   position: 'absolute',
                   left: tok.x,
@@ -318,7 +406,7 @@ export function CodeElement({ content, elementId: _elementId }: Props) {
                       key={`${tok.key}__add${tok.transitionId}`}
                       style={baseStyle}
                       initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
+                      animate={{ opacity: targetOpacity }}
                       transition={{
                         duration: enterDur,
                         ease: EASE_OUT,
@@ -335,8 +423,8 @@ export function CodeElement({ content, elementId: _elementId }: Props) {
                   <motion.span
                     key={`${tok.key}__t${tok.transitionId}`}
                     style={baseStyle}
-                    initial={hasMovement ? { x: tok.dx, y: tok.dy, opacity: 1 } : false}
-                    animate={{ x: 0, y: 0, opacity: 1 }}
+                    initial={hasMovement ? { x: tok.dx, y: tok.dy, opacity: targetOpacity } : false}
+                    animate={{ x: 0, y: 0, opacity: targetOpacity }}
                     transition={{
                       duration: layoutDur,
                       ease: FLIGHT_EASE,
