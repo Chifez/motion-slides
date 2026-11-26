@@ -1,7 +1,8 @@
 import { useCallback, useRef, useEffect } from 'react'
 import { useEditorStore } from '@/store/editor-store'
 import { getConnectionPos } from '@/store/slices/element-slice'
-import type { SceneElement, LineContent, Position } from '@motionslides/shared'
+import { findConnectionSnapTarget } from '@/lib/table-geometry'
+import type { SceneElement, LineContent } from '@motionslides/shared'
 
 /**
  * useLineDrag — Encapsulates the complex line-node drag interaction.
@@ -9,52 +10,16 @@ import type { SceneElement, LineContent, Position } from '@motionslides/shared'
  * Extracted from BoundingBox's 136-line inline closure to keep the component
  * focused on rendering. Handles:
  * - Start/end/branch node dragging
- * - Snap detection to nearby shape anchors
+ * - Snap detection to nearby shape & table row anchors
  * - Bounding box recalculation with branch awareness
- * - Connection resolution (attaching/detaching line endpoints to shapes)
+ * - Connection resolution (attaching/detaching line endpoints to shapes/tables)
  * - Cleanup of native DOM listeners on unmount
  */
-
-const SNAP_THRESHOLD = 30
-
-type HandleId = 'top' | 'bottom' | 'left' | 'right' | 'center'
-
-interface SnapTarget {
-  elementId: string
-  handleId: HandleId
-  pos: Position
-}
 
 function getCanvasScale(): number {
   const board = document.querySelector('[data-canvas-board]')
   if (!board) return 1
   return board.getBoundingClientRect().width / (board as HTMLElement).offsetWidth
-}
-
-function findSnapTarget(
-  absX: number,
-  absY: number,
-  currentElementId: string,
-  elements: SceneElement[],
-): SnapTarget | null {
-  for (const other of elements) {
-    if (other.id === currentElementId || other.type === 'line') continue
-    const { x: ox, y: oy } = other.position
-    const { width: ow, height: oh } = other.size
-    const anchors: { id: HandleId; p: Position }[] = [
-      { id: 'top', p: { x: ox + ow / 2, y: oy } },
-      { id: 'bottom', p: { x: ox + ow / 2, y: oy + oh } },
-      { id: 'left', p: { x: ox, y: oy + oh / 2 } },
-      { id: 'right', p: { x: ox + ow, y: oy + oh / 2 } },
-      { id: 'center', p: { x: ox + ow / 2, y: oy + oh / 2 } },
-    ]
-    for (const a of anchors) {
-      if (Math.hypot(a.p.x - absX, a.p.y - absY) < SNAP_THRESHOLD) {
-        return { elementId: other.id, handleId: a.id, pos: a.p }
-      }
-    }
-  }
-  return null
 }
 
 export function useLineDrag(
@@ -94,7 +59,7 @@ export function useLineDrag(
 
           const slide = useEditorStore.getState().activeSlide()
           const snapped = slide
-            ? findSnapTarget(currentAbsX, currentAbsY, element.id, slide.elements)
+            ? findConnectionSnapTarget(currentAbsX, currentAbsY, new Set([element.id]), slide.elements)
             : null
 
           if (snapped) {

@@ -1,6 +1,7 @@
 import { getArrow } from 'perfect-arrows'
 import type { LineContent } from '@motionslides/shared'
 import { buildRoundedPath } from '@/lib/generation/routing-resolver'
+import { normalizeHandleSide } from '@/lib/table-geometry'
 export { buildRoundedPath }
 
 /**
@@ -39,8 +40,8 @@ export function buildElbowPoints(
     ]
   }
 
-  const startHandle = content.startConnection?.handleId
-  const endHandle = content.endConnection?.handleId
+  const startHandle = normalizeHandleSide(content.startConnection?.handleId)
+  const endHandle = normalizeHandleSide(content.endConnection?.handleId)
 
   let sHandle = startHandle
   let eHandle = endHandle

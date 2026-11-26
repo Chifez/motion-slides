@@ -1,42 +1,14 @@
 import { useCallback, useRef, useEffect } from 'react'
 import { useEditorStore } from '@/store/editor-store'
 import { uuid } from '@/lib/uuid'
-import type { SceneElement, Position, LineContent } from '@motionslides/shared'
+import type { ConnectionHandleId, LineContent, SceneElement } from '@motionslides/shared'
 import { getConnectionPos } from '@/store/slices/element-slice'
-
-const SNAP_THRESHOLD = 30
-type HandleId = 'top' | 'bottom' | 'left' | 'right' | 'center'
+import { findConnectionSnapTarget, type ConnectionSnapResult } from '@/lib/table-geometry'
 
 function getCanvasScale(): number {
   const board = document.querySelector('[data-canvas-board]')
   if (!board) return 1
   return board.getBoundingClientRect().width / (board as HTMLElement).offsetWidth
-}
-
-function findSnapTarget(
-  absX: number,
-  absY: number,
-  sourceElementId: string,
-  elements: SceneElement[],
-): { elementId: string; handleId: HandleId; pos: Position } | null {
-  for (const other of elements) {
-    if (other.id === sourceElementId || other.type === 'line' || other.id === 'temp-conn-line') continue
-    const { x: ox, y: oy } = other.position
-    const { width: ow, height: oh } = other.size
-    const anchors: { id: HandleId; p: Position }[] = [
-      { id: 'top', p: { x: ox + ow / 2, y: oy } },
-      { id: 'bottom', p: { x: ox + ow / 2, y: oy + oh } },
-      { id: 'left', p: { x: ox, y: oy + oh / 2 } },
-      { id: 'right', p: { x: ox + ow, y: oy + oh / 2 } },
-      { id: 'center', p: { x: ox + ow / 2, y: oy + oh / 2 } },
-    ]
-    for (const a of anchors) {
-      if (Math.hypot(a.p.x - absX, a.p.y - absY) < SNAP_THRESHOLD) {
-        return { elementId: other.id, handleId: a.id, pos: a.p }
-      }
-    }
-  }
-  return null
 }
 
 export function useConnectionDrag(
@@ -52,17 +24,17 @@ export function useConnectionDrag(
   }, [])
 
   const startConnectionDrag = useCallback(
-    (handleId: HandleId) => (e: React.MouseEvent) => {
+    (handleId: ConnectionHandleId) => (e: React.MouseEvent) => {
       e.preventDefault()
       e.stopPropagation()
-      
-      const scale = getCanvasScale()
-      const { x, y } = sourceElement.position
-      const { width: w, height: h } = sourceElement.size
 
-      // 1. Calculate Start Anchor Pos
-      const fx = x + (handleId === 'left' ? 0 : handleId === 'right' ? w : w / 2)
-      const fy = y + (handleId === 'top' ? 0 : handleId === 'bottom' ? h : h / 2)
+      const scale = getCanvasScale()
+      const resolvedStart = getConnectionPos(
+        { elementId: sourceElement.id, handleId },
+        [sourceElement],
+      )
+      const fx = resolvedStart?.x ?? sourceElement.position.x + sourceElement.size.width / 2
+      const fy = resolvedStart?.y ?? sourceElement.position.y + sourceElement.size.height / 2
 
       // 2. Add Temporary Line to slides store
       const tempId = 'temp-conn-line'
@@ -94,9 +66,10 @@ export function useConnectionDrag(
       if (!board) return
       const boardRect = board.getBoundingClientRect()
 
-      let finalSnap: { elementId: string; handleId: HandleId; pos: Position } | null = null
+      let finalSnap: ConnectionSnapResult | null = null
       let lastCx = fx
       let lastCy = fy
+      const excludedIds = new Set([sourceElement.id, tempId])
 
       const onMove = (ev: MouseEvent) => {
         const cx = (ev.clientX - boardRect.left) / scale
@@ -106,7 +79,7 @@ export function useConnectionDrag(
 
         const slide = useEditorStore.getState().activeSlide()
         finalSnap = slide
-          ? findSnapTarget(cx, cy, sourceElement.id, slide.elements)
+          ? findConnectionSnapTarget(cx, cy, excludedIds, slide.elements)
           : null
 
         const tx = finalSnap ? finalSnap.pos.x : cx
