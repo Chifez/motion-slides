@@ -1,10 +1,21 @@
 import { z } from 'zod'
 import { tool } from 'ai'
 import dagre from 'dagre'
-import { useEditorStore } from '../../../store/editor-store'
+import type { ToolContext, ToolResult, ToolStore } from '../engine/types'
 import { uuid } from '../../uuid'
 import { resolveIconPath, resolveIconPathString } from '../../generation/icon-resolver'
-import type { SceneElement, ShapeType, LineType, SectionContent, LineContent, ShapeContent, Slide } from '@motionslides/shared'
+import type {
+  SceneElement,
+  ShapeType,
+  LineType,
+  LineFlowAnimation,
+  LineFlowSpeed,
+  ConnectionHandleId,
+  SectionContent,
+  LineContent,
+  ShapeContent,
+  Slide,
+} from '@motionslides/shared'
 
 // ─────────────────────────────────────────────────────────────────
 // Helper: Smart Fallback Placement (prevents stacked elements)
@@ -81,12 +92,12 @@ export const diagramToolSchemas = {
   }),
 
   addLineElement: tool({
-    description: 'Add a connector line between diagram elements or explicit canvas points.',
+    description: 'Add a connector line between diagram elements or table rows (row:<rowId>:left|right) or explicit canvas points, with optional directional flow animation.',
     inputSchema: z.object({
-      fromElementId: z.string().optional().describe('ID of source element'),
-      toElementId: z.string().optional().describe('ID of destination element'),
-      fromPort: z.enum(['top', 'right', 'bottom', 'left']).optional().describe('Exit port on source element'),
-      toPort: z.enum(['top', 'right', 'bottom', 'left']).optional().describe('Entry port on destination element'),
+      fromElementId: z.string().optional().describe('ID or label/title of source element'),
+      toElementId: z.string().optional().describe('ID or label/title of destination element'),
+      fromPort: z.string().regex(/^(top|right|bottom|left|center|row:[a-zA-Z0-9_-]+:(left|right))$/).optional().describe('Exit port on source element (top|right|bottom|left|center or row:<rowId>:left|right)'),
+      toPort: z.string().regex(/^(top|right|bottom|left|center|row:[a-zA-Z0-9_-]+:(left|right))$/).optional().describe('Entry port on destination element (top|right|bottom|left|center or row:<rowId>:left|right)'),
       x1: z.number().optional().describe('Source X if not connecting by element ID'),
       y1: z.number().optional().describe('Source Y if not connecting by element ID'),
       x2: z.number().optional().describe('Target X if not connecting by element ID'),
@@ -96,6 +107,8 @@ export const diagramToolSchemas = {
       arrow: z.enum(['none', 'end', 'both']).optional().describe('Arrowhead style (default: end)'),
       color: z.string().optional().describe('Line stroke color'),
       label: z.string().optional().describe('Flow label on the connection'),
+      flowAnimation: z.enum(['none', 'forward', 'reverse', 'packet', 'dash-and-packet']).optional().describe('Continuous directional flow animation'),
+      flowSpeed: z.enum(['slow', 'normal', 'fast']).optional().describe('Speed preset for directional flow'),
       slideIndex: z.number().optional().describe('Optional 0-based slide index target.'),
     }),
   }),
@@ -122,6 +135,8 @@ export const diagramToolSchemas = {
         to: z.string().describe('Target node ID'),
         label: z.string().optional().describe('Flow label on the connection (e.g. "POST /upload", "Read/Write")'),
         style: z.enum(['solid', 'dashed', 'dotted']).optional().describe('Line stroke style (default: solid)'),
+        flowAnimation: z.enum(['none', 'forward', 'reverse', 'packet', 'dash-and-packet']).optional().describe('Continuous directional flow animation'),
+        flowSpeed: z.enum(['slow', 'normal', 'fast']).optional().describe('Speed preset for directional flow'),
       })).describe('List of edges connecting the nodes'),
       sections: z.array(z.object({
         id: z.string().optional().describe('Optional container ID'),
@@ -161,6 +176,8 @@ export const diagramToolSchemas = {
         to: z.string().describe('Target node ID'),
         label: z.string().optional(),
         style: z.enum(['solid', 'dashed', 'dotted']).optional().default('solid'),
+        flowAnimation: z.enum(['none', 'forward', 'reverse', 'packet', 'dash-and-packet']).optional(),
+        flowSpeed: z.enum(['slow', 'normal', 'fast']).optional(),
       })).optional().default([]).describe('New connections to add'),
       removeEdges: z.array(z.object({
         from: z.string(),
@@ -170,11 +187,7 @@ export const diagramToolSchemas = {
   }),
 }
 
-function getStore() {
-  return useEditorStore.getState()
-}
-
-function getTargetSlide(store: ReturnType<typeof getStore>, slideIndex?: number) {
+function getTargetSlide(store: ToolStore, slideIndex?: number) {
   const project = store.activeProject()
   if (!project) return null
   if (slideIndex !== undefined) {
@@ -183,10 +196,10 @@ function getTargetSlide(store: ReturnType<typeof getStore>, slideIndex?: number)
   return store.activeSlide()
 }
 
-export type ToolResult = { success: boolean; [key: string]: unknown }
+export type { ToolResult }
 
-export async function executeDiagramTool(toolName: string, args: Record<string, unknown>): Promise<ToolResult> {
-  const store = getStore()
+export async function executeDiagramTool(ctx: ToolContext, toolName: string, args: Record<string, unknown>): Promise<ToolResult> {
+  const store = ctx.store
 
   switch (toolName) {
     case 'addShapeElement': {
@@ -237,7 +250,8 @@ export async function executeDiagramTool(toolName: string, args: Record<string, 
       }
 
       const activeProjectId = store.activeProjectId
-      useEditorStore.setState((s) => ({
+      store.pushSnapshot()
+      ctx.setState((s) => ({
         projects: s.projects.map((p) =>
           p.id !== activeProjectId
             ? p
@@ -251,7 +265,7 @@ export async function executeDiagramTool(toolName: string, args: Record<string, 
         ),
       }))
 
-      useEditorStore.getState().recalculateLines()
+      ctx.store.recalculateLines()
 
       return { success: true, elementId, slideName: slide.name, preview: `Added shape "${label || shapeType}" at (${pos.x}, ${pos.y})` }
     }
@@ -293,7 +307,8 @@ export async function executeDiagramTool(toolName: string, args: Record<string, 
       }
 
       const activeProjectId = store.activeProjectId
-      useEditorStore.setState((s) => ({
+      store.pushSnapshot()
+      ctx.setState((s) => ({
         projects: s.projects.map((p) =>
           p.id !== activeProjectId
             ? p
@@ -315,13 +330,14 @@ export async function executeDiagramTool(toolName: string, args: Record<string, 
         fromElementId, toElementId, fromPort, toPort,
         x1, y1, x2, y2,
         lineType = 'elbow', style = 'solid', arrow = 'end',
-        color = '#93c5fd', label, slideIndex,
+        color = '#93c5fd', label, flowAnimation, flowSpeed, slideIndex,
       } = args as {
         fromElementId?: string; toElementId?: string;
-        fromPort?: 'top' | 'right' | 'bottom' | 'left'; toPort?: 'top' | 'right' | 'bottom' | 'left';
+        fromPort?: ConnectionHandleId; toPort?: ConnectionHandleId;
         x1?: number; y1?: number; x2?: number; y2?: number;
         lineType?: LineType; style?: 'solid' | 'dashed' | 'dotted';
-        arrow?: 'none' | 'end' | 'both'; color?: string; label?: string; slideIndex?: number
+        arrow?: 'none' | 'end' | 'both'; color?: string; label?: string;
+        flowAnimation?: LineFlowAnimation; flowSpeed?: LineFlowSpeed; slideIndex?: number
       }
 
       const slide = getTargetSlide(store, slideIndex)
@@ -332,7 +348,7 @@ export async function executeDiagramTool(toolName: string, args: Record<string, 
         const cleanTarget = targetId.trim().toLowerCase()
         return slide.elements.find((e) => {
           if (e.id === targetId || e.id === `node-${cleanTarget}`) return true
-          const elLabel = (e.content as any)?.label?.toString().toLowerCase()
+          const elLabel = ((e.content as any)?.label || (e.content as any)?.title)?.toString().toLowerCase()
           if (elLabel && (elLabel === cleanTarget || elLabel.includes(cleanTarget) || cleanTarget.includes(elLabel))) return true
           return false
         }) || null
@@ -376,13 +392,17 @@ export async function executeDiagramTool(toolName: string, args: Record<string, 
           color,
           strokeWidth: 1.5,
           label,
+          ...(flowAnimation ? { flowAnimation } : {}),
+          ...(flowSpeed ? { flowSpeed } : {}),
           ...(fromEl ? { startConnection: { elementId: fromEl.id, handleId: fromPort || 'right' } } : {}),
           ...(toEl ? { endConnection: { elementId: toEl.id, handleId: toPort || 'left' } } : {}),
         } as LineContent,
       }
 
       const activeProjectId = store.activeProjectId
-      useEditorStore.setState((s) => ({
+      const targetSlideIdx = slideIndex !== undefined ? slideIndex : store.activeSlideIndex
+      store.pushSnapshot()
+      ctx.setState((s) => ({
         projects: s.projects.map((p) =>
           p.id !== activeProjectId
             ? p
@@ -396,7 +416,7 @@ export async function executeDiagramTool(toolName: string, args: Record<string, 
         ),
       }))
 
-      useEditorStore.getState().recalculateLines()
+      ctx.store.recalculateLines(targetSlideIdx)
 
       return { success: true, elementId, slideName: slide.name, preview: `Added line connection "${label || 'connector'}"` }
     }
@@ -418,6 +438,8 @@ export async function executeDiagramTool(toolName: string, args: Record<string, 
         to: string;
         label?: string;
         style?: 'solid' | 'dashed' | 'dotted';
+        flowAnimation?: LineFlowAnimation;
+        flowSpeed?: LineFlowSpeed;
       }>) : []
 
       const rawSections = Array.isArray(args.sections) ? (args.sections as Array<{
@@ -684,6 +706,8 @@ export async function executeDiagramTool(toolName: string, args: Record<string, 
             color: '#93c5fd',
             strokeWidth: 1.5,
             label: e.label,
+            ...(e.flowAnimation ? { flowAnimation: e.flowAnimation } : {}),
+            ...(e.flowSpeed ? { flowSpeed: e.flowSpeed } : {}),
             startConnection: { elementId: e.from, handleId: startPort },
             endConnection: { elementId: e.to, handleId: endPort },
           } as LineContent,
@@ -691,7 +715,9 @@ export async function executeDiagramTool(toolName: string, args: Record<string, 
       })
 
       const activeProjectId = store.activeProjectId
-      useEditorStore.setState((s) => ({
+      const targetSlideIdx = slideIndex !== undefined ? slideIndex : store.activeSlideIndex
+      store.pushSnapshot()
+      ctx.setState((s) => ({
         projects: s.projects.map((p) =>
           p.id !== activeProjectId
             ? p
@@ -710,7 +736,7 @@ export async function executeDiagramTool(toolName: string, args: Record<string, 
         ),
       }))
 
-      useEditorStore.getState().recalculateLines()
+      ctx.store.recalculateLines(targetSlideIdx)
 
       return { 
         success: true, 
@@ -733,7 +759,7 @@ export async function executeDiagramTool(toolName: string, args: Record<string, 
         slideIndex?: number
         addNodes?: Array<{ id: string; shapeType: ShapeType; label?: string; sublabel?: string; iconPath?: string; layer?: string; fill?: string; stroke?: string }>
         removeNodeIds?: string[]
-        addEdges?: Array<{ from: string; to: string; label?: string; style?: 'solid' | 'dashed' | 'dotted' }>
+        addEdges?: Array<{ from: string; to: string; label?: string; style?: 'solid' | 'dashed' | 'dotted'; flowAnimation?: LineFlowAnimation; flowSpeed?: LineFlowSpeed }>
         removeEdges?: Array<{ from: string; to: string }>
       }
 
@@ -812,15 +838,29 @@ export async function executeDiagramTool(toolName: string, args: Record<string, 
       })
 
       // Collect existing edges + new edges
-      const activeEdges: Array<{ from: string; to: string; label?: string; style?: 'solid' | 'dashed' | 'dotted' }> = []
-      
+      const activeEdges: Array<{
+        from: string;
+        to: string;
+        label?: string;
+        style?: 'solid' | 'dashed' | 'dotted';
+        flowAnimation?: LineFlowAnimation;
+        flowSpeed?: LineFlowSpeed;
+      }> = []
+
       existingRemainingElements.forEach((el) => {
         if (el.type === 'line') {
           const lc = el.content as LineContent
           const from = lc.startConnection?.elementId
           const to = lc.endConnection?.elementId
           if (from && to && existingIdSet.has(from) && existingIdSet.has(to)) {
-            activeEdges.push({ from, to, label: lc.label, style: lc.style as any })
+            activeEdges.push({
+              from,
+              to,
+              label: lc.label,
+              style: lc.style as any,
+              flowAnimation: lc.flowAnimation,
+              flowSpeed: lc.flowSpeed,
+            })
           }
         }
       })
@@ -994,6 +1034,8 @@ export async function executeDiagramTool(toolName: string, args: Record<string, 
             color: '#93c5fd',
             strokeWidth: 1.5,
             label: e.label,
+            ...(e.flowAnimation ? { flowAnimation: e.flowAnimation } : {}),
+            ...(e.flowSpeed ? { flowSpeed: e.flowSpeed } : {}),
             startConnection: { elementId: e.from, handleId: 'right' },
             endConnection: { elementId: e.to, handleId: 'left' },
           } as LineContent,
@@ -1001,7 +1043,9 @@ export async function executeDiagramTool(toolName: string, args: Record<string, 
       })
 
       const activeProjectId = store.activeProjectId
-      useEditorStore.setState((s) => ({
+      const targetSlideIdx = slideIndex !== undefined ? slideIndex : store.activeSlideIndex
+      store.pushSnapshot()
+      ctx.setState((s) => ({
         projects: s.projects.map((p) =>
           p.id !== activeProjectId
             ? p
@@ -1016,7 +1060,7 @@ export async function executeDiagramTool(toolName: string, args: Record<string, 
         ),
       }))
 
-      useEditorStore.getState().recalculateLines()
+      ctx.store.recalculateLines(targetSlideIdx)
 
       return {
         success: true,

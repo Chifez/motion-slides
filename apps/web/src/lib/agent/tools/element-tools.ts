@@ -1,10 +1,114 @@
 import { z } from 'zod'
 import { tool } from 'ai'
-import { useEditorStore } from '../../../store/editor-store'
+import type { ToolContext, ToolResult, ToolStore } from '../engine/types'
 import { uuid } from '../../uuid'
-import type { SceneElement, Slide, ChartContent, ChartType, ChartDataPoint, ChartSeries, CodeContent, TextContent } from '@motionslides/shared'
+import type {
+  SceneElement,
+  Slide,
+  SlideTransition,
+  ChartContent,
+  ChartDataPoint,
+  ChartSeries,
+  CodeContent,
+  CodeLineTone,
+  TableCell,
+  TableColumn,
+  TableContent,
+  TableRow,
+  TableVariant,
+  TextContent,
+} from '@motionslides/shared'
+import { TABLE_COL_HEADER_HEIGHT, TABLE_TITLE_BAR_HEIGHT } from '@/lib/table-geometry'
 
 const CHART_COLORS = ['#38bdf8', '#34d399', '#fbbf24', '#fb7185', '#a78bfa', '#f472b6']
+
+function normalizeLineTones(
+  raw?: Record<string, CodeLineTone>,
+): Record<number, CodeLineTone> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const out: Record<number, CodeLineTone> = {}
+  for (const [k, tone] of Object.entries(raw)) {
+    const ln = parseInt(k, 10)
+    if (Number.isInteger(ln) && ln > 0 && (tone === 'added' || tone === 'removed' || tone === 'changed')) {
+      out[ln] = tone
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
+function slugifyId(text: string, prefix: string, fallbackIdx: number, used: Set<string>): string {
+  const slug = text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '')
+    .slice(0, 28)
+  const base = slug ? `${prefix}-${slug}` : `${prefix}-${fallbackIdx + 1}`
+  let candidate = base
+  let suffix = 2
+  while (used.has(candidate)) {
+    candidate = `${base}-${suffix++}`
+  }
+  used.add(candidate)
+  return candidate
+}
+
+type RawCellInput = string | TableCell
+
+export function normalizeTablePayload(input: {
+  columns: Array<{ id?: string; header: string; align?: 'left' | 'center' | 'right'; widthWeight?: number }>
+  rows: Array<{ id?: string; cells: Record<string, RawCellInput> | RawCellInput[] }>
+}): { columns: TableColumn[]; rows: TableRow[] } {
+  const usedColIds = new Set<string>()
+  const columns: TableColumn[] = input.columns.map((c, idx) => {
+    const id = c.id?.trim() ? c.id.trim() : slugifyId(c.header, 'col', idx, usedColIds)
+    usedColIds.add(id)
+    return {
+      id,
+      header: c.header,
+      align: c.align ?? 'left',
+      widthWeight: c.widthWeight ?? 1,
+    }
+  })
+
+  const headerToColId = new Map<string, string>()
+  columns.forEach((col) => {
+    headerToColId.set(col.id.toLowerCase(), col.id)
+    headerToColId.set(col.header.trim().toLowerCase(), col.id)
+  })
+
+  const usedRowIds = new Set<string>()
+  const rows: TableRow[] = input.rows.map((r, rIdx) => {
+    const normalizedCells: Record<string, RawCellInput> = {}
+    if (Array.isArray(r.cells)) {
+      const cellsArray = r.cells
+      columns.forEach((col, cIdx) => {
+        const val = cellsArray[cIdx]
+        normalizedCells[col.id] = val ?? ''
+      })
+    } else if (r.cells && typeof r.cells === 'object') {
+      for (const [key, val] of Object.entries(r.cells)) {
+        const mappedColId = headerToColId.get(key.trim().toLowerCase()) ?? key
+        normalizedCells[mappedColId] = val
+      }
+      columns.forEach((col) => {
+        if (!(col.id in normalizedCells)) normalizedCells[col.id] = ''
+      })
+    }
+
+    const firstCellRaw = columns[0] ? normalizedCells[columns[0].id] : undefined
+    const firstText =
+      typeof firstCellRaw === 'string'
+        ? firstCellRaw
+        : firstCellRaw?.text || ''
+
+    const id = r.id?.trim() ? r.id.trim() : slugifyId(firstText, 'row', rIdx, usedRowIds)
+    usedRowIds.add(id)
+
+    return { id, cells: normalizedCells }
+  })
+
+  return { columns, rows }
+}
 
 function normalizeChartData(args: {
   data?: Array<{ label: string; value: number; color?: string }>
@@ -110,6 +214,32 @@ function ensureReadable(color: string | undefined, background: string): string {
     ? '#ffffff' : '#000000'
 }
 
+const TableCellInputSchema = z.union([
+  z.string(),
+  z.object({
+    text: z.string(),
+    subtext: z.string().optional(),
+    badge: z.string().optional(),
+    tone: z.enum(['default', 'success', 'warning', 'danger', 'info', 'muted']).optional(),
+    mono: z.boolean().optional(),
+  }),
+])
+
+const TableColumnInputSchema = z.object({
+  id: z.string().optional().describe('Optional stable column ID (e.g. "latency")'),
+  header: z.string().min(1).describe('Column header label'),
+  align: z.enum(['left', 'center', 'right']).optional(),
+  widthWeight: z.number().positive().optional(),
+})
+
+const TableRowInputSchema = z.object({
+  id: z.string().optional().describe('Optional stable row ID for Magic Move reordering & row-level arrow ports (row:<rowId>:left|right)'),
+  cells: z.union([
+    z.record(z.string(), TableCellInputSchema),
+    z.array(TableCellInputSchema),
+  ]).describe('Cell values keyed by column id/header OR ordered array matching columns'),
+})
+
 export const elementToolSchemas = {
   addTextElement: tool({
     description: 'Add a text element (heading, subtitle, body) to a target slide or the active slide.',
@@ -195,13 +325,17 @@ export const elementToolSchemas = {
     }),
   }),
   addCodeElement: tool({
-    description: 'Add a native syntax-highlighted code block to a slide. Always use this for code snippets, configuration, or API payloads — never use text boxes or shapes to display code.',
+    description: 'Add a native syntax-highlighted code block to a slide, with optional 1-based line focus spotlighting and diff tone bands.',
     inputSchema: z.object({
       slideIndex: z.number().optional().describe('Optional 0-based slide index target. Defaults to active slide.'),
+      id: z.string().optional().describe('Optional stable element ID for Magic Move walkthroughs across slides.'),
       code: z.string().describe('The code snippet content'),
       language: z.string().default('typescript').describe('Language for syntax highlighting: typescript, python, json, yaml, bash, sql, etc.'),
       title: z.string().optional().describe('Filename or title shown in the window chrome header, e.g. "presigned-upload.ts"'),
       caption: z.string().optional().describe('Optional short explanation rendered beneath the code block'),
+      highlightLines: z.array(z.number().int().positive()).optional().describe('Optional 1-based line numbers to spotlight'),
+      dimUnfocusedLines: z.boolean().optional().describe('Dim unfocused lines when highlightLines is set (default: true)'),
+      lineTones: z.record(z.string(), z.enum(['added', 'removed', 'changed'])).optional().describe('Optional 1-based line diff tones keyed by line number string, e.g. { "4": "added", "5": "removed" }'),
       x: z.number().optional().describe('X position (0–1280)'),
       y: z.number().optional().describe('Y position (0–720)'),
       width: z.number().optional().describe('Width in pixels'),
@@ -209,7 +343,7 @@ export const elementToolSchemas = {
     }),
   }),
   updateCodeElement: tool({
-    description: 'Update an existing code block on a slide. Use this to update code content, language, title, or caption without deleting the block.',
+    description: 'Update an existing code block on a slide, including code content, language, title, spotlight highlightLines, or diff lineTones without deleting the block.',
     inputSchema: z.object({
       slideIndex: z.number().optional().describe('Optional 0-based slide index target. Defaults to active slide.'),
       elementId: z.string().optional().describe('ID of the code block element to update. If omitted, targets the code block on the slide.'),
@@ -217,15 +351,66 @@ export const elementToolSchemas = {
       language: z.string().optional().describe('Updated programming language'),
       title: z.string().optional().describe('Updated filename/title'),
       caption: z.string().optional().describe('Updated caption'),
+      highlightLines: z.array(z.number().int().positive()).optional().describe('Updated 1-based line numbers to spotlight (pass [] to clear)'),
+      dimUnfocusedLines: z.boolean().optional().describe('Whether to dim unfocused lines'),
+      lineTones: z.record(z.string(), z.enum(['added', 'removed', 'changed'])).optional().describe('Updated 1-based line diff tones (pass {} to clear)'),
+    }),
+  }),
+  createCodeWalkthrough: tool({
+    description: 'Create a multi-slide Magic Move code walkthrough that steps line-by-line or diff-by-diff across a shared code block.',
+    inputSchema: z.object({
+      title: z.string().describe('Walkthrough section/topic title'),
+      fileName: z.string().optional().describe('Window chrome filename, e.g. "rate-limiter.ts"'),
+      language: z.string().default('typescript').describe('Programming language'),
+      baseCode: z.string().optional().describe('Shared base code snippet used by steps that omit step.code'),
+      steps: z.array(z.object({
+        slideTitle: z.string().describe('Heading shown on this step slide'),
+        caption: z.string().optional().describe('Explanation shown below the code window'),
+        code: z.string().optional().describe('Optional per-step code if morphing tokens across steps; defaults to baseCode'),
+        highlightLines: z.array(z.number().int().positive()).optional().describe('1-based line numbers spotlighted on this step'),
+        lineTones: z.record(z.string(), z.enum(['added', 'removed', 'changed'])).optional().describe('Optional 1-based diff tones on this step'),
+        speakerNotes: z.string().optional(),
+      })).min(2).max(8).describe('Ordered walkthrough steps (2 to 8 slides)'),
+    }),
+  }),
+  addTableElement: tool({
+    description: 'Add a native structured table element (comparison matrix, SLA/pricing table, schema table) with semantic status badges, row/column spotlighting, and connectable row ports.',
+    inputSchema: z.object({
+      slideIndex: z.number().optional().describe('Optional 0-based slide index target. Defaults to active slide.'),
+      id: z.string().optional().describe('Optional stable element ID for Magic Move across slides.'),
+      title: z.string().optional().describe('Optional header title inside the table card'),
+      subtitle: z.string().optional().describe('Optional right-aligned metadata tag (e.g. "Production · p99")'),
+      variant: z.enum(['bordered', 'striped', 'minimal']).optional().default('bordered'),
+      columns: z.array(TableColumnInputSchema).min(1).max(10).describe('Table columns'),
+      rows: z.array(TableRowInputSchema).min(1).max(16).describe('Table rows'),
+      highlightRowIds: z.array(z.string()).optional().describe('Row IDs to spotlight'),
+      highlightColumnIds: z.array(z.string()).optional().describe('Column IDs to spotlight'),
+      dimUnfocused: z.boolean().optional().default(true).describe('Dim non-highlighted rows/columns when spotlighting'),
+      x: z.number().optional().describe('X position (0–1280)'),
+      y: z.number().optional().describe('Y position (0–720)'),
+      width: z.number().optional().describe('Width in pixels'),
+      height: z.number().optional().describe('Height in pixels'),
+    }),
+  }),
+  updateTableElement: tool({
+    description: 'Update an existing table element in place — edit cells, reorder rows (for Magic Move FLIP), add/remove columns, or change row/column spotlighting.',
+    inputSchema: z.object({
+      slideIndex: z.number().optional().describe('Optional 0-based slide index target. Defaults to active slide.'),
+      elementId: z.string().optional().describe('ID of the table element to update. If omitted, targets the table on the slide.'),
+      matchTitle: z.string().optional().describe('Match table by title if elementId is unknown.'),
+      title: z.string().optional(),
+      subtitle: z.string().optional(),
+      variant: z.enum(['bordered', 'striped', 'minimal']).optional(),
+      columns: z.array(TableColumnInputSchema).min(1).max(10).optional(),
+      rows: z.array(TableRowInputSchema).min(1).max(16).optional(),
+      highlightRowIds: z.array(z.string()).optional().describe('Updated spotlighted row IDs (pass [] to clear)'),
+      highlightColumnIds: z.array(z.string()).optional().describe('Updated spotlighted column IDs (pass [] to clear)'),
+      dimUnfocused: z.boolean().optional(),
     }),
   }),
 }
 
-function getStore() {
-  return useEditorStore.getState()
-}
-
-function getTargetSlide(store: ReturnType<typeof getStore>, slideIndex?: number) {
+function getTargetSlide(store: ToolStore, slideIndex?: number) {
   const project = store.activeProject()
   if (!project) return null
   if (slideIndex !== undefined) {
@@ -234,10 +419,10 @@ function getTargetSlide(store: ReturnType<typeof getStore>, slideIndex?: number)
   return store.activeSlide()
 }
 
-export type ToolResult = { success: boolean; [key: string]: unknown }
+export type { ToolResult }
 
-export async function executeElementTool(toolName: string, args: Record<string, unknown>): Promise<ToolResult> {
-  const store = getStore()
+export async function executeElementTool(ctx: ToolContext, toolName: string, args: Record<string, unknown>): Promise<ToolResult> {
+  const store = ctx.store
 
   switch (toolName) {
     case 'addTextElement': {
@@ -275,7 +460,7 @@ export async function executeElementTool(toolName: string, args: Record<string, 
       }
 
       const activeProjectId = store.activeProjectId
-      useEditorStore.setState((s) => ({
+      ctx.setState((s) => ({
         projects: s.projects.map((p) =>
           p.id !== activeProjectId
             ? p
@@ -302,7 +487,7 @@ export async function executeElementTool(toolName: string, args: Record<string, 
       const targetElementId = res.id
 
       const activeProjectId = store.activeProjectId
-      useEditorStore.setState((s) => {
+      ctx.setState((s) => {
         const p = s.projects.find(p => p.id === activeProjectId)
         const sl = p?.slides.find(sl => sl.id === slide.id)
         const el = sl?.elements.find(e => e.id === targetElementId)
@@ -341,7 +526,7 @@ export async function executeElementTool(toolName: string, args: Record<string, 
       const targetElementId = res.id
 
       const activeProjectId = store.activeProjectId
-      useEditorStore.setState((s) => ({
+      ctx.setState((s) => ({
         projects: s.projects.map((p) =>
           p.id !== activeProjectId
             ? p
@@ -453,7 +638,7 @@ export async function executeElementTool(toolName: string, args: Record<string, 
       }
 
       const activeProjectId = store.activeProjectId
-      useEditorStore.setState((s) => ({
+      ctx.setState((s) => ({
         projects: s.projects.map((p) =>
           p.id !== activeProjectId
             ? p
@@ -521,7 +706,7 @@ export async function executeElementTool(toolName: string, args: Record<string, 
         : null
 
       const activeProjectId = store.activeProjectId
-      useEditorStore.setState((s) => {
+      ctx.setState((s) => {
         const p = s.projects.find((proj) => proj.id === activeProjectId)
         if (!p) return s
 
@@ -578,7 +763,8 @@ export async function executeElementTool(toolName: string, args: Record<string, 
 
     case 'addCodeElement': {
       const {
-        code, language = 'typescript', title, caption,
+        id, code, language = 'typescript', title, caption,
+        highlightLines, dimUnfocusedLines, lineTones,
         x, y, width, height, slideIndex,
       } = args as any
 
@@ -603,7 +789,8 @@ export async function executeElementTool(toolName: string, args: Record<string, 
       const finalX = x ?? Math.round(640 - finalWidth / 2)
       const finalY = y ?? 175
 
-      const codeId = `code-${uuid().slice(0, 8)}`
+      const codeId = id || `code-${uuid().slice(0, 8)}`
+      const parsedTones = normalizeLineTones(lineTones)
       const newElements: SceneElement[] = []
 
       newElements.push({
@@ -623,6 +810,9 @@ export async function executeElementTool(toolName: string, args: Record<string, 
           fontSize,
           lineHeight,
           theme: 'dark',
+          ...(Array.isArray(highlightLines) && highlightLines.length > 0 ? { highlightLines } : {}),
+          ...(dimUnfocusedLines !== undefined ? { dimUnfocusedLines } : {}),
+          ...(parsedTones ? { lineTones: parsedTones } : {}),
         } satisfies CodeContent,
       })
 
@@ -650,7 +840,8 @@ export async function executeElementTool(toolName: string, args: Record<string, 
       }
 
       const activeProjectId = store.activeProjectId
-      useEditorStore.setState((s) => ({
+      store.pushSnapshot()
+      ctx.setState((s) => ({
         projects: s.projects.map((p) =>
           p.id !== activeProjectId
             ? p
@@ -673,7 +864,10 @@ export async function executeElementTool(toolName: string, args: Record<string, 
     }
 
     case 'updateCodeElement': {
-      const { elementId, code, language, title, caption, slideIndex } = args as any
+      const {
+        elementId, code, language, title, caption,
+        highlightLines, dimUnfocusedLines, lineTones, slideIndex,
+      } = args as any
       const slide = getTargetSlide(store, slideIndex)
       if (!slide) return { success: false, error: `Slide ${slideIndex ?? 'active'} not found.` }
 
@@ -688,7 +882,8 @@ export async function executeElementTool(toolName: string, args: Record<string, 
       }
 
       const activeProjectId = store.activeProjectId
-      useEditorStore.setState((s) => {
+      store.pushSnapshot()
+      ctx.setState((s) => {
         const p = s.projects.find((proj) => proj.id === activeProjectId)
         if (!p) return s
 
@@ -713,6 +908,15 @@ export async function executeElementTool(toolName: string, args: Record<string, 
                 const newWidth = Math.round(Math.min(1080, Math.max(420, longestLine * fontSize * CHAR_WIDTH_RATIO + CODE_CHROME_WIDTH)))
                 const newHeight = Math.round(Math.min(420, Math.max(120, lineCount * fontSize * lineHeight + CODE_CHROME_HEIGHT)))
 
+                const nextHighlightLines =
+                  highlightLines !== undefined
+                    ? (highlightLines.length > 0 ? highlightLines : undefined)
+                    : currentContent.highlightLines
+                const nextLineTones =
+                  lineTones !== undefined
+                    ? normalizeLineTones(lineTones)
+                    : currentContent.lineTones
+
                 return {
                   ...el,
                   size: { width: newWidth, height: newHeight },
@@ -722,6 +926,9 @@ export async function executeElementTool(toolName: string, args: Record<string, 
                     language: language ?? currentContent.language,
                     title: title ?? currentContent.title,
                     fontSize,
+                    highlightLines: nextHighlightLines,
+                    dimUnfocusedLines: dimUnfocusedLines ?? currentContent.dimUnfocusedLines,
+                    lineTones: nextLineTones,
                   },
                 }
               }
@@ -746,6 +953,408 @@ export async function executeElementTool(toolName: string, args: Record<string, 
         elementId: target.id,
         slideName: slide.name,
         preview: `Updated code block "${title || (target.content as any)?.title || 'snippet'}".`,
+      }
+    }
+
+    case 'createCodeWalkthrough': {
+      const {
+        title,
+        fileName,
+        language = 'typescript',
+        baseCode,
+        steps,
+      } = args as {
+        title: string
+        fileName?: string
+        language?: string
+        baseCode?: string
+        steps: Array<{
+          slideTitle: string
+          caption?: string
+          code?: string
+          highlightLines?: number[]
+          lineTones?: Record<string, CodeLineTone>
+          speakerNotes?: string
+        }>
+      }
+
+      const project = store.activeProject()
+      const activeProjectId = store.activeProjectId
+      if (!project || !activeProjectId) {
+        return { success: false, error: 'No active project found.' }
+      }
+      if (!Array.isArray(steps) || steps.length < 2) {
+        return { success: false, error: 'createCodeWalkthrough requires at least 2 steps.' }
+      }
+
+      for (const [idx, st] of steps.entries()) {
+        if (!st.code && !baseCode) {
+          return {
+            success: false,
+            error: `Step ${idx + 1} has no code and no baseCode was supplied.`,
+          }
+        }
+      }
+
+      const sharedCodeId = `code-walkthrough-${uuid().slice(0, 8)}`
+      const bg = project.slides[store.activeSlideIndex]?.background || '#0b0c16'
+      const createdSlides: Slide[] = steps.map((step, stepIdx) => {
+        const snippet = String(step.code ?? baseCode ?? '')
+        const lines = snippet.split('\n')
+        const lineCount = lines.length
+        const longestLine = Math.max(...lines.map((l) => l.length))
+        const fontSize = lineCount > 18 ? 11 : lineCount > 12 ? 12 : lineCount > 6 ? 14 : 16
+        const lineHeight = 1.45
+        const codeW = Math.round(Math.min(1080, Math.max(480, longestLine * fontSize * 0.62 + 64)))
+        const codeH = Math.round(Math.min(430, Math.max(140, lineCount * fontSize * lineHeight + 56)))
+        const codeX = Math.round(640 - codeW / 2)
+        const codeY = 165
+        const parsedTones = normalizeLineTones(step.lineTones)
+
+        const slideElements: SceneElement[] = [
+          {
+            id: `title-${uuid().slice(0, 8)}`,
+            type: 'text',
+            position: { x: 80, y: 52 },
+            size: { width: 1120, height: 44 },
+            rotation: 0,
+            opacity: 1,
+            zIndex: 10,
+            animation: 'fade-in',
+            animationDelay: 0.08,
+            content: {
+              value: step.slideTitle || title,
+              fontSize: 32,
+              fontFamily: 'Inter',
+              fontWeight: 'bold',
+              fontStyle: 'normal',
+              color: '#ffffff',
+              align: 'left',
+            } satisfies TextContent,
+          },
+          {
+            id: sharedCodeId,
+            type: 'code',
+            position: { x: codeX, y: codeY },
+            size: { width: codeW, height: codeH },
+            rotation: 0,
+            opacity: 1,
+            zIndex: 11,
+            animation: 'fade-in',
+            animationDelay: 0.15,
+            content: {
+              value: snippet,
+              language,
+              title: fileName || 'snippet.ts',
+              fontSize,
+              lineHeight,
+              theme: 'dark',
+              highlightLines: step.highlightLines?.length ? step.highlightLines : undefined,
+              dimUnfocusedLines: true,
+              lineTones: parsedTones,
+            } satisfies CodeContent,
+          },
+        ]
+
+        if (step.caption) {
+          slideElements.push({
+            id: `caption-${uuid().slice(0, 8)}`,
+            type: 'text',
+            position: { x: codeX, y: codeY + codeH + 14 },
+            size: { width: codeW, height: 32 },
+            rotation: 0,
+            opacity: 1,
+            zIndex: 12,
+            animation: 'fade-in',
+            animationDelay: 0.25,
+            content: {
+              value: step.caption,
+              fontSize: 15,
+              fontFamily: 'Inter',
+              fontWeight: 'normal',
+              fontStyle: 'normal',
+              color: 'rgba(255, 255, 255, 0.72)',
+              align: 'left',
+            } satisfies TextContent,
+          })
+        }
+
+        return {
+          id: `slide-${uuid().slice(0, 8)}`,
+          name: step.slideTitle || `${title} (${stepIdx + 1})`,
+          background: bg,
+          elements: slideElements,
+          script: step.speakerNotes || null,
+        }
+      })
+
+      const newTransitions: SlideTransition[] = []
+      for (let i = 0; i < createdSlides.length - 1; i++) {
+        newTransitions.push({
+          id: `transition-${uuid().slice(0, 8)}`,
+          fromSlideId: createdSlides[i].id,
+          toSlideId: createdSlides[i + 1].id,
+          animation: 'magic-move',
+          duration: 650,
+          ease: { x1: 0.22, y1: 1, x2: 0.36, y2: 1 },
+          trigger: 'click',
+        })
+      }
+
+      const activeSlide = project.slides[store.activeSlideIndex]
+      const replaceActiveEmpty =
+        project.slides.length === 1 && activeSlide && activeSlide.elements.length === 0
+
+      store.pushSnapshot()
+      ctx.setState((s) => ({
+        projects: s.projects.map((p) => {
+          if (p.id !== activeProjectId) return p
+          const nextSlides = replaceActiveEmpty
+            ? createdSlides
+            : [
+                ...p.slides.slice(0, store.activeSlideIndex + 1),
+                ...createdSlides,
+                ...p.slides.slice(store.activeSlideIndex + 1),
+              ]
+          return {
+            ...p,
+            slides: nextSlides,
+            transitions: [...p.transitions, ...newTransitions],
+            updatedAt: Date.now(),
+            synced: false,
+          }
+        }),
+        activeSlideIndex: replaceActiveEmpty ? 0 : store.activeSlideIndex + 1,
+      }))
+
+      return {
+        success: true,
+        slideCount: createdSlides.length,
+        codeElementId: sharedCodeId,
+        slideIds: createdSlides.map((s) => s.id),
+        preview: `Created ${createdSlides.length}-slide Magic Move code walkthrough for "${fileName || title}".`,
+      }
+    }
+
+    case 'addTableElement': {
+      const {
+        slideIndex,
+        id,
+        title,
+        subtitle,
+        variant = 'bordered',
+        columns: rawColumns,
+        rows: rawRows,
+        highlightRowIds,
+        highlightColumnIds,
+        dimUnfocused = true,
+        x,
+        y,
+        width,
+        height,
+      } = args as {
+        slideIndex?: number
+        id?: string
+        title?: string
+        subtitle?: string
+        variant?: TableVariant
+        columns: Array<{ id?: string; header: string; align?: 'left' | 'center' | 'right'; widthWeight?: number }>
+        rows: Array<{ id?: string; cells: Record<string, RawCellInput> | RawCellInput[] }>
+        highlightRowIds?: string[]
+        highlightColumnIds?: string[]
+        dimUnfocused?: boolean
+        x?: number
+        y?: number
+        width?: number
+        height?: number
+      }
+
+      const slide = getTargetSlide(store, slideIndex)
+      if (!slide) return { success: false, error: `Slide ${slideIndex ?? 'active'} not found.` }
+
+      if (!Array.isArray(rawColumns) || rawColumns.length === 0 || !Array.isArray(rawRows) || rawRows.length === 0) {
+        return { success: false, error: 'addTableElement requires non-empty columns and rows.' }
+      }
+
+      const { columns, rows } = normalizeTablePayload({ columns: rawColumns, rows: rawRows })
+      const topChrome = (title || subtitle ? TABLE_TITLE_BAR_HEIGHT : 0) + TABLE_COL_HEADER_HEIGHT
+      const finalWidth = width ?? Math.min(1040, Math.max(520, columns.length * 210))
+      const finalHeight = height ?? Math.min(460, Math.max(160, topChrome + rows.length * 48))
+      const finalX = x ?? Math.round((1280 - finalWidth) / 2)
+      const finalY = y ?? 185
+
+      const tableId = id || `table-${uuid().slice(0, 8)}`
+      const newElement: SceneElement = {
+        id: tableId,
+        type: 'table',
+        position: { x: finalX, y: finalY },
+        size: { width: finalWidth, height: finalHeight },
+        rotation: 0,
+        opacity: 1,
+        zIndex: 11,
+        animation: 'fade-in',
+        animationDelay: 0.2,
+        content: {
+          title,
+          subtitle,
+          variant,
+          columns,
+          rows,
+          highlightRowIds: highlightRowIds?.length ? highlightRowIds : undefined,
+          highlightColumnIds: highlightColumnIds?.length ? highlightColumnIds : undefined,
+          dimUnfocused,
+          fontSize: rows.length > 7 ? 12 : 13,
+        } satisfies TableContent,
+      }
+
+      const activeProjectId = store.activeProjectId
+      store.pushSnapshot()
+      ctx.setState((s) => ({
+        projects: s.projects.map((p) =>
+          p.id !== activeProjectId
+            ? p
+            : {
+                ...p,
+                slides: p.slides.map((sl) =>
+                  sl.id !== slide.id ? sl : { ...sl, elements: [...sl.elements, newElement] }
+                ),
+                updatedAt: Date.now(),
+              }
+        ),
+      }))
+
+      return {
+        success: true,
+        elementId: tableId,
+        columnIds: columns.map((c) => c.id),
+        rowIds: rows.map((r) => r.id),
+        slideName: slide.name,
+        preview: `Added table "${title || 'Comparison Table'}" (${columns.length} columns × ${rows.length} rows).`,
+      }
+    }
+
+    case 'updateTableElement': {
+      const {
+        slideIndex,
+        elementId,
+        matchTitle,
+        title,
+        subtitle,
+        variant,
+        columns: rawColumns,
+        rows: rawRows,
+        highlightRowIds,
+        highlightColumnIds,
+        dimUnfocused,
+      } = args as {
+        slideIndex?: number
+        elementId?: string
+        matchTitle?: string
+        title?: string
+        subtitle?: string
+        variant?: TableVariant
+        columns?: Array<{ id?: string; header: string; align?: 'left' | 'center' | 'right'; widthWeight?: number }>
+        rows?: Array<{ id?: string; cells: Record<string, RawCellInput> | RawCellInput[] }>
+        highlightRowIds?: string[]
+        highlightColumnIds?: string[]
+        dimUnfocused?: boolean
+      }
+
+      const slide = getTargetSlide(store, slideIndex)
+      if (!slide) return { success: false, error: `Slide ${slideIndex ?? 'active'} not found.` }
+
+      const allTables = slide.elements.filter((e) => e.type === 'table')
+      if (allTables.length === 0) {
+        return { success: false, error: 'No table element found on this slide to update.' }
+      }
+
+      let target: SceneElement | undefined
+      if (elementId) {
+        target = allTables.find((t) => t.id === elementId)
+        if (!target) return { success: false, error: `Table element "${elementId}" not found on this slide.` }
+      } else if (matchTitle) {
+        const needle = matchTitle.toLowerCase()
+        target = allTables.find((t) => ((t.content as TableContent).title || '').toLowerCase().includes(needle)) ?? allTables[0]
+      } else {
+        target = allTables[0]
+      }
+
+      const current = target.content as TableContent
+      const mergedColumnsInput = rawColumns ?? current.columns
+      const normalized = rawRows
+        ? normalizeTablePayload({ columns: mergedColumnsInput, rows: rawRows })
+        : rawColumns
+          ? {
+              columns: normalizeTablePayload({ columns: rawColumns, rows: [] }).columns,
+              rows: current.rows,
+            }
+          : { columns: current.columns, rows: current.rows }
+
+      const nextTitle = title !== undefined ? title : current.title
+      const nextSubtitle = subtitle !== undefined ? subtitle : current.subtitle
+      const topChrome = (nextTitle || nextSubtitle ? TABLE_TITLE_BAR_HEIGHT : 0) + TABLE_COL_HEADER_HEIGHT
+      const nextHeight = rawRows
+        ? Math.min(460, Math.max(160, topChrome + normalized.rows.length * 48))
+        : target.size.height
+
+      const updatedContent: TableContent = {
+        ...current,
+        title: nextTitle,
+        subtitle: nextSubtitle,
+        variant: variant ?? current.variant,
+        columns: normalized.columns,
+        rows: normalized.rows,
+        highlightRowIds:
+          highlightRowIds !== undefined
+            ? (highlightRowIds.length > 0 ? highlightRowIds : undefined)
+            : current.highlightRowIds,
+        highlightColumnIds:
+          highlightColumnIds !== undefined
+            ? (highlightColumnIds.length > 0 ? highlightColumnIds : undefined)
+            : current.highlightColumnIds,
+        dimUnfocused: dimUnfocused ?? current.dimUnfocused,
+      }
+
+      const activeProjectId = store.activeProjectId
+      const targetSlideIdx = slideIndex !== undefined ? slideIndex : store.activeSlideIndex
+
+      store.pushSnapshot()
+      ctx.setState((s) => ({
+        projects: s.projects.map((p) =>
+          p.id !== activeProjectId
+            ? p
+            : {
+                ...p,
+                slides: p.slides.map((sl) =>
+                  sl.id !== slide.id
+                    ? sl
+                    : {
+                        ...sl,
+                        elements: sl.elements.map((el) =>
+                          el.id !== target!.id
+                            ? el
+                            : {
+                                ...el,
+                                size: { ...el.size, height: nextHeight },
+                                content: updatedContent,
+                              }
+                        ),
+                      }
+                ),
+                updatedAt: Date.now(),
+              }
+        ),
+      }))
+
+      ctx.store.recalculateLines(targetSlideIdx)
+
+      return {
+        success: true,
+        elementId: target.id,
+        columnIds: updatedContent.columns.map((c) => c.id),
+        rowIds: updatedContent.rows.map((r) => r.id),
+        slideName: slide.name,
+        preview: `Updated table "${updatedContent.title || 'Table'}".`,
       }
     }
 
