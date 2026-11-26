@@ -18,6 +18,9 @@ export const TOOL_META: Record<string, ToolMeta> = {
   updateChartElement: { activeLabel: 'Updating chart', completedLabel: 'Chart updated' },
   addCodeElement: { activeLabel: 'Adding code snippet', completedLabel: 'Code snippet added' },
   updateCodeElement: { activeLabel: 'Updating code snippet', completedLabel: 'Code snippet updated' },
+  createCodeWalkthrough: { activeLabel: 'Building code walkthrough', completedLabel: 'Code walkthrough built' },
+  addTableElement: { activeLabel: 'Adding table', completedLabel: 'Table added' },
+  updateTableElement: { activeLabel: 'Updating table', completedLabel: 'Table updated' },
   addShapeElement: { activeLabel: 'Adding shape', completedLabel: 'Shape added' },
   generateDiagram: { activeLabel: 'Generating architecture diagram', completedLabel: 'Architecture diagram generated' },
   patchDiagram: { activeLabel: 'Patching diagram layout', completedLabel: 'Diagram layout patched' },
@@ -25,6 +28,7 @@ export const TOOL_META: Record<string, ToolMeta> = {
   applyDeckTheme: { activeLabel: 'Applying deck theme', completedLabel: 'Deck theme applied' },
   harmonizeSlideStyles: { activeLabel: 'Harmonizing typography', completedLabel: 'Typography harmonized' },
   choreographFlow: { activeLabel: 'Choreographing motion flow', completedLabel: 'Motion flow choreographed' },
+  setLineFlow: { activeLabel: 'Animating connector flow', completedLabel: 'Connector flow animated' },
   optimizeMagicMove: { activeLabel: 'Optimizing Magic Move', completedLabel: 'Magic Move optimized' },
   setSlideTimingAndTransitions: { activeLabel: 'Configuring transitions', completedLabel: 'Transitions configured' },
   createExploratoryBranch: { activeLabel: 'Creating Git branch', completedLabel: 'Git branch created' },
@@ -109,6 +113,26 @@ export function getSubOperations(toolName: string, input: any, output: any): str
         ops.push(`Causal sequence: ${args.flowSequence.join(' ➔ ')}`)
         ops.push(`Staggered entrance delays (${args.stepDelay || 0.4}s) and line draws`)
       }
+      break
+    }
+    case 'setLineFlow': {
+      if (args.flowAnimation) {
+        ops.push(`Flow mode: ${args.flowAnimation} (${args.flowSpeed || 'normal'})`)
+      }
+      break
+    }
+    case 'addTableElement':
+    case 'updateTableElement': {
+      if (args.title) ops.push(`Table: "${args.title}"`)
+      if (Array.isArray(args.rows)) ops.push(`${args.rows.length} rows`)
+      if (Array.isArray(args.highlightRowIds) && args.highlightRowIds.length > 0) {
+        ops.push(`Spotlight rows: ${args.highlightRowIds.join(', ')}`)
+      }
+      break
+    }
+    case 'createCodeWalkthrough': {
+      if (args.fileName || args.title) ops.push(`File: "${args.fileName || args.title}"`)
+      if (Array.isArray(args.steps)) ops.push(`${args.steps.length} Magic Move walkthrough slides`)
       break
     }
     case 'optimizeMagicMove': {

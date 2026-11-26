@@ -1,9 +1,23 @@
 import { z } from 'zod'
 import dagre from 'dagre'
 import { v4 as uuid } from 'uuid'
-import { useEditorStore } from '@/store/editor-store'
-import type { SceneElement, ShapeContent, SectionContent, LineContent, TextContent, ChartContent, CodeContent, Slide, SlideTransition, ShapeType } from '@motionslides/shared'
+import type { ToolContext, ToolResult, ToolStore } from '../engine/types'
+import type {
+  SceneElement,
+  ShapeContent,
+  SectionContent,
+  LineContent,
+  TextContent,
+  ChartContent,
+  CodeContent,
+  TableContent,
+  Slide,
+  SlideTransition,
+  ShapeType,
+} from '@motionslides/shared'
 import { resolveIconPathString } from '@/lib/generation/icon-resolver'
+import { TABLE_COL_HEADER_HEIGHT, TABLE_TITLE_BAR_HEIGHT } from '@/lib/table-geometry'
+import { normalizeTablePayload } from './element-tools'
 
 const ELEMENT_ID_SCHEMA = z.string().trim().min(1).max(80).regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/, 'Use letters, numbers, underscores, or hyphens only.')
 const HEX_COLOR_SCHEMA = z.string().regex(/^#[0-9a-f]{6}$/i, 'Use a six-digit hex color.')
@@ -90,6 +104,42 @@ const CodeBlockSchema = z.object({
     .refine((value) => value.split('\n').length <= 30, 'Keep code blocks to 30 lines or fewer.')
     .describe('A concise snippet of at most 30 lines, focused on the slide takeaway.'),
   caption: optionalText(160).describe('One short explanation rendered beneath the code block.'),
+  highlightLines: z.array(z.number().int().positive()).max(30).optional().describe('Optional 1-based lines to spotlight.'),
+  dimUnfocusedLines: z.boolean().optional(),
+})
+
+const TableCellSchema = z.union([
+  z.string().trim().max(200),
+  z.object({
+    text: z.string().trim().max(200),
+    subtext: optionalText(160),
+    badge: optionalText(40),
+    tone: z.enum(['default', 'success', 'warning', 'danger', 'info', 'muted']).optional(),
+    mono: z.boolean().optional(),
+  }),
+])
+
+const TableSchema = z.object({
+  id: ELEMENT_ID_SCHEMA.optional().describe('Stable table ID when it should Magic Move across slides.'),
+  title: optionalText(100),
+  subtitle: optionalText(100),
+  variant: z.enum(['bordered', 'striped', 'minimal']).optional().default('bordered'),
+  columns: z.array(z.object({
+    id: ELEMENT_ID_SCHEMA.optional(),
+    header: z.string().trim().min(1).max(60),
+    align: z.enum(['left', 'center', 'right']).optional(),
+    widthWeight: z.number().positive().max(6).optional(),
+  })).min(1).max(10),
+  rows: z.array(z.object({
+    id: ELEMENT_ID_SCHEMA.optional(),
+    cells: z.union([
+      z.record(z.string(), TableCellSchema),
+      z.array(TableCellSchema),
+    ]),
+  })).min(1).max(16),
+  highlightRowIds: z.array(z.string()).optional(),
+  highlightColumnIds: z.array(z.string()).optional(),
+  dimUnfocused: z.boolean().optional().default(true),
 })
 
 const DeckSlideSchema = z.object({
@@ -112,6 +162,8 @@ const DeckSlideSchema = z.object({
     to: ELEMENT_ID_SCHEMA.describe('Target node ID'),
     label: optionalText(80),
     style: z.enum(['solid', 'dashed', 'dotted']).optional().default('solid'),
+    flowAnimation: z.enum(['none', 'forward', 'reverse', 'packet', 'dash-and-packet']).optional(),
+    flowSpeed: z.enum(['slow', 'normal', 'fast']).optional(),
   })).max(80).optional().default([]),
   sections: z.array(z.object({
     label: z.string().trim().min(1).max(80),
@@ -119,6 +171,7 @@ const DeckSlideSchema = z.object({
   })).max(12).optional().default([]),
   charts: z.array(ChartSchema).max(3).optional().default([]),
   codeBlocks: z.array(CodeBlockSchema).max(2).optional().default([]),
+  tables: z.array(TableSchema).max(2).optional().default([]),
   speakerNotes: optionalText(4000),
 })
 
@@ -131,7 +184,7 @@ const DeckSynthesisInputSchema = z.object({
 
 export const deckSynthesisToolSchemas = {
   synthesizeDeckFromDocument: {
-    description: 'Synthesize a cohesive multi-slide presentation deck from document text or architecture specs. Use intent="architecture" with nodes/edges for one focused system diagram. Use intent="metrics" or "comparison" with charts for measurable trade-offs. Use intent="code" with codeBlocks for implementation walkthroughs. The executor creates real native chart and code elements with presentation-safe sizing and positions.',
+    description: 'Synthesize a cohesive multi-slide presentation deck from document text or architecture specs. Use intent="architecture" with nodes/edges for one focused system diagram. Use intent="metrics" or "comparison" with charts or structured tables for measurable trade-offs. Use intent="code" with codeBlocks (and optional highlightLines) for implementation walkthroughs. The executor creates real native chart, table, and code elements with presentation-safe sizing and positions.',
     inputSchema: DeckSynthesisInputSchema,
   },
 }
@@ -158,6 +211,7 @@ type DeckSynthesisInput = z.infer<typeof DeckSynthesisInputSchema>
 type DeckSlide = DeckSynthesisInput['slides'][number]
 type DeckChart = DeckSlide['charts'][number]
 type DeckCodeBlock = DeckSlide['codeBlocks'][number]
+type DeckTable = DeckSlide['tables'][number]
 
 function normalizeChart(chart: DeckChart): Pick<ChartContent, 'data' | 'series'> {
   if (Array.isArray(chart.categories) && chart.categories.length >= 2 && Array.isArray(chart.series) && chart.series.length >= 1) {
@@ -178,6 +232,7 @@ function addDataElements({
   elements,
   charts,
   codeBlocks,
+  tables,
   intent,
   textColor,
   mutedTextColor,
@@ -185,11 +240,12 @@ function addDataElements({
   elements: SceneElement[]
   charts: DeckChart[]
   codeBlocks: DeckCodeBlock[]
+  tables: DeckTable[]
   intent?: string
   textColor: string
   mutedTextColor: string
 }) {
-  if (charts.length === 0 && codeBlocks.length === 0) return
+  if (charts.length === 0 && codeBlocks.length === 0 && tables.length === 0) return
 
   const addLabel = (value: string, x: number, y: number, width: number, size = 16, color = textColor) => {
     elements.push({
@@ -254,9 +310,58 @@ function addDataElements({
         fontSize,
         lineHeight,
         theme: 'dark',
+        ...(block.highlightLines?.length ? { highlightLines: block.highlightLines } : {}),
+        ...(block.dimUnfocusedLines !== undefined ? { dimUnfocusedLines: block.dimUnfocusedLines } : {}),
       } satisfies CodeContent,
     })
     if (block.caption) addLabel(block.caption, x, y + height + 12, width, 14, mutedTextColor)
+  }
+
+  const addTable = (table: DeckTable, x: number, y: number, width: number, maxHeight: number, index: number) => {
+    const normalized = normalizeTablePayload({ columns: table.columns, rows: table.rows })
+    const topChrome = (table.title || table.subtitle ? TABLE_TITLE_BAR_HEIGHT : 0) + TABLE_COL_HEADER_HEIGHT
+    const fittedHeight = Math.min(maxHeight, Math.max(180, topChrome + normalized.rows.length * 48))
+
+    elements.push({
+      id: table.id || `table-${uuid().slice(0, 8)}`,
+      type: 'table',
+      position: { x, y }, size: { width, height: fittedHeight }, rotation: 0, opacity: 1,
+      zIndex: 11, animation: 'fade-in', animationDelay: 0.3 + index * 0.08,
+      content: {
+        title: table.title,
+        subtitle: table.subtitle,
+        variant: table.variant ?? 'bordered',
+        columns: normalized.columns,
+        rows: normalized.rows,
+        highlightRowIds: table.highlightRowIds?.length ? table.highlightRowIds : undefined,
+        highlightColumnIds: table.highlightColumnIds?.length ? table.highlightColumnIds : undefined,
+        dimUnfocused: table.dimUnfocused ?? true,
+        fontSize: normalized.rows.length > 7 ? 12 : 13,
+      } satisfies TableContent,
+    })
+  }
+
+  // Pair combinations in a balanced two-column composition
+  if (tables.length > 0 && charts.length > 0) {
+    addChart(charts[0], 70, 205, 520, 310, 0)
+    addTable(tables[0], 630, 185, 580, 360, 0)
+    return
+  }
+
+  if (tables.length > 0 && codeBlocks.length > 0) {
+    addCodeBlock(codeBlocks[0], 340, 175, 540, 380, 0)
+    addTable(tables[0], 640, 185, 570, 380, 0)
+    return
+  }
+
+  if (tables.length > 0) {
+    if (tables.length === 1) {
+      addTable(tables[0], 140, 185, 1000, 420, 0)
+    } else {
+      addTable(tables[0], 70, 185, 555, 420, 0)
+      addTable(tables[1], 655, 185, 555, 420, 1)
+    }
+    return
   }
 
   // The mixed view is intentionally a balanced two-column composition. The
@@ -296,10 +401,10 @@ function formatSchemaError(error: z.ZodError): string {
 
 function validateSlideSemantics(slides: DeckSlide[]): string | null {
   for (const slide of slides) {
-    const { nodes, edges, sections, charts, codeBlocks } = slide
+    const { nodes, edges, sections, charts, codeBlocks, tables } = slide
 
-    if ((slide.intent === 'metrics' || slide.intent === 'comparison') && charts.length === 0) {
-      return `Slide "${slide.name}" is a ${slide.intent} slide but has no native chart. Add at least one charts entry; metric claims must be visual evidence, not text alone.`
+    if ((slide.intent === 'metrics' || slide.intent === 'comparison') && charts.length === 0 && tables.length === 0) {
+      return `Slide "${slide.name}" is a ${slide.intent} slide but has no native chart or table. Add at least one charts or tables entry; metric claims must be visual evidence, not text alone.`
     }
     if (slide.intent === 'code' && codeBlocks.length === 0) {
       return `Slide "${slide.name}" is a code slide but has no native code block. Add at least one codeBlocks entry.`
@@ -307,20 +412,22 @@ function validateSlideSemantics(slides: DeckSlide[]): string | null {
     if (slide.intent === 'architecture' && (nodes.length < 2 || edges.length === 0)) {
       return `Slide "${slide.name}" is an architecture slide but needs at least two nodes and one edge to communicate a system flow.`
     }
-    if (nodes.length > 0 && (charts.length > 0 || codeBlocks.length > 0)) {
-      return `Slide "${slide.name}" mixes an architecture graph with charts or code. Split these into focused slides so no supplied elements are dropped.`
+    if (nodes.length > 0 && (charts.length > 0 || codeBlocks.length > 0 || tables.length > 0)) {
+      return `Slide "${slide.name}" mixes an architecture graph with charts, tables, or code. Split these into focused slides so no supplied elements are dropped.`
     }
-    if (charts.length > 0 && codeBlocks.length > 0 && (charts.length > 1 || codeBlocks.length > 1)) {
-      return `Slide "${slide.name}" can combine at most one chart and one code block. Split additional evidence across slides.`
+    const kindCount = (charts.length > 0 ? 1 : 0) + (codeBlocks.length > 0 ? 1 : 0) + (tables.length > 0 ? 1 : 0)
+    if (kindCount > 1 && (charts.length > 1 || codeBlocks.length > 1 || tables.length > 1)) {
+      return `Slide "${slide.name}" can combine at most one chart, code block, or table per paired slot. Split additional evidence across slides.`
     }
 
     const explicitIds = [
       ...nodes.map((node) => node.id),
       ...charts.flatMap((chart) => chart.id ? [chart.id] : []),
       ...codeBlocks.flatMap((block) => block.id ? [block.id] : []),
+      ...tables.flatMap((table) => table.id ? [table.id] : []),
     ]
     if (new Set(explicitIds).size !== explicitIds.length) {
-      return `Slide "${slide.name}" contains duplicate element IDs. Every node, chart, and code block on a slide must have a unique ID.`
+      return `Slide "${slide.name}" contains duplicate element IDs. Every node, chart, table, and code block on a slide must have a unique ID.`
     }
 
     const nodeIds = new Set(nodes.map((node) => node.id))
@@ -353,13 +460,12 @@ function validateSlideSemantics(slides: DeckSlide[]): string | null {
   return null
 }
 
-export async function executeDeckSynthesisTool(
-  toolName: DeckSynthesisToolName,
+export async function executeDeckSynthesisTool(ctx: ToolContext, toolName: DeckSynthesisToolName,
   args: Record<string, unknown>
 ): Promise<{ success: boolean; data?: unknown; error?: string }> {
   switch (toolName) {
     case 'synthesizeDeckFromDocument': {
-      const store = useEditorStore.getState()
+      const store = ctx.store
       const { activeProjectId } = store
       if (!activeProjectId) {
         return { success: false, error: 'No active project found to synthesize deck into.' }
@@ -446,14 +552,22 @@ export async function executeDeckSynthesisTool(
           })
         }
 
-        const { nodes, edges, sections, charts, codeBlocks } = s
+        const { nodes, edges, sections, charts, codeBlocks, tables } = s
 
-        addDataElements({ elements, charts, codeBlocks, intent: s.intent, textColor: themeAccent.text, mutedTextColor })
+        addDataElements({
+          elements,
+          charts,
+          codeBlocks,
+          tables,
+          intent: s.intent,
+          textColor: themeAccent.text,
+          mutedTextColor,
+        })
 
         // Charts and code blocks communicate a different idea than topology. Keep
         // the diagram canvas uncluttered unless the caller deliberately supplied
         // an architecture-only slide.
-        if (nodes.length > 0 && charts.length === 0 && codeBlocks.length === 0) {
+        if (nodes.length > 0 && charts.length === 0 && codeBlocks.length === 0 && tables.length === 0) {
           // Build Dagre layout for slide nodes
           const g = new dagre.graphlib.Graph({ compound: true })
           g.setGraph({
@@ -646,6 +760,8 @@ export async function executeDeckSynthesisTool(
                 color: themeAccent.line || '#93c5fd',
                 strokeWidth: 1.5,
                 label: e.label,
+                ...(e.flowAnimation ? { flowAnimation: e.flowAnimation } : {}),
+                ...(e.flowSpeed ? { flowSpeed: e.flowSpeed } : {}),
                 x1: 0,
                 y1: 0,
                 x2: 1,
@@ -688,7 +804,8 @@ export async function executeDeckSynthesisTool(
       })
 
       // Update editor store state
-      useEditorStore.setState((state) => ({
+      store.pushSnapshot()
+      ctx.setState((state) => ({
         projects: state.projects.map((p) => {
           if (p.id !== activeProjectId) return p
           return {
@@ -708,7 +825,7 @@ export async function executeDeckSynthesisTool(
 
       // Recalculate line coordinates across all synthesized slides
       synthesizedSlides.forEach((_, idx) => {
-        useEditorStore.getState().recalculateLines(idx)
+        ctx.store.recalculateLines(idx)
       })
 
       return {
