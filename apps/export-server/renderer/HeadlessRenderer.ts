@@ -9,7 +9,7 @@
 import puppeteer, { Browser, Page, CDPSession } from 'puppeteer'
 import { getVirtualClockScript } from './VirtualClock.injected.js'
 import { FfmpegEncoder }          from '../encoder/FfmpegEncoder.js'
-import type { ExportProgressEvent, ExportProject } from '@motionslides/shared'
+import type { ExportProgressEvent, ExportProject, LineContent, SerializedSlide } from '@motionslides/shared'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -278,25 +278,52 @@ export class HeadlessRenderer {
       await this.captureFrame()
     }
 
-    // ── Static hold frame ────────────────────────────────────────────────────
-    // Jump the clock to the end of the hold period and capture one frame.
-    // This frame is repeated by FFmpeg to fill the remaining hold duration.
-    const entranceDuration   = ENTRANCE_FRAMES * FRAME_MS
-    const remainingHoldMs    = autoplayDelay - entranceDuration
+    // ── Hold phase ───────────────────────────────────────────────────────────
+    // For static slides, jump to the end of the hold period and repeat one frame.
+    // For slides with continuous flow connectors, capture one seamless 2-second
+    // (60-frame) periodic cycle and tile it across remainingHoldFrames.
+    const entranceDuration    = ENTRANCE_FRAMES * FRAME_MS
+    const remainingHoldMs     = autoplayDelay - entranceDuration
     const remainingHoldFrames = Math.max(0, Math.ceil(remainingHoldMs / FRAME_MS))
 
     if (remainingHoldFrames > 0) {
-      await this.tickClock(remainingHoldMs)
-      await this.captureFrame()
+      if (this.slideHasContinuousFlow(slide)) {
+        const FLOW_LOOP_FRAMES = OUTPUT_FPS * 2
+        const cycleFrames = Math.min(remainingHoldFrames, FLOW_LOOP_FRAMES)
+        const cycleBuffers: Buffer[] = []
 
-      // Write the static frame N more times to fill the hold duration.
-      // We capture once and write it repeatedly — much faster than
-      // capturing the same static frame N times.
-      const lastFrame = await this.getLastFrame()
-      for (let r = 1; r < remainingHoldFrames; r++) {
-        this.encoder!.writeFrame(lastFrame)
+        for (let f = 0; f < cycleFrames; f++) {
+          await this.tickClock(FRAME_MS)
+          await this.captureFrame()
+          cycleBuffers.push(await this.getLastFrame())
+        }
+
+        for (let r = cycleFrames; r < remainingHoldFrames; r++) {
+          this.encoder!.writeFrame(cycleBuffers[r % cycleBuffers.length])
+        }
+      } else {
+        await this.tickClock(remainingHoldMs)
+        await this.captureFrame()
+
+        // Write the static frame N more times to fill the hold duration.
+        // We capture once and write it repeatedly — much faster than
+        // capturing the same static frame N times.
+        const lastFrame = await this.getLastFrame()
+        for (let r = 1; r < remainingHoldFrames; r++) {
+          this.encoder!.writeFrame(lastFrame)
+        }
       }
     }
+  }
+
+  private slideHasContinuousFlow(slide?: SerializedSlide): boolean {
+    if (!slide?.elements) return false
+    return slide.elements.some((el) => {
+      if (el.type !== 'line' || !el.content || typeof el.content !== 'object') return false
+      const content = el.content as Partial<LineContent>
+      if (content.flowAnimation && content.flowAnimation !== 'none') return true
+      return Boolean(content.branches?.some((b) => b.flowAnimation && b.flowAnimation !== 'none'))
+    })
   }
 
   // ── Frame capture ──────────────────────────────────────────────────────────
