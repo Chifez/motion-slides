@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { tool } from 'ai'
-import { useEditorStore } from '../../../store/editor-store'
+import type { ToolContext, ToolResult, ToolStore } from '../engine/types'
 import type { TextContent, ShapeContent, LineContent, SectionContent } from '@motionslides/shared'
 
 const THEMES = {
@@ -83,11 +83,10 @@ export const themeToolSchemas = {
 
 export type ThemeToolName = keyof typeof themeToolSchemas
 
-export async function executeThemeTool(
-  toolName: ThemeToolName,
+export async function executeThemeTool(ctx: ToolContext, toolName: ThemeToolName,
   args: Record<string, unknown>
 ): Promise<{ success: boolean; data?: unknown; error?: string }> {
-  const store = useEditorStore.getState()
+  const store = ctx.store
   const activeProjectId = store.activeProjectId
   const project = store.activeProject()
 
@@ -107,7 +106,7 @@ export async function executeThemeTool(
       const strokeColor = customAccentColor || t.cardStroke
       const lineColor = customAccentColor || t.lineColor
 
-      useEditorStore.setState((s) => ({
+      ctx.setState((s) => ({
         projects: s.projects.map((p) => {
           if (p.id !== activeProjectId) return p
           return {
@@ -193,7 +192,7 @@ export async function executeThemeTool(
 
       let modifiedCount = 0
 
-      useEditorStore.setState((s) => ({
+      ctx.setState((s) => ({
         projects: s.projects.map((p) => {
           if (p.id !== activeProjectId) return p
           return {

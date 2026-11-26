@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { tool } from 'ai'
-import { useEditorStore } from '../../../store/editor-store'
+import type { ToolContext, ToolResult, ToolStore } from '../engine/types'
 import type { Slide, SceneElement, TextContent } from '@motionslides/shared'
 
 export const gitToolSchemas = {
@@ -34,11 +34,10 @@ export const gitToolSchemas = {
 
 export type GitToolName = keyof typeof gitToolSchemas
 
-export async function executeGitTool(
-  toolName: GitToolName,
+export async function executeGitTool(ctx: ToolContext, toolName: GitToolName,
   args: Record<string, unknown>
 ): Promise<{ success: boolean; data?: unknown; error?: string }> {
-  const store = useEditorStore.getState()
+  const store = ctx.store
   const activeProjectId = store.activeProjectId
   const project = store.activeProject()
 
@@ -76,7 +75,7 @@ export async function executeGitTool(
         store.commitLocally(commitMessage || `Branch created: ${cleanBranch}`)
       }
 
-      useEditorStore.setState((s) => ({
+      ctx.setState((s) => ({
         projects: s.projects.map((p) =>
           p.id !== activeProjectId
             ? p
@@ -118,7 +117,7 @@ export async function executeGitTool(
 
       const destinationSlides = branches[targetBranch].slides
 
-      useEditorStore.setState((s) => ({
+      ctx.setState((s) => ({
         projects: s.projects.map((p) =>
           p.id !== activeProjectId
             ? p

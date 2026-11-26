@@ -1,9 +1,8 @@
 import { z } from 'zod'
 import { tool } from 'ai'
-import { useEditorStore } from '../../../store/editor-store'
+import type { ToolContext, ToolResult, ToolStore } from '../engine/types'
 import { aggregateDeckEvaluation } from '../evaluation/score-aggregator'
 import { applyRemediationPlan } from '../evaluation/remediation-engine'
-import { saveEvaluationReport } from '../evaluation/evaluation-history-store'
 
 export const auditToolSchemas = {
   auditPresentationQuality: tool({
@@ -16,11 +15,10 @@ export const auditToolSchemas = {
 
 export type AuditToolName = keyof typeof auditToolSchemas
 
-export async function executeAuditTool(
-  toolName: AuditToolName,
+export async function executeAuditTool(ctx: ToolContext, toolName: AuditToolName,
   args: Record<string, unknown>
 ): Promise<{ success: boolean; data?: unknown; error?: string }> {
-  const store = useEditorStore.getState()
+  const store = ctx.store
   const activeProjectId = store.activeProjectId
   const project = store.activeProject()
 
@@ -44,16 +42,16 @@ export async function executeAuditTool(
         actionsAppliedCount = remediation.actionsApplied.length
 
         if (actionsAppliedCount > 0) {
-          useEditorStore.setState((s) => ({
+          ctx.setState((s) => ({
             projects: s.projects.map((p) => (p.id !== activeProjectId ? p : remediation.updatedProject)),
           }))
-          useEditorStore.getState().recalculateLines()
+          ctx.store.recalculateLines()
           finalReport = remediation.remediatedReport
         }
       }
 
-      // 3. Persist to evaluation history in IndexedDB
-      await saveEvaluationReport(activeProjectId, finalReport)
+      // 3. Persist to evaluation history (host-side effect: IndexedDB in the browser)
+      ctx.pushEffect({ type: 'saveEvaluationReport', projectId: activeProjectId, report: finalReport, timing: 'after-commit' })
 
       // 4. Format rich markdown report for the chat UI
       const issueMarkdown = [

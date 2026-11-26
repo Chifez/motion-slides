@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { tool } from 'ai'
-import { useEditorStore } from '../../../store/editor-store'
+import type { ToolContext, ToolResult, ToolStore } from '../engine/types'
 import type { AnimationType, TransitionAnimation } from '@motionslides/shared'
 
 export const animationToolSchemas = {
@@ -34,11 +34,7 @@ export const animationToolSchemas = {
   }),
 }
 
-function getStore() {
-  return useEditorStore.getState()
-}
-
-function getTargetSlide(store: ReturnType<typeof getStore>, slideIndex?: number) {
+function getTargetSlide(store: ToolStore, slideIndex?: number) {
   const project = store.activeProject()
   if (!project) return null
   if (slideIndex !== undefined) {
@@ -47,10 +43,10 @@ function getTargetSlide(store: ReturnType<typeof getStore>, slideIndex?: number)
   return store.activeSlide()
 }
 
-export type ToolResult = { success: boolean; [key: string]: unknown }
+export type { ToolResult }
 
-export async function executeAnimationTool(toolName: string, args: Record<string, unknown>): Promise<ToolResult> {
-  const store = getStore()
+export async function executeAnimationTool(ctx: ToolContext, toolName: string, args: Record<string, unknown>): Promise<ToolResult> {
+  const store = ctx.store
 
   switch (toolName) {
     case 'applyAnimation': {
@@ -60,7 +56,7 @@ export async function executeAnimationTool(toolName: string, args: Record<string
       if (!slide.elements.find((e) => e.id === elementId)) return { success: false, error: `Element ${elementId} not found.` }
 
       const activeProjectId = store.activeProjectId
-      useEditorStore.setState((s) => ({
+      ctx.setState((s) => ({
         projects: s.projects.map((p) =>
           p.id !== activeProjectId
             ? p
@@ -90,7 +86,7 @@ export async function executeAnimationTool(toolName: string, args: Record<string
       if (!slide) return { success: false, error: `Slide ${slideIndex ?? 'active'} not found.` }
 
       const activeProjectId = store.activeProjectId
-      useEditorStore.setState((s) => ({
+      ctx.setState((s) => ({
         projects: s.projects.map((p) =>
           p.id !== activeProjectId
             ? p

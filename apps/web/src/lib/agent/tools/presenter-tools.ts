@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { tool } from 'ai'
-import { useEditorStore } from '../../../store/editor-store'
+import type { ToolContext, ToolResult, ToolStore } from '../engine/types'
 import type { TextContent, ShapeContent, LineContent } from '@motionslides/shared'
 
 export const presenterToolSchemas = {
@@ -31,11 +31,10 @@ export const presenterToolSchemas = {
 
 export type PresenterToolName = keyof typeof presenterToolSchemas
 
-export async function executePresenterTool(
-  toolName: PresenterToolName,
+export async function executePresenterTool(ctx: ToolContext, toolName: PresenterToolName,
   args: Record<string, unknown>
 ): Promise<{ success: boolean; data?: unknown; error?: string }> {
-  const store = useEditorStore.getState()
+  const store = ctx.store
   const activeProjectId = store.activeProjectId
   const project = store.activeProject()
 
@@ -92,7 +91,7 @@ export async function executePresenterTool(
         }
       })
 
-      useEditorStore.setState((s) => ({
+      ctx.setState((s) => ({
         projects: s.projects.map((p) =>
           p.id !== activeProjectId
             ? p

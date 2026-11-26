@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { tool } from 'ai'
-import { useEditorStore } from '../../../store/editor-store'
+import type { ToolContext, ToolResult, ToolStore } from '../engine/types'
 import { uuid } from '../../uuid'
 import type { SceneElement, Slide } from '@motionslides/shared'
 
@@ -45,11 +45,7 @@ export const slideToolSchemas = {
   }),
 }
 
-function getStore() {
-  return useEditorStore.getState()
-}
-
-function getTargetSlide(store: ReturnType<typeof getStore>, slideIndex?: number) {
+function getTargetSlide(store: ToolStore, slideIndex?: number) {
   const project = store.activeProject()
   if (!project) return null
   if (slideIndex !== undefined) {
@@ -58,10 +54,10 @@ function getTargetSlide(store: ReturnType<typeof getStore>, slideIndex?: number)
   return store.activeSlide()
 }
 
-export type ToolResult = { success: boolean; [key: string]: unknown }
+export type { ToolResult }
 
-export async function executeSlideTool(toolName: string, args: Record<string, unknown>): Promise<ToolResult> {
-  const store = getStore()
+export async function executeSlideTool(ctx: ToolContext, toolName: string, args: Record<string, unknown>): Promise<ToolResult> {
+  const store = ctx.store
 
   switch (toolName) {
     case 'addSlide': {
@@ -75,7 +71,7 @@ export async function executeSlideTool(toolName: string, args: Record<string, un
       let targetSlideName = ''
       let limitExceeded = false
 
-      useEditorStore.setState((s) => {
+      ctx.setState((s) => {
         const p = s.projects.find(proj => proj.id === activeProjectId)
         if (!p) return s
         const currentCount = p.slides.length
@@ -159,7 +155,7 @@ export async function executeSlideTool(toolName: string, args: Record<string, un
       const slide = getTargetSlide(store, slideIndex)
       if (!slide) return { success: false, error: `Slide ${slideIndex ?? 'active'} not found.` }
 
-      useEditorStore.setState((s) => ({
+      ctx.setState((s) => ({
         projects: s.projects.map((p) =>
           p.id !== activeProjectId
             ? p
@@ -191,7 +187,10 @@ export async function executeSlideTool(toolName: string, args: Record<string, un
             id: s.id,
             name: s.name,
             elementCount: s.elements.length,
-            firstTextSnippet: snippet
+            firstTextSnippet: snippet,
+            hasTable: s.elements.some((el) => el.type === 'table'),
+            hasChart: s.elements.some((el) => el.type === 'chart'),
+            hasCode: s.elements.some((el) => el.type === 'code'),
           }
         }),
         transitions: project.transitions.map((t) => {

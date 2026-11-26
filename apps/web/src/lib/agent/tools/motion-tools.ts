@@ -1,24 +1,48 @@
 import { z } from 'zod'
 import { tool } from 'ai'
-import { useEditorStore } from '../../../store/editor-store'
-import type { AnimationType, TransitionAnimation, LineContent, ShapeContent } from '@motionslides/shared'
+import type { ToolContext, ToolResult, ToolStore } from '../engine/types'
+import type {
+  AnimationType,
+  TransitionAnimation,
+  LineContent,
+  LineFlowAnimation,
+  LineFlowSpeed,
+  ShapeContent,
+  TableContent,
+} from '@motionslides/shared'
 
 export const motionToolSchemas = {
   choreographFlow: tool({
-    description: 'Choreograph a step-by-step causal execution sequence (e.g. Client -> API -> Queue -> Worker -> DB) with synchronized node entrance delays and line draw animations.',
+    description: 'Choreograph a step-by-step causal execution sequence (e.g. Client -> API -> Queue -> Worker -> DB) with synchronized node entrance delays, line draw animations, and continuous directional flow.',
     inputSchema: z.object({
       flowSequence: z.array(z.string()).describe('Ordered array of element IDs along the execution path'),
       stepDelay: z.number().min(0.1).max(3).optional().default(0.4).describe('Delay between consecutive steps in seconds (default: 0.4)'),
       nodeAnimation: z.enum(['fade-in', 'slide-up', 'slide-left', 'zoom-in', 'pop', 'none']).optional().default('fade-in'),
       lineAnimation: z.enum(['draw', 'fade-in', 'none']).optional().default('draw'),
+      flowAnimation: z.enum(['none', 'forward', 'reverse', 'packet', 'dash-and-packet']).optional().default('forward').describe('Continuous directional flow animation on connectors along the path'),
+      flowSpeed: z.enum(['slow', 'normal', 'fast']).optional().default('normal'),
       slideIndex: z.number().optional().describe('Optional target 0-based slide index'),
     }),
   }),
 
-  optimizeMagicMove: tool({
-    description: 'Scan consecutive slides, reconcile shared entity IDs, and configure seamless Magic Move morph transitions across the presentation deck.',
+  setLineFlow: tool({
+    description: 'Configure continuous directional flow animations (marching dashes, reverse flow, packet orb pulse) and speed on connector lines.',
     inputSchema: z.object({
-      autoReconcileIds: z.boolean().optional().default(true).describe('Automatically align IDs of elements with matching labels across adjacent slides'),
+      flowAnimation: z.enum(['none', 'forward', 'reverse', 'packet', 'dash-and-packet']).describe('Flow animation style'),
+      flowSpeed: z.enum(['slow', 'normal', 'fast']).optional().default('normal'),
+      style: z.enum(['solid', 'dashed', 'dotted']).optional().describe('Optional stroke style update'),
+      elementIds: z.array(z.string()).optional().describe('Specific line element IDs to update'),
+      fromElementId: z.string().optional().describe('Optional source element ID filter'),
+      toElementId: z.string().optional().describe('Optional target element ID filter'),
+      applyTo: z.enum(['slide', 'all-slides']).optional().default('slide'),
+      slideIndex: z.number().optional().describe('Optional target 0-based slide index when applyTo="slide"'),
+    }),
+  }),
+
+  optimizeMagicMove: tool({
+    description: 'Scan consecutive slides, reconcile shared entity IDs (shapes and tables), and configure seamless Magic Move morph transitions across the presentation deck.',
+    inputSchema: z.object({
+      autoReconcileIds: z.boolean().optional().default(true).describe('Automatically align IDs of elements with matching labels/titles across adjacent slides'),
       setTransitions: z.boolean().optional().default(true).describe('Automatically set transition type to magic-move between consecutive slides'),
       duration: z.number().min(0.2).max(3).optional().default(0.7).describe('Magic move transition duration in seconds'),
     }),
@@ -39,11 +63,10 @@ export const motionToolSchemas = {
 
 export type MotionToolName = keyof typeof motionToolSchemas
 
-export async function executeMotionTool(
-  toolName: MotionToolName,
+export async function executeMotionTool(ctx: ToolContext, toolName: MotionToolName,
   args: Record<string, unknown>
 ): Promise<{ success: boolean; data?: unknown; error?: string }> {
-  const store = useEditorStore.getState()
+  const store = ctx.store
   const activeProjectId = store.activeProjectId
   const project = store.activeProject()
 
@@ -58,12 +81,16 @@ export async function executeMotionTool(
         stepDelay = 0.4,
         nodeAnimation = 'fade-in',
         lineAnimation = 'draw',
+        flowAnimation = 'forward',
+        flowSpeed = 'normal',
         slideIndex,
       } = args as {
         flowSequence: string[]
         stepDelay?: number
         nodeAnimation?: AnimationType
         lineAnimation?: AnimationType
+        flowAnimation?: LineFlowAnimation
+        flowSpeed?: LineFlowSpeed
         slideIndex?: number
       }
 
@@ -114,6 +141,11 @@ export async function executeMotionTool(
                 ...el,
                 animation: lineAnimation,
                 animationDelay: parseFloat((minIdx * stepDelay + stepDelay / 2).toFixed(2)),
+                content: {
+                  ...lc,
+                  flowAnimation,
+                  flowSpeed,
+                },
               }
             }
           }
@@ -122,7 +154,8 @@ export async function executeMotionTool(
         return el
       })
 
-      useEditorStore.setState((s) => ({
+      store.pushSnapshot()
+      ctx.setState((s) => ({
         projects: s.projects.map((p) =>
           p.id !== activeProjectId
             ? p
@@ -142,8 +175,86 @@ export async function executeMotionTool(
           slideName: targetSlide.name,
           choreographedNodes: choreographedNodeCount,
           choreographedLines: choreographedLineCount,
+          flowAnimation,
           totalDuration,
           message: `Choreographed causal flow across ${choreographedNodeCount} nodes and ${choreographedLineCount} lines with step delay ${stepDelay}s (total sequence duration: ${totalDuration}s).`,
+        },
+      }
+    }
+
+    case 'setLineFlow': {
+      const {
+        flowAnimation,
+        flowSpeed = 'normal',
+        style,
+        elementIds,
+        fromElementId,
+        toElementId,
+        applyTo = 'slide',
+        slideIndex,
+      } = args as {
+        flowAnimation: LineFlowAnimation
+        flowSpeed?: LineFlowSpeed
+        style?: LineContent['style']
+        elementIds?: string[]
+        fromElementId?: string
+        toElementId?: string
+        applyTo?: 'slide' | 'all-slides'
+        slideIndex?: number
+      }
+
+      const targetSlideIdx = slideIndex !== undefined ? slideIndex : store.activeSlideIndex
+      if (applyTo === 'slide' && !project.slides[targetSlideIdx]) {
+        return { success: false, error: `Slide ${slideIndex ?? 'active'} not found.` }
+      }
+
+      const idSet = elementIds?.length ? new Set(elementIds) : null
+      let updatedCount = 0
+
+      const nextSlides = project.slides.map((sl, sIdx) => {
+        if (applyTo === 'slide' && sIdx !== targetSlideIdx) return sl
+
+        return {
+          ...sl,
+          elements: sl.elements.map((el) => {
+            if (el.type !== 'line') return el
+            const lc = el.content as LineContent
+            if (idSet && !idSet.has(el.id)) return el
+            if (fromElementId && lc.startConnection?.elementId !== fromElementId) return el
+            if (toElementId && lc.endConnection?.elementId !== toElementId) return el
+
+            updatedCount++
+            return {
+              ...el,
+              content: {
+                ...lc,
+                flowAnimation,
+                flowSpeed,
+                ...(style ? { style } : {}),
+              },
+            }
+          }),
+        }
+      })
+
+      if (updatedCount === 0) {
+        return { success: false, error: 'No matching connector lines found to update.' }
+      }
+
+      store.pushSnapshot()
+      ctx.setState((s) => ({
+        projects: s.projects.map((p) =>
+          p.id !== activeProjectId ? p : { ...p, slides: nextSlides, updatedAt: Date.now() }
+        ),
+      }))
+
+      return {
+        success: true,
+        data: {
+          updatedLines: updatedCount,
+          flowAnimation,
+          flowSpeed,
+          message: `Updated ${updatedCount} connector line(s) to flow "${flowAnimation}" (${flowSpeed}).`,
         },
       }
     }
@@ -165,31 +276,37 @@ export async function executeMotionTool(
 
       let totalMatchedNodes = 0
       let totalReconciledNodes = 0
-      const updatedSlides = [...project.slides]
+      // copy each slide: reconciliation below reassigns slide.elements and must not touch the input
+      const updatedSlides = project.slides.map((sl) => ({ ...sl }))
 
       // Walk adjacent slide pairs
       for (let i = 0; i < updatedSlides.length - 1; i++) {
         const slideA = updatedSlides[i]
         const slideB = updatedSlides[i + 1]
 
-        const nodesA = slideA.elements.filter((e) => e.type === 'shape')
-        const nodesB = slideB.elements.filter((e) => e.type === 'shape')
+        const nodesA = slideA.elements.filter((e) => e.type === 'shape' || e.type === 'table')
+        const nodesB = slideB.elements.filter((e) => e.type === 'shape' || e.type === 'table')
 
         const idsA = new Set(nodesA.map((n) => n.id))
+
+        const getEntityMatchKey = (el: (typeof nodesA)[number]): string => {
+          if (el.type === 'table') {
+            return ((el.content as TableContent).title || '').trim().toLowerCase()
+          }
+          return ((el.content as ShapeContent).label || '').trim().toLowerCase()
+        }
 
         // Check matched IDs
         nodesB.forEach((nb) => {
           if (idsA.has(nb.id)) {
             totalMatchedNodes++
           } else if (autoReconcileIds) {
-            // Check for near match by label or sublabel
-            const contentB = nb.content as ShapeContent
-            const labelB = (contentB.label || '').trim().toLowerCase()
+            const labelB = getEntityMatchKey(nb)
 
             if (labelB) {
               const matchedNodeA = nodesA.find((na) => {
-                const contentA = na.content as ShapeContent
-                const labelA = (contentA.label || '').trim().toLowerCase()
+                if (na.type !== nb.type) return false
+                const labelA = getEntityMatchKey(na)
                 return labelA && labelA === labelB
               })
 
@@ -213,7 +330,17 @@ export async function executeMotionTool(
                         ? ((changed = true), { ...lc.endConnection, elementId: newId })
                         : lc.endConnection
                       : undefined
-                    return changed ? { ...el, content: { ...lc, startConnection: startConn, endConnection: endConn } } : el
+                    const nextBranches = lc.branches?.map((b) => {
+                      const conn = b.connection
+                      if (conn && conn.elementId === oldId) {
+                        changed = true
+                        return { ...b, connection: { ...conn, elementId: newId } }
+                      }
+                      return b
+                    })
+                    return changed
+                      ? { ...el, content: { ...lc, startConnection: startConn, endConnection: endConn, branches: nextBranches } }
+                      : el
                   }
                   return el
                 })
@@ -256,7 +383,8 @@ export async function executeMotionTool(
         }
       }
 
-      useEditorStore.setState((s) => ({
+      store.pushSnapshot()
+      ctx.setState((s) => ({
         projects: s.projects.map((p) =>
           p.id !== activeProjectId
             ? p
@@ -363,7 +491,8 @@ export async function executeMotionTool(
         }
       }
 
-      useEditorStore.setState((s) => ({
+      store.pushSnapshot()
+      ctx.setState((s) => ({
         projects: s.projects.map((p) =>
           p.id !== activeProjectId
             ? p
