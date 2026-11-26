@@ -1,7 +1,14 @@
 import { Trash2, X, Palette } from 'lucide-react'
-import type { BranchContent, LineContent, LineType } from '@motionslides/shared'
+import type {
+  BranchContent,
+  LineContent,
+  LineFlowAnimation,
+  LineFlowSpeed,
+  LineType,
+} from '@motionslides/shared'
 import { LINE_TYPE_OPTIONS } from '@/constants/editor'
 import { PropPair } from '@/components/ui/prop-pair'
+import { formatConnectionHandleLabel } from '@/lib/table-geometry'
 
 const labelCls = "text-[10px] font-semibold uppercase tracking-widest text-(--ms-text-muted) mb-2.5 block"
 const selectCls = "w-full bg-(--ms-bg-base) border border-(--ms-border) rounded-md px-2 py-1.5 text-[12px] text-(--ms-text-primary) focus:outline-none focus:border-blue-500 transition-colors"
@@ -89,6 +96,49 @@ export function LineSection({ content, onUpdate, onDelete }: Props) {
         </select>
       </div>
 
+      <div className="mb-2">
+        <span className="text-[10px] text-(--ms-text-muted) uppercase tracking-wider block mb-1">
+          Flow Animation
+        </span>
+        <select
+          value={content.flowAnimation ?? 'none'}
+          onChange={(e) =>
+            onUpdate({ ...content, flowAnimation: e.target.value as LineFlowAnimation })
+          }
+          className={selectCls}
+        >
+          <option value="none">None</option>
+          <option value="forward">Forward →</option>
+          <option value="reverse">Reverse ←</option>
+          <option value="packet">Packet ●</option>
+          <option value="dash-and-packet">Flow + Packet</option>
+        </select>
+      </div>
+
+      {(content.flowAnimation ?? 'none') !== 'none' && (
+        <div className="mb-2">
+          <span className="text-[10px] text-(--ms-text-muted) uppercase tracking-wider block mb-1">
+            Flow Speed
+          </span>
+          <div className="flex gap-1">
+            {(['slow', 'normal', 'fast'] as LineFlowSpeed[]).map((spd) => (
+              <button
+                key={spd}
+                type="button"
+                onClick={() => onUpdate({ ...content, flowSpeed: spd })}
+                className={`flex-1 text-[10px] py-1.5 rounded-md border transition-colors cursor-pointer capitalize ${
+                  (content.flowSpeed ?? 'normal') === spd
+                    ? 'border-blue-500 bg-blue-500/15 text-blue-400'
+                    : 'border-(--ms-border) bg-(--ms-bg-base) text-(--ms-text-secondary) hover:text-(--ms-text-primary)'
+                }`}
+              >
+                {spd}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
 
       <div className="grid grid-cols-2 gap-2 mb-2">
         <div className="flex flex-col gap-0.5">
@@ -148,7 +198,7 @@ export function LineSection({ content, onUpdate, onDelete }: Props) {
           <div className="flex flex-col gap-1.5">
             {content.startConnection && (
               <div className="flex items-center justify-between text-[11px] text-neutral-400 bg-white/5 p-2 rounded-md">
-                <span>Start: <span className="text-blue-400 font-medium">{content.startConnection.handleId}</span></span>
+                <span>Start: <span className="text-blue-400 font-medium">{formatConnectionHandleLabel(content.startConnection.handleId)}</span></span>
                 <button 
                   onClick={() => onUpdate({ ...content, startConnection: undefined })} 
                   className="text-neutral-500 hover:text-red-500 transition-colors p-1 border-none bg-transparent cursor-pointer"
@@ -160,7 +210,7 @@ export function LineSection({ content, onUpdate, onDelete }: Props) {
             )}
             {content.endConnection && (
               <div className="flex items-center justify-between text-[11px] text-neutral-400 bg-white/5 p-2 rounded-md">
-                <span>End: <span className="text-blue-400 font-medium">{content.endConnection.handleId}</span></span>
+                <span>End: <span className="text-blue-400 font-medium">{formatConnectionHandleLabel(content.endConnection.handleId)}</span></span>
                 <button 
                   onClick={() => onUpdate({ ...content, endConnection: undefined })} 
                   className="text-neutral-500 hover:text-red-500 transition-colors p-1 border-none bg-transparent cursor-pointer"
@@ -315,6 +365,30 @@ export function LineSection({ content, onUpdate, onDelete }: Props) {
                   <option value="default">Follow Main</option>
                   <option value="none">None</option>
                   <option value="end">End →</option>
+                </select>
+
+                <span className="text-[9px] text-neutral-500 font-medium">Branch Flow</span>
+                <select
+                  value={b.flowAnimation || 'default'}
+                  onChange={(e) => {
+                    const newBranches = [...(content.branches || [])]
+                    const val = e.target.value
+                    if (val === 'default') {
+                      const { flowAnimation, ...rest } = b
+                      newBranches[idx] = rest
+                    } else {
+                      newBranches[idx] = { ...b, flowAnimation: val as LineFlowAnimation }
+                    }
+                    onUpdate({ ...content, branches: newBranches })
+                  }}
+                  className="w-full bg-(--ms-bg-base) border border-(--ms-border) rounded px-1.5 py-1 text-[10px] text-(--ms-text-primary) focus:outline-none focus:border-blue-500 transition-colors"
+                >
+                  <option value="default">Follow Main</option>
+                  <option value="none">None</option>
+                  <option value="forward">Forward →</option>
+                  <option value="reverse">Reverse ←</option>
+                  <option value="packet">Packet ●</option>
+                  <option value="dash-and-packet">Flow + Packet</option>
                 </select>
 
 
