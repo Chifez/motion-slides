@@ -1,5 +1,12 @@
+import { useState } from 'react'
 import type { CodeContent } from '@motionslides/shared'
 import { CODE_LANGUAGES } from '@/constants/editor'
+import {
+  formatLineRangeSpec,
+  formatLineTonesSpec,
+  parseLineRangeSpec,
+  parseLineTonesSpec,
+} from '@/lib/code-highlights'
 
 const labelCls = "text-[10px] font-semibold uppercase tracking-widest text-(--ms-text-muted) mb-2.5 block"
 
@@ -9,6 +16,12 @@ interface Props {
 }
 
 export function CodeSection({ content, onUpdate }: Props) {
+  const [focusDraft, setFocusDraft] = useState<string | null>(null)
+  const [tonesDraft, setTonesDraft] = useState<string | null>(null)
+
+  const focusValue = focusDraft ?? formatLineRangeSpec(content.highlightLines)
+  const tonesValue = tonesDraft ?? formatLineTonesSpec(content.lineTones)
+
   return (
     <div className="px-3 py-3 border-b border-(--ms-border)">
       <span className={labelCls}>Code</span>
@@ -67,6 +80,67 @@ export function CodeSection({ content, onUpdate }: Props) {
           <option value='"JetBrains Mono", monospace'>JetBrains Mono</option>
           <option value='"Roboto Mono", monospace'>Roboto Mono</option>
         </select>
+      </div>
+
+      <div className="mt-4 pt-3 border-t border-(--ms-border) space-y-2.5">
+        <span className="text-[9px] font-semibold text-(--ms-text-muted) uppercase tracking-widest block">
+          Focus & Walkthrough
+        </span>
+        <div>
+          <span className="text-[9px] text-(--ms-text-muted) uppercase tracking-widest block mb-1">
+            Focus Lines
+          </span>
+          <input
+            type="text"
+            placeholder="e.g. 1-3, 7"
+            value={focusValue}
+            onFocus={() => setFocusDraft(formatLineRangeSpec(content.highlightLines))}
+            onChange={(e) => {
+              const raw = e.target.value
+              setFocusDraft(raw)
+              const parsed = parseLineRangeSpec(raw)
+              onUpdate({
+                ...content,
+                highlightLines: parsed.length > 0 ? parsed : undefined,
+              })
+            }}
+            onBlur={() => setFocusDraft(null)}
+            className="w-full bg-(--ms-bg-base) border border-(--ms-border) rounded-md px-2 py-1 text-[11px] font-mono text-(--ms-text-primary) placeholder-(--ms-text-muted) focus:outline-none focus:border-blue-500 transition-colors"
+          />
+        </div>
+
+        <label className="flex items-center gap-2 text-[11px] text-(--ms-text-secondary) cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={content.dimUnfocusedLines !== false}
+            onChange={(e) => onUpdate({ ...content, dimUnfocusedLines: e.target.checked })}
+            className="accent-blue-500 rounded cursor-pointer"
+          />
+          Dim unfocused lines
+        </label>
+
+        <div>
+          <span className="text-[9px] text-(--ms-text-muted) uppercase tracking-widest block mb-1">
+            Diff Tones (+add, -rm, ~chg)
+          </span>
+          <input
+            type="text"
+            placeholder="e.g. +4-5, -6, ~8"
+            value={tonesValue}
+            onFocus={() => setTonesDraft(formatLineTonesSpec(content.lineTones))}
+            onChange={(e) => {
+              const raw = e.target.value
+              setTonesDraft(raw)
+              const parsed = parseLineTonesSpec(raw)
+              onUpdate({
+                ...content,
+                lineTones: Object.keys(parsed).length > 0 ? parsed : undefined,
+              })
+            }}
+            onBlur={() => setTonesDraft(null)}
+            className="w-full bg-(--ms-bg-base) border border-(--ms-border) rounded-md px-2 py-1 text-[11px] font-mono text-(--ms-text-primary) placeholder-(--ms-text-muted) focus:outline-none focus:border-blue-500 transition-colors"
+          />
+        </div>
       </div>
     </div>
   )
