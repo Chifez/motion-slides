@@ -3,10 +3,11 @@ import { RotateCw } from 'lucide-react'
 import { useEditorStore } from '@/store/editor-store'
 import { MIN_ELEMENT_WIDTH, MIN_ELEMENT_HEIGHT } from '@/constants/animation'
 import { RESIZE_HANDLES } from '@/constants/editor'
-import type { SceneElement, LineContent } from '@motionslides/shared'
+import type { SceneElement, LineContent, TableContent } from '@motionslides/shared'
 import { usePermissions } from '@/context/permission-context'
 import { useLineDrag } from '@/hooks/use-line-drag'
 import { useConnectionDrag } from '@/hooks/use-connection-drag'
+import { getElementConnectionAnchors, getTableRowCenterY } from '@/lib/table-geometry'
 
 interface Props { element: SceneElement }
 
@@ -27,21 +28,19 @@ export function ConnectionAnchors() {
   if (element?.type !== 'line') return null
   const content = element.content as LineContent
 
-  const shapes = slide.elements.filter(el => el.type === 'shape' || el.type === 'image' || el.type === 'code')
+  const shapes = slide.elements.filter((el) =>
+    el.type === 'shape' ||
+    el.type === 'image' ||
+    el.type === 'code' ||
+    el.type === 'table' ||
+    el.type === 'chart',
+  )
 
   return (
     <div className="absolute inset-0 pointer-events-none z-250">
       {shapes.map(shape => {
-        const { x, y } = shape.position
-        const { width: w, height: h } = shape.size
-        const anchors = [
-          { id: 'top' as const, x: x + w / 2, y },
-          { id: 'bottom' as const, x: x + w / 2, y: y + h },
-          { id: 'left' as const, x, y: y + h / 2 },
-          { id: 'right' as const, x: x + w, y: y + h / 2 },
-          { id: 'center' as const, x: x + w / 2, y: y + h / 2 },
-        ]
-        return anchors.map((a, i) => {
+        const anchors = getElementConnectionAnchors(shape)
+        return anchors.map((a) => {
           const isSnapped =
             (content.startConnection?.elementId === shape.id && content.startConnection?.handleId === a.id) ||
             (content.endConnection?.elementId === shape.id && content.endConnection?.handleId === a.id) ||
@@ -49,13 +48,15 @@ export function ConnectionAnchors() {
 
           const baseCls = "absolute rounded-full border-2 transition duration-150 -translate-x-1/2 -translate-y-1/2"
           const snappedStyle = "w-4 h-4 bg-emerald-500 border-white shadow-[0_0_14px_rgba(16,185,129,0.9)] z-50 scale-125"
-          const normalStyle = "w-3 h-3 bg-blue-500 border-white/80 opacity-80 shadow-[0_0_12px_rgba(59,130,246,0.6)]"
+          const normalStyle = a.kind === 'row'
+            ? "w-2.5 h-2.5 bg-sky-400 border-white/90 opacity-85 shadow-[0_0_8px_rgba(56,189,248,0.65)]"
+            : "w-3 h-3 bg-blue-500 border-white/80 opacity-80 shadow-[0_0_12px_rgba(59,130,246,0.6)]"
 
           return (
             <div
-              key={`${shape.id}-${i}`}
+              key={`${shape.id}-${a.id}`}
               className={`${baseCls} ${isSnapped ? snappedStyle : normalStyle}`}
-              style={{ left: a.x, top: a.y }}
+              style={{ left: a.p.x, top: a.p.y }}
             />
           )
         })
@@ -309,7 +310,7 @@ export function BoundingBox({ element }: Props) {
         </div>
       )}
 
-      {['shape', 'image', 'code', 'text', 'chart'].includes(element.type) && (
+      {['shape', 'image', 'code', 'text', 'chart', 'table'].includes(element.type) && (
         <>
           <div 
             className="absolute left-1/2 -top-2.5 -translate-x-1/2 w-5 h-5 rounded-full border border-blue-500 bg-white hover:bg-blue-100 flex items-center justify-center cursor-pointer pointer-events-auto shadow-md transition scale-75 hover:scale-100 z-100 group"
@@ -339,6 +340,34 @@ export function BoundingBox({ element }: Props) {
           >
             <div className="w-1.5 h-1.5 rounded-full bg-blue-500" />
           </div>
+          {element.type === 'table' && (element.content as TableContent).rows?.map((row) => {
+            const centerY = getTableRowCenterY(
+              element.content as TableContent,
+              element.size.height,
+              row.id,
+            )
+            if (centerY === null) return null
+            return (
+              <div key={row.id} className="contents">
+                <div
+                  className="absolute -left-2 -translate-y-1/2 w-4 h-4 rounded-full border border-sky-400 bg-white hover:bg-sky-100 flex items-center justify-center cursor-pointer pointer-events-auto shadow transition scale-75 hover:scale-100 z-100"
+                  style={{ top: centerY }}
+                  onMouseDown={startConnectionDrag(`row:${row.id}:left`)}
+                  title={`Connect from row "${row.id}" (left)`}
+                >
+                  <div className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+                </div>
+                <div
+                  className="absolute -right-2 -translate-y-1/2 w-4 h-4 rounded-full border border-sky-400 bg-white hover:bg-sky-100 flex items-center justify-center cursor-pointer pointer-events-auto shadow transition scale-75 hover:scale-100 z-100"
+                  style={{ top: centerY }}
+                  onMouseDown={startConnectionDrag(`row:${row.id}:right`)}
+                  title={`Connect from row "${row.id}" (right)`}
+                >
+                  <div className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+                </div>
+              </div>
+            )
+          })}
         </>
       )}
     </div>
