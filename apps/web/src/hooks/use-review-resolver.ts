@@ -52,25 +52,39 @@ export function useReviewResolver() {
     setError(null)
     try {
       if (status === 'merged') {
+        const { suggestedProjectBackup, activeSlideIndex, setActiveSlide } = useEditorStore.getState()
+        const mergedContent = reviewMode === 'original' && suggestedProjectBackup
+          ? suggestedProjectBackup
+          : {
+              slides: project.slides,
+              transitions: project.transitions ?? [],
+              prototypeLayout: project.prototypeLayout ?? {},
+            }
         const response = await resolveSuggestionAction({
           data: {
             suggestionId: reviewingSuggestionId,
             status: 'merged',
-            slides: project.slides,
-            transitions: project.transitions ?? [],
-            prototypeLayout: project.prototypeLayout ?? {},
+            slides: mergedContent.slides,
+            transitions: mergedContent.transitions,
+            prototypeLayout: mergedContent.prototypeLayout,
           }
         })
         if (response.success) {
           updateProject(project.id, {
-            slides: project.slides,
-            transitions: project.transitions ?? [],
-            prototypeLayout: project.prototypeLayout ?? {},
+            slides: mergedContent.slides,
+            transitions: mergedContent.transitions,
+            prototypeLayout: mergedContent.prototypeLayout,
             updatedAt: response.updatedAt,
+            ...(response.revision !== undefined ? { revision: response.revision } : {}),
             synced: true,
           })
+          const maxSlideIndex = Math.max(0, mergedContent.slides.length - 1)
+          if (activeSlideIndex > maxSlideIndex) {
+            setActiveSlide(maxSlideIndex)
+          }
           finishReview()
-          queryClient.invalidateQueries({ queryKey: ['suggestions', project.id] })
+          void queryClient.invalidateQueries({ queryKey: ['suggestions', project.id] })
+          void queryClient.invalidateQueries({ queryKey: ['project-sync-head', project.id] })
         }
       } else {
         const response = await resolveSuggestionAction({
@@ -81,7 +95,8 @@ export function useReviewResolver() {
         })
         if (response.success) {
           cancelReview()
-          queryClient.invalidateQueries({ queryKey: ['suggestions', project.id] })
+          void queryClient.invalidateQueries({ queryKey: ['suggestions', project.id] })
+          void queryClient.invalidateQueries({ queryKey: ['project-sync-head', project.id] })
         }
       }
     } catch (err: unknown) {

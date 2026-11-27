@@ -16,7 +16,7 @@ export function useSyncManager() {
 
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       const state = useEditorStore.getState()
-      if (!state.user) return
+      if (!state.user || state.reviewingSuggestionId) return
 
       const hasUnsynced = state.projects.some(p => !p.synced)
       if (hasUnsynced) {

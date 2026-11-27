@@ -94,7 +94,7 @@ export function SuggestionsDropdown() {
                         if (isCurrent) {
                           cancelReview()
                         } else {
-                          startReview(suggestionItem.id)
+                          startReview(suggestionItem)
                         }
                         setOpen(false)
                       }}

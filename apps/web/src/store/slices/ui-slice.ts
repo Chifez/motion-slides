@@ -16,7 +16,7 @@ export interface UISlice {
   reviewingSuggestionId: string | null
   reviewMode: 'original' | 'suggested'
   suggestions: ProjectSuggestion[]
-  originalProjectBackup: { slides: Slide[], transitions: SlideTransition[], prototypeLayout: Record<string, { x: number; y: number }> } | null
+  originalProjectBackup: { slides: Slide[], transitions: SlideTransition[], prototypeLayout: Record<string, { x: number; y: number }>, wasSynced?: boolean } | null
   suggestedProjectBackup: { slides: Slide[], transitions: SlideTransition[], prototypeLayout: Record<string, { x: number; y: number }> } | null
   toasts: ToastInfo[]
   setTheme: (theme: 'dark' | 'light') => void
@@ -25,7 +25,7 @@ export interface UISlice {
   setReviewingSuggestionId: (id: string | null) => void
   setReviewMode: (mode: 'original' | 'suggested') => void
   setSuggestions: (suggestions: ProjectSuggestion[]) => void
-  startReview: (suggestionId: string) => void
+  startReview: (suggestion: ProjectSuggestion | string) => void
   toggleReviewMode: (mode: 'original' | 'suggested') => void
   cancelReview: () => void
   finishReview: () => void
@@ -109,19 +109,22 @@ export const createUISlice: StateCreator<EditorState, [], [], UISlice> = (set, g
   setReviewMode: (mode) => set({ reviewMode: mode }),
   setSuggestions: (suggestions) => set({ suggestions }),
 
-  startReview: (suggestionId) => {
-    const { projects, activeProjectId, suggestions } = get()
+  startReview: (input) => {
+    const { projects, activeProjectId, suggestions, activeSlideIndex, setActiveSlide } = get()
     const project = projects.find(project => project.id === activeProjectId)
-    const suggestion = suggestions.find(suggestion => suggestion.id === suggestionId)
+    const suggestion = typeof input === 'string'
+      ? suggestions.find(item => item.id === input)
+      : input
     if (!project || !suggestion) return
 
     set({
-      reviewingSuggestionId: suggestionId,
+      reviewingSuggestionId: suggestion.id,
       reviewMode: 'suggested',
       originalProjectBackup: {
         slides: project.slides,
         transitions: project.transitions ?? [],
         prototypeLayout: project.prototypeLayout ?? {},
+        wasSynced: project.synced ?? true,
       },
       suggestedProjectBackup: {
         slides: suggestion.slides,
@@ -136,6 +139,11 @@ export const createUISlice: StateCreator<EditorState, [], [], UISlice> = (set, g
       prototypeLayout: suggestion.prototypeLayout ?? {},
       synced: false,
     })
+
+    const maxSlideIndex = Math.max(0, suggestion.slides.length - 1)
+    if (activeSlideIndex > maxSlideIndex) {
+      setActiveSlide(maxSlideIndex)
+    }
   },
 
   toggleReviewMode: (mode) => {
@@ -154,7 +162,7 @@ export const createUISlice: StateCreator<EditorState, [], [], UISlice> = (set, g
     if (reviewMode === 'suggested') {
       set({ suggestedProjectBackup: currentContent })
     } else {
-      set({ originalProjectBackup: currentContent })
+      set({ originalProjectBackup: { ...currentContent, wasSynced: originalProjectBackup.wasSynced } })
     }
 
     set({ reviewMode: mode })
@@ -164,6 +172,11 @@ export const createUISlice: StateCreator<EditorState, [], [], UISlice> = (set, g
       ...targetContent,
       synced: false,
     })
+
+    const maxSlideIndex = Math.max(0, targetContent.slides.length - 1)
+    if (get().activeSlideIndex > maxSlideIndex) {
+      get().setActiveSlide(maxSlideIndex)
+    }
   },
 
   cancelReview: () => {
@@ -182,8 +195,13 @@ export const createUISlice: StateCreator<EditorState, [], [], UISlice> = (set, g
       slides: originalProjectBackup.slides,
       transitions: originalProjectBackup.transitions,
       prototypeLayout: originalProjectBackup.prototypeLayout,
-      synced: true,
+      synced: originalProjectBackup.wasSynced ?? true,
     })
+
+    const maxSlideIndex = Math.max(0, originalProjectBackup.slides.length - 1)
+    if (get().activeSlideIndex > maxSlideIndex) {
+      get().setActiveSlide(maxSlideIndex)
+    }
 
     set({
       reviewingSuggestionId: null,
