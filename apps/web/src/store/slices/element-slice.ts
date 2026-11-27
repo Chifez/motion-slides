@@ -134,17 +134,15 @@ export const createElementSlice: StateCreator<EditorState, [], [], ElementSlice>
 
     set((s) => updateActiveSlideElements(
       s,
-      (elements) => elements.map((el) => {
-        const changes = updateMap.get(el.id)
-        return changes ? ({ ...el, ...changes } as SceneElement) : el
-      }),
+      (elements) => {
+        const updated = elements.map((el) => {
+          const changes = updateMap.get(el.id)
+          return changes ? ({ ...el, ...changes } as SceneElement) : el
+        })
+        return recalcLinesOnSlide(updated)
+      },
       { silent: options.silent },
     ))
-
-    // Line recalculation is expensive; only run if not silent or specifically needed
-    if (!options.silent) {
-      get().recalculateLines()
-    }
   },
 
   deleteElement: (id) => {

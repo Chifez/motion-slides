@@ -136,14 +136,22 @@ export function findConnectionSnapTarget(
   excludedIds: Set<string>,
   elements: SceneElement[],
   threshold = 30,
+  excludedAnchor?: { elementId: string; handleId: string },
 ): ConnectionSnapResult | null {
   let best: ConnectionSnapResult | null = null
   let bestScore = Infinity
 
   for (const other of elements) {
-    if (excludedIds.has(other.id) || other.type === 'line') continue
+    if (excludedIds.has(other.id) || other.type === 'line' || other.type === 'section') continue
     const anchors = getElementConnectionAnchors(other)
     for (const anchor of anchors) {
+      if (
+        excludedAnchor &&
+        excludedAnchor.elementId === other.id &&
+        excludedAnchor.handleId === anchor.id
+      ) {
+        continue
+      }
       const dist = Math.hypot(anchor.p.x - absX, anchor.p.y - absY)
       if (dist >= threshold) continue
       const score = anchor.kind === 'row' && dist < 22 ? dist - 4 : dist

@@ -47,6 +47,12 @@ export function recalcLinesOnSlide(elements: SceneElement[]): SceneElement[] {
     if (el.type !== 'line') return el
 
     const content = el.content as LineContent
+    const hasConnections =
+      Boolean(content.startConnection) ||
+      Boolean(content.endConnection) ||
+      Boolean(content.branches?.some((b) => Boolean(b.connection)))
+    if (!hasConnections) return el
+
     const isFork = content.lineType === 'branching'
 
     const points: Position[] = []
