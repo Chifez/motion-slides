@@ -55,6 +55,9 @@ services:
     working_dir: /app/apps/web
     command: ["npx", "drizzle-kit", "push", "--force"]
     environment: *web-environment
+    volumes:
+      - .:/app
+      - web_node_modules:/app/node_modules
     depends_on:
       postgres:
         condition: service_healthy

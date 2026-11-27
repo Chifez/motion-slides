@@ -70,12 +70,75 @@ export const projects = pgTable('projects', {
   transitions:     jsonb('transitions').notNull().default([]),
   prototypeLayout: jsonb('prototypeLayout').notNull().default({}),
   playbackSettings: jsonb('playbackSettings').notNull().default({}),
+  captions:        jsonb('captions').notNull().default([]),
   shareKey:        text('shareKey').notNull(),
   visibility:      text('visibility').notNull().default('private'), // 'private' | 'link-shared' | 'collaborative' | 'public'
   createdAt:       bigint('createdAt', { mode: 'number' }).notNull(), // Epoch ms
   updatedAt:       bigint('updatedAt', { mode: 'number' }).notNull(), // Epoch ms
+  revision:        bigint('revision', { mode: 'number' }).notNull().default(1),
   forkedFromId:    text('forkedFromId'), // Parent project if this is a fork/branch
   headCommitId:    text('headCommitId'), // Active head commit hash
+})
+
+export type PatScope = 'read' | 'propose' | 'write'
+
+export const apiKeys = pgTable('api_keys', {
+  id:         text('id').primaryKey(),
+  userId:     text('userId').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  name:       text('name').notNull(),
+  keyPrefix:  text('keyPrefix').notNull(),
+  keyHash:    text('keyHash').notNull().unique(),
+  scopes:     jsonb('scopes').$type<PatScope[]>().notNull().default(['read', 'propose']),
+  projectIds: jsonb('projectIds').$type<string[] | null>().default(null),
+  lastUsedAt: timestamp('lastUsedAt'),
+  expiresAt:  timestamp('expiresAt'),
+  revokedAt:  timestamp('revokedAt'),
+  createdAt:  timestamp('createdAt').notNull().defaultNow(),
+})
+
+export const oauthClients = pgTable('oauth_clients', {
+  id:                      text('id').primaryKey(),
+  clientName:              text('clientName').notNull(),
+  clientUri:               text('clientUri'),
+  redirectUris:            jsonb('redirectUris').$type<string[]>().notNull(),
+  grantTypes:              jsonb('grantTypes').$type<string[]>().notNull().default(['authorization_code', 'refresh_token']),
+  responseTypes:           jsonb('responseTypes').$type<string[]>().notNull().default(['code']),
+  tokenEndpointAuthMethod: text('tokenEndpointAuthMethod').notNull().default('none'),
+  clientSecretHash:        text('clientSecretHash'),
+  scope:                   text('scope').notNull().default('read propose'),
+  createdAt:               timestamp('createdAt').notNull().defaultNow(),
+})
+
+export const oauthAuthCodes = pgTable('oauth_auth_codes', {
+  codeHash:            text('codeHash').primaryKey(),
+  clientId:            text('clientId').notNull().references(() => oauthClients.id, { onDelete: 'cascade' }),
+  userId:              text('userId').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  redirectUri:         text('redirectUri').notNull(),
+  scopes:              jsonb('scopes').$type<PatScope[]>().notNull(),
+  projectIds:          jsonb('projectIds').$type<string[] | null>().default(null),
+  codeChallenge:       text('codeChallenge').notNull(),
+  codeChallengeMethod: text('codeChallengeMethod').notNull().default('S256'),
+  resource:            text('resource'),
+  expiresAt:           timestamp('expiresAt').notNull(),
+  usedAt:              timestamp('usedAt'),
+  createdAt:           timestamp('createdAt').notNull().defaultNow(),
+})
+
+export const oauthTokens = pgTable('oauth_tokens', {
+  id:               text('id').primaryKey(),
+  clientId:         text('clientId').notNull().references(() => oauthClients.id, { onDelete: 'cascade' }),
+  clientName:       text('clientName').notNull(),
+  userId:           text('userId').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  accessTokenHash:  text('accessTokenHash').notNull().unique(),
+  refreshTokenHash: text('refreshTokenHash').unique(),
+  scopes:           jsonb('scopes').$type<PatScope[]>().notNull(),
+  projectIds:       jsonb('projectIds').$type<string[] | null>().default(null),
+  resource:         text('resource'),
+  expiresAt:        timestamp('expiresAt').notNull(),
+  refreshExpiresAt: timestamp('refreshExpiresAt'),
+  lastUsedAt:       timestamp('lastUsedAt'),
+  revokedAt:        timestamp('revokedAt'),
+  createdAt:        timestamp('createdAt').notNull().defaultNow(),
 })
 
 export const projectCommits = pgTable('project_commits', {

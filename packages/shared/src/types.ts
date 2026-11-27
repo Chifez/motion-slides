@@ -364,6 +364,8 @@ export interface Project {
   playbackSettings?: PlaybackSettings
   createdAt: number
   updatedAt: number
+  /** Monotonic server revision used for optimistic concurrency. */
+  revision?: number
   synced: boolean
   /** Metadata for sharing and future database sync */
   shareKey: string
