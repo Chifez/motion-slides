@@ -16,11 +16,19 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ResetPasswordIndexRouteImport } from './routes/reset-password.index'
 import { Route as ResetPasswordTokenRouteImport } from './routes/reset-password.$token'
 import { Route as PProjectIdRouteImport } from './routes/p.$projectId'
+import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as EmbedProjectIdRouteImport } from './routes/embed.$projectId'
+import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
+import { Route as DotwellKnownOauthProtectedResourceRouteImport } from './routes/[.]well-known.oauth-protected-resource'
+import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known.oauth-authorization-server'
 import { Route as ApiUploadsFilenameRouteImport } from './routes/api/uploads/$filename'
 import { Route as ApiUploadAudioRouteImport } from './routes/api/upload/audio'
+import { Route as ApiOauthTokenRouteImport } from './routes/api/oauth/token'
+import { Route as ApiOauthRevokeRouteImport } from './routes/api/oauth/revoke'
+import { Route as ApiOauthRegisterRouteImport } from './routes/api/oauth/register'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
+import { Route as DotwellKnownOauthProtectedResourceApiMcpRouteImport } from './routes/[.]well-known.oauth-protected-resource_.api.mcp'
 
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
@@ -57,9 +65,19 @@ const PProjectIdRoute = PProjectIdRouteImport.update({
   path: '/p/$projectId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
+  id: '/oauth/authorize',
+  path: '/oauth/authorize',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const EmbedProjectIdRoute = EmbedProjectIdRouteImport.update({
   id: '/embed/$projectId',
   path: '/embed/$projectId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMcpRoute = ApiMcpRouteImport.update({
+  id: '/api/mcp',
+  path: '/api/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiChatRoute = ApiChatRouteImport.update({
@@ -67,6 +85,18 @@ const ApiChatRoute = ApiChatRouteImport.update({
   path: '/api/chat',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DotwellKnownOauthProtectedResourceRoute =
+  DotwellKnownOauthProtectedResourceRouteImport.update({
+    id: '/.well-known/oauth-protected-resource',
+    path: '/.well-known/oauth-protected-resource',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const DotwellKnownOauthAuthorizationServerRoute =
+  DotwellKnownOauthAuthorizationServerRouteImport.update({
+    id: '/.well-known/oauth-authorization-server',
+    path: '/.well-known/oauth-authorization-server',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiUploadsFilenameRoute = ApiUploadsFilenameRouteImport.update({
   id: '/api/uploads/$filename',
   path: '/api/uploads/$filename',
@@ -77,39 +107,76 @@ const ApiUploadAudioRoute = ApiUploadAudioRouteImport.update({
   path: '/api/upload/audio',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiOauthTokenRoute = ApiOauthTokenRouteImport.update({
+  id: '/api/oauth/token',
+  path: '/api/oauth/token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOauthRevokeRoute = ApiOauthRevokeRouteImport.update({
+  id: '/api/oauth/revoke',
+  path: '/api/oauth/revoke',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOauthRegisterRoute = ApiOauthRegisterRouteImport.update({
+  id: '/api/oauth/register',
+  path: '/api/oauth/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DotwellKnownOauthProtectedResourceApiMcpRoute =
+  DotwellKnownOauthProtectedResourceApiMcpRouteImport.update({
+    id: '/.well-known/oauth-protected-resource_/api/mcp',
+    path: '/.well-known/oauth-protected-resource/api/mcp',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRoute
   '/export-view': typeof ExportViewRoute
   '/privacy': typeof PrivacyRoute
+  '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
+  '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/embed/$projectId': typeof EmbedProjectIdRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/p/$projectId': typeof PProjectIdRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/reset-password/': typeof ResetPasswordIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/oauth/register': typeof ApiOauthRegisterRoute
+  '/api/oauth/revoke': typeof ApiOauthRevokeRoute
+  '/api/oauth/token': typeof ApiOauthTokenRoute
   '/api/upload/audio': typeof ApiUploadAudioRoute
   '/api/uploads/$filename': typeof ApiUploadsFilenameRoute
+  '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRoute
   '/export-view': typeof ExportViewRoute
   '/privacy': typeof PrivacyRoute
+  '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
+  '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/embed/$projectId': typeof EmbedProjectIdRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/p/$projectId': typeof PProjectIdRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/reset-password': typeof ResetPasswordIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/oauth/register': typeof ApiOauthRegisterRoute
+  '/api/oauth/revoke': typeof ApiOauthRevokeRoute
+  '/api/oauth/token': typeof ApiOauthTokenRoute
   '/api/upload/audio': typeof ApiUploadAudioRoute
   '/api/uploads/$filename': typeof ApiUploadsFilenameRoute
+  '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -117,14 +184,22 @@ export interface FileRoutesById {
   '/dashboard': typeof DashboardRoute
   '/export-view': typeof ExportViewRoute
   '/privacy': typeof PrivacyRoute
+  '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
+  '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/embed/$projectId': typeof EmbedProjectIdRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/p/$projectId': typeof PProjectIdRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/reset-password/': typeof ResetPasswordIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/oauth/register': typeof ApiOauthRegisterRoute
+  '/api/oauth/revoke': typeof ApiOauthRevokeRoute
+  '/api/oauth/token': typeof ApiOauthTokenRoute
   '/api/upload/audio': typeof ApiUploadAudioRoute
   '/api/uploads/$filename': typeof ApiUploadsFilenameRoute
+  '/.well-known/oauth-protected-resource_/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -133,42 +208,66 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/export-view'
     | '/privacy'
+    | '/.well-known/oauth-authorization-server'
+    | '/.well-known/oauth-protected-resource'
     | '/api/chat'
+    | '/api/mcp'
     | '/embed/$projectId'
+    | '/oauth/authorize'
     | '/p/$projectId'
     | '/reset-password/$token'
     | '/reset-password/'
     | '/api/auth/$'
+    | '/api/oauth/register'
+    | '/api/oauth/revoke'
+    | '/api/oauth/token'
     | '/api/upload/audio'
     | '/api/uploads/$filename'
+    | '/.well-known/oauth-protected-resource/api/mcp'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/dashboard'
     | '/export-view'
     | '/privacy'
+    | '/.well-known/oauth-authorization-server'
+    | '/.well-known/oauth-protected-resource'
     | '/api/chat'
+    | '/api/mcp'
     | '/embed/$projectId'
+    | '/oauth/authorize'
     | '/p/$projectId'
     | '/reset-password/$token'
     | '/reset-password'
     | '/api/auth/$'
+    | '/api/oauth/register'
+    | '/api/oauth/revoke'
+    | '/api/oauth/token'
     | '/api/upload/audio'
     | '/api/uploads/$filename'
+    | '/.well-known/oauth-protected-resource/api/mcp'
   id:
     | '__root__'
     | '/'
     | '/dashboard'
     | '/export-view'
     | '/privacy'
+    | '/.well-known/oauth-authorization-server'
+    | '/.well-known/oauth-protected-resource'
     | '/api/chat'
+    | '/api/mcp'
     | '/embed/$projectId'
+    | '/oauth/authorize'
     | '/p/$projectId'
     | '/reset-password/$token'
     | '/reset-password/'
     | '/api/auth/$'
+    | '/api/oauth/register'
+    | '/api/oauth/revoke'
+    | '/api/oauth/token'
     | '/api/upload/audio'
     | '/api/uploads/$filename'
+    | '/.well-known/oauth-protected-resource_/api/mcp'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -176,14 +275,22 @@ export interface RootRouteChildren {
   DashboardRoute: typeof DashboardRoute
   ExportViewRoute: typeof ExportViewRoute
   PrivacyRoute: typeof PrivacyRoute
+  DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
+  DotwellKnownOauthProtectedResourceRoute: typeof DotwellKnownOauthProtectedResourceRoute
   ApiChatRoute: typeof ApiChatRoute
+  ApiMcpRoute: typeof ApiMcpRoute
   EmbedProjectIdRoute: typeof EmbedProjectIdRoute
+  OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   PProjectIdRoute: typeof PProjectIdRoute
   ResetPasswordTokenRoute: typeof ResetPasswordTokenRoute
   ResetPasswordIndexRoute: typeof ResetPasswordIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiOauthRegisterRoute: typeof ApiOauthRegisterRoute
+  ApiOauthRevokeRoute: typeof ApiOauthRevokeRoute
+  ApiOauthTokenRoute: typeof ApiOauthTokenRoute
   ApiUploadAudioRoute: typeof ApiUploadAudioRoute
   ApiUploadsFilenameRoute: typeof ApiUploadsFilenameRoute
+  DotwellKnownOauthProtectedResourceApiMcpRoute: typeof DotwellKnownOauthProtectedResourceApiMcpRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -237,6 +344,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PProjectIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/oauth/authorize': {
+      id: '/oauth/authorize'
+      path: '/oauth/authorize'
+      fullPath: '/oauth/authorize'
+      preLoaderRoute: typeof OauthAuthorizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/embed/$projectId': {
       id: '/embed/$projectId'
       path: '/embed/$projectId'
@@ -244,11 +358,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EmbedProjectIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mcp': {
+      id: '/api/mcp'
+      path: '/api/mcp'
+      fullPath: '/api/mcp'
+      preLoaderRoute: typeof ApiMcpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/chat': {
       id: '/api/chat'
       path: '/api/chat'
       fullPath: '/api/chat'
       preLoaderRoute: typeof ApiChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/oauth-protected-resource': {
+      id: '/.well-known/oauth-protected-resource'
+      path: '/.well-known/oauth-protected-resource'
+      fullPath: '/.well-known/oauth-protected-resource'
+      preLoaderRoute: typeof DotwellKnownOauthProtectedResourceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/oauth-authorization-server': {
+      id: '/.well-known/oauth-authorization-server'
+      path: '/.well-known/oauth-authorization-server'
+      fullPath: '/.well-known/oauth-authorization-server'
+      preLoaderRoute: typeof DotwellKnownOauthAuthorizationServerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/uploads/$filename': {
@@ -265,11 +400,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiUploadAudioRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/oauth/token': {
+      id: '/api/oauth/token'
+      path: '/api/oauth/token'
+      fullPath: '/api/oauth/token'
+      preLoaderRoute: typeof ApiOauthTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/oauth/revoke': {
+      id: '/api/oauth/revoke'
+      path: '/api/oauth/revoke'
+      fullPath: '/api/oauth/revoke'
+      preLoaderRoute: typeof ApiOauthRevokeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/oauth/register': {
+      id: '/api/oauth/register'
+      path: '/api/oauth/register'
+      fullPath: '/api/oauth/register'
+      preLoaderRoute: typeof ApiOauthRegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
       fullPath: '/api/auth/$'
       preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/oauth-protected-resource_/api/mcp': {
+      id: '/.well-known/oauth-protected-resource_/api/mcp'
+      path: '/.well-known/oauth-protected-resource/api/mcp'
+      fullPath: '/.well-known/oauth-protected-resource/api/mcp'
+      preLoaderRoute: typeof DotwellKnownOauthProtectedResourceApiMcpRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -280,14 +443,25 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardRoute: DashboardRoute,
   ExportViewRoute: ExportViewRoute,
   PrivacyRoute: PrivacyRoute,
+  DotwellKnownOauthAuthorizationServerRoute:
+    DotwellKnownOauthAuthorizationServerRoute,
+  DotwellKnownOauthProtectedResourceRoute:
+    DotwellKnownOauthProtectedResourceRoute,
   ApiChatRoute: ApiChatRoute,
+  ApiMcpRoute: ApiMcpRoute,
   EmbedProjectIdRoute: EmbedProjectIdRoute,
+  OauthAuthorizeRoute: OauthAuthorizeRoute,
   PProjectIdRoute: PProjectIdRoute,
   ResetPasswordTokenRoute: ResetPasswordTokenRoute,
   ResetPasswordIndexRoute: ResetPasswordIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiOauthRegisterRoute: ApiOauthRegisterRoute,
+  ApiOauthRevokeRoute: ApiOauthRevokeRoute,
+  ApiOauthTokenRoute: ApiOauthTokenRoute,
   ApiUploadAudioRoute: ApiUploadAudioRoute,
   ApiUploadsFilenameRoute: ApiUploadsFilenameRoute,
+  DotwellKnownOauthProtectedResourceApiMcpRoute:
+    DotwellKnownOauthProtectedResourceApiMcpRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
