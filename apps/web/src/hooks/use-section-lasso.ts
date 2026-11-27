@@ -50,7 +50,11 @@ export function useSectionLasso({
 
     // Never start canvas lasso if the user clicked or touched an interactive element
     const target = event.target as HTMLElement | null
-    if (target?.closest('button, a, input, select, textarea, [role="button"], [data-interactive]')) {
+    if (
+      target?.closest(
+        'button, a, input, select, textarea, [role="button"], [data-interactive], .bounding-box, .resize-handle, .rotate-handle, .rotate-zone',
+      )
+    ) {
       return
     }
 

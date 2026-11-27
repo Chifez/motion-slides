@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type React from 'react'
 import { RotateCw } from 'lucide-react'
 import { useEditorStore } from '@/store/editor-store'
 import { MIN_ELEMENT_WIDTH, MIN_ELEMENT_HEIGHT } from '@/constants/animation'
@@ -6,34 +7,36 @@ import { RESIZE_HANDLES } from '@/constants/editor'
 import type { SceneElement, LineContent, TableContent } from '@motionslides/shared'
 import { usePermissions } from '@/context/permission-context'
 import { useLineDrag } from '@/hooks/use-line-drag'
-import { useConnectionDrag } from '@/hooks/use-connection-drag'
+import { getCanvasBoardMetrics, useConnectionDrag } from '@/hooks/use-connection-drag'
 import { getElementConnectionAnchors, getTableRowCenterY } from '@/lib/table-geometry'
 
 interface Props { element: SceneElement }
-
-function getCanvasScale(): number {
-  const board = document.querySelector('[data-canvas-board]')
-  if (!board) return 1
-  return board.getBoundingClientRect().width / (board as HTMLElement).offsetWidth
-}
 
 export function ConnectionAnchors() {
   const { isReadOnly } = usePermissions()
   const activeSlide = useEditorStore(s => s.activeSlide)
   const selectedElementIds = useEditorStore(s => s.selectedElementIds)
   const slide = activeSlide()
-  if (isReadOnly || !slide || selectedElementIds.length !== 1) return null
 
-  const element = slide.elements.find(el => el.id === selectedElementIds[0])
-  if (element?.type !== 'line') return null
+  const tempLine = slide?.elements.find((el) => el.id === 'temp-conn-line' && el.type === 'line')
+  const selectedLine = !tempLine && selectedElementIds.length === 1
+    ? slide?.elements.find((el) => el.id === selectedElementIds[0] && el.type === 'line')
+    : undefined
+  const element = tempLine ?? selectedLine
+  if (isReadOnly || !slide || !element) return null
+
   const content = element.content as LineContent
+  const excludedSourceId = tempLine ? content.startConnection?.elementId : undefined
 
   const shapes = slide.elements.filter((el) =>
-    el.type === 'shape' ||
-    el.type === 'image' ||
-    el.type === 'code' ||
-    el.type === 'table' ||
-    el.type === 'chart',
+    el.id !== excludedSourceId && (
+      el.type === 'shape' ||
+      el.type === 'image' ||
+      el.type === 'code' ||
+      el.type === 'text' ||
+      el.type === 'table' ||
+      el.type === 'chart'
+    ),
   )
 
   return (
@@ -72,41 +75,59 @@ export function BoundingBox({ element }: Props) {
 
   const [isResizing, setIsResizing] = useState(false)
   const [isRotating, setIsRotating] = useState(false)
+  const interactionCleanupRef = useRef<(() => void) | null>(null)
 
-  if (isReadOnly) return null
+  useEffect(() => {
+    return () => interactionCleanupRef.current?.()
+  }, [])
 
-  const startRotate = useCallback((e: React.MouseEvent) => {
+  const { startNodeDrag } = useLineDrag(element, updateElement)
+  const { startConnectionDrag } = useConnectionDrag(element)
+
+  const startRotate = useCallback((e: React.PointerEvent) => {
     e.preventDefault()
     e.stopPropagation()
+    interactionCleanupRef.current?.()
     setIsRotating(true)
 
     // Apply custom rotate cursor globally to prevent cursor flickering
     document.body.style.cursor = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%2318a0fb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 8.5C6 5.5 9 3.5 12.5 3.5c4.5 0 8 3.5 8 8s-3.5 8-8 8c-3.5 0-6.5-2-8-5'/%3E%3Cpath d='M8 9H4V5'/%3E%3Cpath d='M4 19v-4h4'/%3E%3C/svg%3E\") 12 12, pointer"
 
-    const board = document.querySelector('[data-canvas-board]')
-    if (!board) return
-    const boardRect = board.getBoundingClientRect()
-    const scale = getCanvasScale()
+    const metrics = getCanvasBoardMetrics()
+    if (!metrics) {
+      setIsRotating(false)
+      document.body.style.cursor = ''
+      return
+    }
+    const { boardRect, scale } = metrics
     const cx = boardRect.left + (element.position.x + element.size.width / 2) * scale
     const cy = boardRect.top + (element.position.y + element.size.height / 2) * scale
 
-    const onMove = (ev: MouseEvent) => {
+    const onMove = (ev: PointerEvent) => {
       const angle = Math.atan2(ev.clientY - cy, ev.clientX - cx) * (180 / Math.PI) + 90
       updateElement(element.id, { rotation: Math.round(angle) })
     }
-    const onUp = () => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
       setIsRotating(false)
       document.body.style.cursor = ''
+      interactionCleanupRef.current = null
     }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
+    const onUp = () => {
+      cleanup()
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+    interactionCleanupRef.current = cleanup
   }, [element, updateElement])
 
-  const startResize = useCallback((corner: string) => (e: React.MouseEvent) => {
+  const startResize = useCallback((corner: string) => (e: React.PointerEvent) => {
     e.preventDefault()
     e.stopPropagation()
+    interactionCleanupRef.current?.()
     setIsResizing(true)
 
     // Set cursor lock globally
@@ -119,11 +140,11 @@ export function BoundingBox({ element }: Props) {
 
     const startX = e.clientX
     const startY = e.clientY
-    const scale = getCanvasScale()
+    const scale = getCanvasBoardMetrics()?.scale ?? 1
     const { x, y } = element.position
     const { width, height } = element.size
 
-    const onMove = (ev: MouseEvent) => {
+    const onMove = (ev: PointerEvent) => {
       const dx = (ev.clientX - startX) / scale
       const dy = (ev.clientY - startY) / scale
       
@@ -196,18 +217,24 @@ export function BoundingBox({ element }: Props) {
 
       updateElement(element.id, updates)
     }
-    const onUp = () => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
       setIsResizing(false)
       document.body.style.cursor = ''
+      interactionCleanupRef.current = null
     }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
+    const onUp = () => {
+      cleanup()
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+    interactionCleanupRef.current = cleanup
   }, [element, updateElement])
 
-  const { startNodeDrag } = useLineDrag(element, updateElement)
-  const { startConnectionDrag } = useConnectionDrag(element)
+  if (isReadOnly) return null
 
   if (element.type === 'line') {
     const content = element.content as LineContent
@@ -224,20 +251,25 @@ export function BoundingBox({ element }: Props) {
         style={{
           left: element.position.x, top: element.position.y,
           width: element.size.width, height: element.size.height,
+          zIndex: element.isFocal || element.isHotspot ? 5200 : 220,
         }}
       >
         <div 
+          data-interactive="true"
           className="absolute -translate-x-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center cursor-pointer pointer-events-auto z-30 group"
           style={{ left: `${content.x1 * 100}%`, top: `${content.y1 * 100}%` }}
-          onMouseDown={startNodeDrag('start')}
+          onPointerDown={startNodeDrag('start')}
+          onClick={(e) => e.stopPropagation()}
         >
           <div className={isSnappedStart ? snappedCls : nodeCls} />
         </div>
         {content.lineType !== 'branching' && (
           <div 
+            data-interactive="true"
             className="absolute -translate-x-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center cursor-pointer pointer-events-auto z-30 group"
             style={{ left: `${content.x2 * 100}%`, top: `${content.y2 * 100}%` }}
-            onMouseDown={startNodeDrag('end')}
+            onPointerDown={startNodeDrag('end')}
+            onClick={(e) => e.stopPropagation()}
           >
             <div className={isSnappedEnd ? snappedCls : nodeCls} />
           </div>
@@ -247,9 +279,11 @@ export function BoundingBox({ element }: Props) {
           return (
             <div 
               key={b.id ?? i}
+              data-interactive="true"
               className="absolute -translate-x-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center cursor-pointer pointer-events-auto z-30 group"
               style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%` }}
-              onMouseDown={startNodeDrag('branch', i)}
+              onPointerDown={startNodeDrag('branch', i)}
+              onClick={(e) => e.stopPropagation()}
             >
               <div className={isSnappedBranch ? "w-5 h-5 rounded-full border-2 border-emerald-400 bg-emerald-500 shadow-[0_0_12px_rgba(16,185,129,0.9)] scale-110 group-hover:scale-125 transition" : branchCls} />
             </div>
@@ -268,18 +302,29 @@ export function BoundingBox({ element }: Props) {
         transform: `rotate(${element.rotation}deg)`,
       }}
     >
-      <div className="rotate-handle" onMouseDown={startRotate}>
+      <div
+        data-interactive="true"
+        className="rotate-handle"
+        onPointerDown={startRotate}
+        onClick={(e) => e.stopPropagation()}
+      >
         <RotateCw size={9} color="#fff" />
       </div>
 
       {/* Rotate zones just outside the corners */}
-      <div className="rotate-zone tl" onMouseDown={startRotate} />
-      <div className="rotate-zone tr" onMouseDown={startRotate} />
-      <div className="rotate-zone bl" onMouseDown={startRotate} />
-      <div className="rotate-zone br" onMouseDown={startRotate} />
+      <div data-interactive="true" className="rotate-zone tl" onPointerDown={startRotate} onClick={(e) => e.stopPropagation()} />
+      <div data-interactive="true" className="rotate-zone tr" onPointerDown={startRotate} onClick={(e) => e.stopPropagation()} />
+      <div data-interactive="true" className="rotate-zone bl" onPointerDown={startRotate} onClick={(e) => e.stopPropagation()} />
+      <div data-interactive="true" className="rotate-zone br" onPointerDown={startRotate} onClick={(e) => e.stopPropagation()} />
 
       {RESIZE_HANDLES.map((h) => (
-        <div key={h} className={`resize-handle ${h}`} onMouseDown={startResize(h)} />
+        <div
+          key={h}
+          data-interactive="true"
+          className={`resize-handle ${h}`}
+          onPointerDown={startResize(h)}
+          onClick={(e) => e.stopPropagation()}
+        />
       ))}
 
       {/* Figma-style Dimension Badge */}
@@ -313,29 +358,37 @@ export function BoundingBox({ element }: Props) {
       {['shape', 'image', 'code', 'text', 'chart', 'table'].includes(element.type) && (
         <>
           <div 
+            data-interactive="true"
             className="absolute left-1/2 -top-2.5 -translate-x-1/2 w-5 h-5 rounded-full border border-blue-500 bg-white hover:bg-blue-100 flex items-center justify-center cursor-pointer pointer-events-auto shadow-md transition scale-75 hover:scale-100 z-100 group"
-            onMouseDown={startConnectionDrag('top')}
+            onPointerDown={startConnectionDrag('top')}
+            onClick={(e) => e.stopPropagation()}
             title="Drag to create connection"
           >
             <div className="w-1.5 h-1.5 rounded-full bg-blue-500" />
           </div>
           <div 
+            data-interactive="true"
             className="absolute left-1/2 -bottom-2.5 -translate-x-1/2 w-5 h-5 rounded-full border border-blue-500 bg-white hover:bg-blue-100 flex items-center justify-center cursor-pointer pointer-events-auto shadow-md transition scale-75 hover:scale-100 z-100 group"
-            onMouseDown={startConnectionDrag('bottom')}
+            onPointerDown={startConnectionDrag('bottom')}
+            onClick={(e) => e.stopPropagation()}
             title="Drag to create connection"
           >
             <div className="w-1.5 h-1.5 rounded-full bg-blue-500" />
           </div>
           <div 
+            data-interactive="true"
             className="absolute -left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full border border-blue-500 bg-white hover:bg-blue-100 flex items-center justify-center cursor-pointer pointer-events-auto shadow-md transition scale-75 hover:scale-100 z-100 group"
-            onMouseDown={startConnectionDrag('left')}
+            onPointerDown={startConnectionDrag('left')}
+            onClick={(e) => e.stopPropagation()}
             title="Drag to create connection"
           >
             <div className="w-1.5 h-1.5 rounded-full bg-blue-500" />
           </div>
           <div 
+            data-interactive="true"
             className="absolute -right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full border border-blue-500 bg-white hover:bg-blue-100 flex items-center justify-center cursor-pointer pointer-events-auto shadow-md transition scale-75 hover:scale-100 z-100 group"
-            onMouseDown={startConnectionDrag('right')}
+            onPointerDown={startConnectionDrag('right')}
+            onClick={(e) => e.stopPropagation()}
             title="Drag to create connection"
           >
             <div className="w-1.5 h-1.5 rounded-full bg-blue-500" />
@@ -350,17 +403,21 @@ export function BoundingBox({ element }: Props) {
             return (
               <div key={row.id} className="contents">
                 <div
+                  data-interactive="true"
                   className="absolute -left-2 -translate-y-1/2 w-4 h-4 rounded-full border border-sky-400 bg-white hover:bg-sky-100 flex items-center justify-center cursor-pointer pointer-events-auto shadow transition scale-75 hover:scale-100 z-100"
                   style={{ top: centerY }}
-                  onMouseDown={startConnectionDrag(`row:${row.id}:left`)}
+                  onPointerDown={startConnectionDrag(`row:${row.id}:left`)}
+                  onClick={(e) => e.stopPropagation()}
                   title={`Connect from row "${row.id}" (left)`}
                 >
                   <div className="w-1.5 h-1.5 rounded-full bg-sky-500" />
                 </div>
                 <div
+                  data-interactive="true"
                   className="absolute -right-2 -translate-y-1/2 w-4 h-4 rounded-full border border-sky-400 bg-white hover:bg-sky-100 flex items-center justify-center cursor-pointer pointer-events-auto shadow transition scale-75 hover:scale-100 z-100"
                   style={{ top: centerY }}
-                  onMouseDown={startConnectionDrag(`row:${row.id}:right`)}
+                  onPointerDown={startConnectionDrag(`row:${row.id}:right`)}
+                  onClick={(e) => e.stopPropagation()}
                   title={`Connect from row "${row.id}" (right)`}
                 >
                   <div className="w-1.5 h-1.5 rounded-full bg-sky-500" />

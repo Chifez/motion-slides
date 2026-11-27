@@ -1,6 +1,7 @@
 import { useRef, useCallback, useEffect } from 'react'
 import { useEditorStore } from '@/store/editor-store'
 import { DRAG_THRESHOLD_PX, DRAG_RESET_DELAY_MS } from '@/constants/animation'
+import { suppressNextWindowClick } from '@/hooks/use-connection-drag'
 import { type SceneElement, type LineContent, getCanvasDimensions } from '@motionslides/shared'
 import type { AlignmentGuide } from '@/store/slices/canvas-slice'
 
@@ -9,6 +10,21 @@ interface UseElementDragOptions {
   isReadOnly: boolean
   isEditing: boolean
   isMultiSelectMode: boolean
+}
+
+function isExternallyAnchoredLine(el: SceneElement, movingIds: Set<string>): boolean {
+  if (el.type !== 'line') return false
+  const content = el.content as LineContent
+  if (content.startConnection?.elementId && !movingIds.has(content.startConnection.elementId)) {
+    return true
+  }
+  if (content.endConnection?.elementId && !movingIds.has(content.endConnection.elementId)) {
+    return true
+  }
+  if (content.branches?.some((b) => b.connection?.elementId && !movingIds.has(b.connection.elementId))) {
+    return true
+  }
+  return false
 }
 
 
@@ -36,10 +52,12 @@ export function useElementDrag({ element, isReadOnly, isEditing, isMultiSelectMo
   }, [])
 
   const onPointerDown = useCallback((e: React.PointerEvent) => {
-    if (!element || isReadOnly || isEditing || activeTool !== 'select') return
+    if (e.button !== 0 || !element || isReadOnly || isEditing || activeTool !== 'select') return
     const targetEl = e.target as HTMLElement
     if (targetEl.closest('.resize-handle') || targetEl.closest('.rotate-handle') || targetEl.closest('.rotate-zone')) return
     e.stopPropagation()
+
+    cleanupRef.current?.()
 
     if (!element.locked) {
       const currentSelected = useEditorStore.getState().selectedElementIds
@@ -72,64 +90,64 @@ export function useElementDrag({ element, isReadOnly, isEditing, isMultiSelectMo
     }
 
     const el = e.currentTarget as HTMLElement
-    el.setPointerCapture(e.pointerId)
-    setIsDragging(true)
-    document.body.style.cursor = 'grabbing'
 
     const onMove = (ev: PointerEvent) => {
       if (element.locked) return
       let dx = ev.clientX - dragStartPointer.current.x
       let dy = ev.clientY - dragStartPointer.current.y
 
-      if (Math.abs(dx) > DRAG_THRESHOLD_PX || Math.abs(dy) > DRAG_THRESHOLD_PX) {
-        if (!isDragging.current) {
-          isDragging.current = true
+      if (!isDragging.current) {
+        if (Math.abs(dx) <= DRAG_THRESHOLD_PX && Math.abs(dy) <= DRAG_THRESHOLD_PX) {
+          return
+        }
+        isDragging.current = true
+        setIsDragging(true)
+        document.body.style.cursor = 'grabbing'
 
-          // Alt-drag duplication
-          if (ev.altKey && !element.locked) {
-            const project = useEditorStore.getState().projects.find(p => p.id === useEditorStore.getState().activeProjectId)
-            const activeSlide = project?.slides[useEditorStore.getState().activeSlideIndex]
-            if (activeSlide) {
-              const newDuplicates: SceneElement[] = []
-              const newDupIds: string[] = []
+        // Alt-drag duplication
+        if (ev.altKey && !element.locked) {
+          const project = useEditorStore.getState().projects.find(p => p.id === useEditorStore.getState().activeProjectId)
+          const activeSlide = project?.slides[useEditorStore.getState().activeSlideIndex]
+          if (activeSlide) {
+            const newDuplicates: SceneElement[] = []
+            const newDupIds: string[] = []
 
-              targetIds.forEach(id => {
-                const el = activeSlide.elements.find(item => item.id === id)
-                if (el) {
-                  const dupContent = el.type === 'line'
-                    ? {
-                        ...(el.content as LineContent),
-                        startConnection: undefined,
-                        endConnection: undefined,
-                        branches: (el.content as LineContent).branches?.map((b) => ({
-                          ...b,
-                          connection: undefined,
-                        })),
-                      }
-                    : el.content
+            targetIds.forEach(id => {
+              const itemEl = activeSlide.elements.find(item => item.id === id)
+              if (itemEl) {
+                const dupContent = itemEl.type === 'line'
+                  ? {
+                      ...(itemEl.content as LineContent),
+                      startConnection: undefined,
+                      endConnection: undefined,
+                      branches: (itemEl.content as LineContent).branches?.map((b) => ({
+                        ...b,
+                        connection: undefined,
+                      })),
+                    }
+                  : itemEl.content
 
-                  const newId = `el-${Math.random().toString(36).substr(2, 9)}`
-                  const dupElement: SceneElement = {
-                    ...el,
-                    id: newId,
-                    zIndex: el.zIndex + 1,
-                    content: dupContent,
-                  }
-                  newDuplicates.push(dupElement)
-                  newDupIds.push(newId)
-
-                  // Save starting coordinates for the duplicates
-                  dragStartCoords.current[newId] = { x: el.position.x, y: el.position.y }
+                const newId = `el-${Math.random().toString(36).substr(2, 9)}`
+                const dupElement: SceneElement = {
+                  ...itemEl,
+                  id: newId,
+                  zIndex: itemEl.zIndex + 1,
+                  content: dupContent,
                 }
-              })
+                newDuplicates.push(dupElement)
+                newDupIds.push(newId)
 
-              // Add duplicates and select them
-              newDuplicates.forEach(dup => {
-                useEditorStore.getState().addElement(dup)
-              })
-              setSelectedElements(newDupIds)
-              targetIds = newDupIds
-            }
+                // Save starting coordinates for the duplicates
+                dragStartCoords.current[newId] = { x: itemEl.position.x, y: itemEl.position.y }
+              }
+            })
+
+            // Add duplicates and select them
+            newDuplicates.forEach(dup => {
+              useEditorStore.getState().addElement(dup)
+            })
+            setSelectedElements(newDupIds)
+            targetIds = newDupIds
           }
         }
       }
@@ -153,13 +171,22 @@ export function useElementDrag({ element, isReadOnly, isEditing, isMultiSelectMo
       let snapDx = 0
       let snapDy = 0
       const guides: AlignmentGuide[] = []
-      
-      const project = useEditorStore.getState().projects.find(p => p.id === useEditorStore.getState().activeProjectId)
-      const activeSlide = project?.slides[useEditorStore.getState().activeSlideIndex]
+
+      const activeSlide = useEditorStore.getState().activeSlide()
+      const movingSet = new Set(targetIds)
+      const movableIds = activeSlide
+        ? targetIds.filter((id) => {
+            const targetEl = activeSlide.elements.find((item) => item.id === id)
+            return targetEl ? !isExternallyAnchoredLine(targetEl, movingSet) : true
+          })
+        : targetIds
+
+      if (movableIds.length === 0) return
+
       const otherElements = activeSlide?.elements.filter(item => !targetIds.includes(item.id)) ?? []
 
-      if (otherElements.length > 0 && targetIds.length > 0 && isDragging.current) {
-        const draggedElements = targetIds.map(id => {
+      if (otherElements.length > 0 && movableIds.length > 0 && isDragging.current) {
+        const draggedElements = movableIds.map(id => {
           const el = activeSlide?.elements.find(e => e.id === id)
           const startX = dragStartCoords.current[id]?.x ?? 0
           const startY = dragStartCoords.current[id]?.y ?? 0
@@ -289,7 +316,7 @@ export function useElementDrag({ element, isReadOnly, isEditing, isMultiSelectMo
       lastSnapDy.current = snapDy
       useEditorStore.getState().setAlignmentGuides(guides)
 
-      const updates = targetIds.map(id => {
+      const updates = movableIds.map(id => {
         const startX = dragStartCoords.current[id]?.x ?? 0
         const startY = dragStartCoords.current[id]?.y ?? 0
         return {
@@ -342,17 +369,22 @@ export function useElementDrag({ element, isReadOnly, isEditing, isMultiSelectMo
     }
 
     const cleanup = () => {
-      el.removeEventListener('pointermove', onMove)
-      el.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
       document.body.style.cursor = ''
       useEditorStore.getState().setAlignmentGuides([])
       cleanupRef.current = null
+      if (isDragging.current) {
+        setIsDragging(false)
+      }
     }
 
     const onUp = () => {
+      const wasDragging = isDragging.current
       cleanup()
 
-      if (isDragging.current) {
+      if (wasDragging) {
         const dx = lastDx.current
         const dy = lastDy.current
         const snapDx = lastSnapDx.current
@@ -360,24 +392,35 @@ export function useElementDrag({ element, isReadOnly, isEditing, isMultiSelectMo
         const canvasBoard = el.parentElement
         const scale = canvasBoard ? canvasBoard.getBoundingClientRect().width / canvasBoard.offsetWidth : 1
 
-        const updates = targetIds.map(id => {
-          const startX = dragStartCoords.current[id]?.x ?? 0
-          const startY = dragStartCoords.current[id]?.y ?? 0
-          return {
-            id,
-            changes: { position: { x: startX + dx / scale + snapDx, y: startY + dy / scale + snapDy } }
-          }
-        })
-        updateElementsBatch(updates, { silent: false })
-      }
+        const slideNow = useEditorStore.getState().activeSlide()
+        const movingSet = new Set(targetIds)
+        const movableIds = slideNow
+          ? targetIds.filter((id) => {
+              const targetEl = slideNow.elements.find((item) => item.id === id)
+              return targetEl ? !isExternallyAnchoredLine(targetEl, movingSet) : true
+            })
+          : targetIds
 
-      setIsDragging(false)
-      document.body.style.cursor = ''
-      setTimeout(() => { isDragging.current = false }, DRAG_RESET_DELAY_MS)
+        if (movableIds.length > 0) {
+          const updates = movableIds.map(id => {
+            const startX = dragStartCoords.current[id]?.x ?? 0
+            const startY = dragStartCoords.current[id]?.y ?? 0
+            return {
+              id,
+              changes: { position: { x: startX + dx / scale + snapDx, y: startY + dy / scale + snapDy } }
+            }
+          })
+          updateElementsBatch(updates, { silent: false })
+        }
+
+        suppressNextWindowClick()
+        setTimeout(() => { isDragging.current = false }, DRAG_RESET_DELAY_MS)
+      }
     }
 
-    el.addEventListener('pointermove', onMove)
-    el.addEventListener('pointerup', onUp)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
     cleanupRef.current = cleanup
   }, [element, isReadOnly, isEditing, isMultiSelectMode, setSelectedElement, setSelectedElements, updateElementsBatch, setIsDragging, activeTool])
 

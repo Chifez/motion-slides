@@ -1,17 +1,13 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type React from 'react'
 import { useEditorStore } from '@/store/editor-store'
 import { useElementDrag } from '@/hooks/use-element-drag'
+import { getCanvasBoardMetrics } from '@/hooks/use-connection-drag'
 import { MIN_ELEMENT_WIDTH, MIN_ELEMENT_HEIGHT } from '@/constants/animation'
 import { RESIZE_HANDLES } from '@/constants/editor'
 import type { SceneElement } from '@motionslides/shared'
 
 interface Props { elements: SceneElement[] }
-
-function getCanvasScale(): number {
-  const board = document.querySelector('[data-canvas-board]')
-  if (!board) return 1
-  return board.getBoundingClientRect().width / (board as HTMLElement).offsetWidth
-}
 
 export function GroupBoundingBox({ elements }: Props) {
   const updateElementsBatch = useEditorStore(s => s.updateElementsBatch)
@@ -19,6 +15,11 @@ export function GroupBoundingBox({ elements }: Props) {
   const ungroupElements = useEditorStore(s => s.ungroupElements)
   const isDragging = useEditorStore(s => s.isDragging)
   const [isResizing, setIsResizing] = useState(false)
+  const resizeCleanupRef = useRef<(() => void) | null>(null)
+
+  useEffect(() => {
+    return () => resizeCleanupRef.current?.()
+  }, [])
 
   const firstElement = elements[0]
   const { onPointerDown: dragOnPointerDown } = useElementDrag({
@@ -28,15 +29,10 @@ export function GroupBoundingBox({ elements }: Props) {
     isMultiSelectMode: false
   })
 
-  if (elements.length < 2) return null
-
-  const firstGroupId = elements[0]?.groupId
-  const isGrouped = firstGroupId && elements.every(el => el.groupId === firstGroupId)
-
-  const minX = Math.min(...elements.map(e => e.position.x))
-  const maxX = Math.max(...elements.map(e => e.position.x + e.size.width))
-  const minY = Math.min(...elements.map(e => e.position.y))
-  const maxY = Math.max(...elements.map(e => e.position.y + e.size.height))
+  const minX = elements.length > 0 ? Math.min(...elements.map(e => e.position.x)) : 0
+  const maxX = elements.length > 0 ? Math.max(...elements.map(e => e.position.x + e.size.width)) : 0
+  const minY = elements.length > 0 ? Math.min(...elements.map(e => e.position.y)) : 0
+  const maxY = elements.length > 0 ? Math.max(...elements.map(e => e.position.y + e.size.height)) : 0
 
   const bounds = {
     x: minX,
@@ -45,9 +41,10 @@ export function GroupBoundingBox({ elements }: Props) {
     height: maxY - minY
   }
 
-  const startResize = useCallback((corner: string) => (e: React.MouseEvent) => {
+  const startResize = useCallback((corner: string) => (e: React.PointerEvent) => {
     e.preventDefault()
     e.stopPropagation()
+    resizeCleanupRef.current?.()
     setIsResizing(true)
 
     // Set cursor lock globally
@@ -60,7 +57,7 @@ export function GroupBoundingBox({ elements }: Props) {
 
     const startX = e.clientX
     const startY = e.clientY
-    const scale = getCanvasScale()
+    const scale = getCanvasBoardMetrics()?.scale ?? 1
     
     const startBounds = { ...bounds }
     const startElements = elements.map(e => ({ 
@@ -71,7 +68,7 @@ export function GroupBoundingBox({ elements }: Props) {
       h: e.size.height 
     }))
 
-    const onMove = (ev: MouseEvent) => {
+    const onMove = (ev: PointerEvent) => {
       const dx = (ev.clientX - startX) / scale
       const dy = (ev.clientY - startY) / scale
       
@@ -155,16 +152,29 @@ export function GroupBoundingBox({ elements }: Props) {
       
       updateElementsBatch(updates)
     }
-    
-    const onUp = () => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
       setIsResizing(false)
       document.body.style.cursor = ''
+      resizeCleanupRef.current = null
     }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
+    
+    const onUp = () => {
+      cleanup()
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+    resizeCleanupRef.current = cleanup
   }, [elements, bounds, updateElementsBatch])
+
+  if (elements.length < 2) return null
+
+  const firstGroupId = elements[0]?.groupId
+  const isGrouped = firstGroupId && elements.every(el => el.groupId === firstGroupId)
 
   return (
     <div
@@ -185,8 +195,10 @@ export function GroupBoundingBox({ elements }: Props) {
       {RESIZE_HANDLES.map((h) => (
         <div 
           key={h} 
+          data-interactive="true"
           className={`resize-handle ${h}`} 
-          onMouseDown={startResize(h)}
+          onPointerDown={startResize(h)}
+          onClick={(e) => e.stopPropagation()}
           style={{ borderColor: '#18a0fb' }} 
         />
       ))}

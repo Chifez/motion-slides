@@ -1,7 +1,9 @@
 import { useCallback, useRef, useEffect } from 'react'
+import type React from 'react'
 import { useEditorStore } from '@/store/editor-store'
 import { getConnectionPos } from '@/store/slices/element-slice'
 import { findConnectionSnapTarget } from '@/lib/table-geometry'
+import { getCanvasBoardMetrics, suppressNextWindowClick } from '@/hooks/use-connection-drag'
 import type { SceneElement, LineContent } from '@motionslides/shared'
 
 /**
@@ -16,12 +18,6 @@ import type { SceneElement, LineContent } from '@motionslides/shared'
  * - Cleanup of native DOM listeners on unmount
  */
 
-function getCanvasScale(): number {
-  const board = document.querySelector('[data-canvas-board]')
-  if (!board) return 1
-  return board.getBoundingClientRect().width / (board as HTMLElement).offsetWidth
-}
-
 export function useLineDrag(
   element: SceneElement,
   updateElement: (id: string, updates: Partial<SceneElement>) => void,
@@ -34,32 +30,58 @@ export function useLineDrag(
 
   const startNodeDrag = useCallback(
     (nodeType: 'start' | 'end' | 'branch', branchIndex?: number) =>
-      (e: React.MouseEvent) => {
+      (e: React.PointerEvent) => {
         e.preventDefault()
         e.stopPropagation()
-        const content = element.content as LineContent
-        const scale = getCanvasScale()
 
-        let absStart = {
-          x: element.position.x + content.x1 * element.size.width,
-          y: element.position.y + content.y1 * element.size.height,
-        }
-        let absEnd = {
-          x: element.position.x + content.x2 * element.size.width,
-          y: element.position.y + content.y2 * element.size.height,
-        }
+        cleanupRef.current?.()
 
-        const board = document.querySelector('[data-canvas-board]')
-        if (!board) return
-        const boardRect = board.getBoundingClientRect()
+        const initialMetrics = getCanvasBoardMetrics()
+        if (!initialMetrics) return
 
-        const onMove = (ev: MouseEvent) => {
-          let currentAbsX = (ev.clientX - boardRect.left) / scale
-          let currentAbsY = (ev.clientY - boardRect.top) / scale
+        const initialSlide = useEditorStore.getState().activeSlide()
+        const latestEl = initialSlide?.elements.find((el) => el.id === element.id) ?? element
+        const latestContent = latestEl.content as LineContent
+        const initialElements = initialSlide?.elements ?? []
+
+        const initialStart =
+          (latestContent.startConnection
+            ? getConnectionPos(latestContent.startConnection, initialElements)
+            : null) ?? {
+            x: latestEl.position.x + latestContent.x1 * latestEl.size.width,
+            y: latestEl.position.y + latestContent.y1 * latestEl.size.height,
+          }
+
+        const initialEnd =
+          (latestContent.endConnection
+            ? getConnectionPos(latestContent.endConnection, initialElements)
+            : null) ?? {
+            x: latestEl.position.x + latestContent.x2 * latestEl.size.width,
+            y: latestEl.position.y + latestContent.y2 * latestEl.size.height,
+          }
+
+        const excludedIds = new Set([element.id, 'temp-conn-line'])
+
+        const onMove = (ev: PointerEvent) => {
+          const metrics = getCanvasBoardMetrics() ?? initialMetrics
+          let currentAbsX = (ev.clientX - metrics.boardRect.left) / metrics.scale
+          let currentAbsY = (ev.clientY - metrics.boardRect.top) / metrics.scale
 
           const slide = useEditorStore.getState().activeSlide()
+          const excludedAnchor =
+            nodeType === 'start'
+              ? latestContent.endConnection
+              : latestContent.startConnection
+
           const snapped = slide
-            ? findConnectionSnapTarget(currentAbsX, currentAbsY, new Set([element.id]), slide.elements)
+            ? findConnectionSnapTarget(
+                currentAbsX,
+                currentAbsY,
+                excludedIds,
+                slide.elements,
+                30,
+                excludedAnchor,
+              )
             : null
 
           if (snapped) {
@@ -67,15 +89,42 @@ export function useLineDrag(
             currentAbsY = snapped.pos.y
           }
 
-          if (nodeType === 'start') {
-            absStart = { x: currentAbsX, y: currentAbsY }
-          } else if (nodeType === 'end') {
-            absEnd = { x: currentAbsX, y: currentAbsY }
-          }
+          const slideElements = slide?.elements ?? []
+          const absStart =
+            nodeType === 'start'
+              ? { x: currentAbsX, y: currentAbsY }
+              : (latestContent.startConnection
+                  ? getConnectionPos(latestContent.startConnection, slideElements)
+                  : null) ?? initialStart
 
-          const isBranching = (element.content as LineContent).lineType === 'branching'
+          const absEnd =
+            nodeType === 'end'
+              ? { x: currentAbsX, y: currentAbsY }
+              : (latestContent.endConnection
+                  ? getConnectionPos(latestContent.endConnection, slideElements)
+                  : null) ?? initialEnd
+
+          const resolvedBranchPoints = (latestContent.branches ?? []).map((b, i) => {
+            if (nodeType === 'branch' && branchIndex === i) {
+              return { x: currentAbsX, y: currentAbsY }
+            }
+            if (b.connection) {
+              const p = getConnectionPos(b.connection, slideElements)
+              if (p) return p
+            }
+            return {
+              x: latestEl.position.x + b.x * latestEl.size.width,
+              y: latestEl.position.y + b.y * latestEl.size.height,
+            }
+          })
+
+          const isBranching = latestContent.lineType === 'branching'
           const bboxPoints = [absStart]
-          if (!isBranching) bboxPoints.push(absEnd)
+          if (isBranching) {
+            bboxPoints.push(...resolvedBranchPoints)
+          } else {
+            bboxPoints.push(absEnd)
+          }
 
           const minX = Math.min(...bboxPoints.map((p) => p.x))
           const minY = Math.min(...bboxPoints.map((p) => p.y))
@@ -90,41 +139,24 @@ export function useLineDrag(
           const nx2 = (absEnd.x - minX) / newWidth
           const ny2 = (absEnd.y - minY) / newHeight
 
-          const newBranches = content.branches?.map((b, i) => {
+          const newBranches = latestContent.branches?.map((b, i) => {
             const isTarget = nodeType === 'branch' && branchIndex === i
             const conn = isTarget
               ? snapped
                 ? { elementId: snapped.elementId, handleId: snapped.handleId }
                 : undefined
               : b.connection
-
-            if (isTarget) {
-              return {
-                ...b,
-                x: (currentAbsX - minX) / newWidth,
-                y: (currentAbsY - minY) / newHeight,
-                connection: conn,
-              }
-            }
-
-            const oldAbs = b.connection
-              ? getConnectionPos(b.connection, slide?.elements || [])
-              : null
-            const resolvedOldAbs = oldAbs ?? {
-              x: element.position.x + b.x * element.size.width,
-              y: element.position.y + b.y * element.size.height,
-            }
-
+            const pt = resolvedBranchPoints[i]
             return {
               ...b,
-              x: (resolvedOldAbs.x - minX) / newWidth,
-              y: (resolvedOldAbs.y - minY) / newHeight,
+              x: (pt.x - minX) / newWidth,
+              y: (pt.y - minY) / newHeight,
               connection: conn,
             }
           })
 
-          let newStartConn = content.startConnection
-          let newEndConn = content.endConnection
+          let newStartConn = latestContent.startConnection
+          let newEndConn = latestContent.endConnection
 
           if (nodeType === 'start') {
             newStartConn = snapped
@@ -140,30 +172,34 @@ export function useLineDrag(
             position: { x: minX, y: minY },
             size: { width: newWidth, height: newHeight },
             content: {
-              ...content,
+              ...latestContent,
               x1: nx1,
               y1: ny1,
               x2: nx2,
               y2: ny2,
-              branches: content.branches ? newBranches : undefined,
+              branches: latestContent.branches ? newBranches : undefined,
               startConnection: newStartConn,
               endConnection: newEndConn,
+              customPath: undefined,
             },
           })
         }
 
         const cleanup = () => {
-          window.removeEventListener('mousemove', onMove)
-          window.removeEventListener('mouseup', onUp)
+          window.removeEventListener('pointermove', onMove)
+          window.removeEventListener('pointerup', onUp)
+          window.removeEventListener('pointercancel', onUp)
           cleanupRef.current = null
         }
 
         const onUp = () => {
           cleanup()
+          suppressNextWindowClick()
         }
 
-        window.addEventListener('mousemove', onMove)
-        window.addEventListener('mouseup', onUp)
+        window.addEventListener('pointermove', onMove)
+        window.addEventListener('pointerup', onUp)
+        window.addEventListener('pointercancel', onUp)
         cleanupRef.current = cleanup
       },
     [element, updateElement],

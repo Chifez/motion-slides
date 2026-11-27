@@ -1,14 +1,36 @@
 import { useCallback, useRef, useEffect } from 'react'
+import type React from 'react'
 import { useEditorStore } from '@/store/editor-store'
 import { uuid } from '@/lib/uuid'
 import type { ConnectionHandleId, LineContent, SceneElement } from '@motionslides/shared'
 import { getConnectionPos } from '@/store/slices/element-slice'
 import { findConnectionSnapTarget, type ConnectionSnapResult } from '@/lib/table-geometry'
 
-function getCanvasScale(): number {
+export function getCanvasBoardMetrics(): { boardRect: DOMRect; scale: number } | null {
   const board = document.querySelector('[data-canvas-board]')
-  if (!board) return 1
-  return board.getBoundingClientRect().width / (board as HTMLElement).offsetWidth
+  if (!board) return null
+  const boardRect = board.getBoundingClientRect()
+  const offsetW = (board as HTMLElement).offsetWidth
+  const scale = offsetW > 0 ? boardRect.width / offsetW : 1
+  return { boardRect, scale }
+}
+
+/**
+ * Prevents the synthetic `click` synthesized immediately after `pointerup`
+ * on `window` from reaching CanvasStage.handleStageClick and clearing selection.
+ */
+export function suppressNextWindowClick(): void {
+  let timeoutId: number | null = null
+  const handleClick = (ev: MouseEvent) => {
+    ev.stopPropagation()
+    ev.preventDefault()
+    window.removeEventListener('click', handleClick, true)
+    if (timeoutId !== null) window.clearTimeout(timeoutId)
+  }
+  window.addEventListener('click', handleClick, true)
+  timeoutId = window.setTimeout(() => {
+    window.removeEventListener('click', handleClick, true)
+  }, 100)
 }
 
 export function useConnectionDrag(
@@ -17,6 +39,7 @@ export function useConnectionDrag(
   const addElement = useEditorStore(s => s.addElement)
   const deleteElement = useEditorStore(s => s.deleteElement)
   const updateElement = useEditorStore(s => s.updateElement)
+  const setSelectedElement = useEditorStore(s => s.setSelectedElement)
   const cleanupRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
@@ -24,11 +47,13 @@ export function useConnectionDrag(
   }, [])
 
   const startConnectionDrag = useCallback(
-    (handleId: ConnectionHandleId) => (e: React.MouseEvent) => {
+    (handleId: ConnectionHandleId) => (e: React.PointerEvent) => {
       e.preventDefault()
       e.stopPropagation()
 
-      const scale = getCanvasScale()
+      cleanupRef.current?.()
+
+      const initialMetrics = getCanvasBoardMetrics()
       const resolvedStart = getConnectionPos(
         { elementId: sourceElement.id, handleId },
         [sourceElement],
@@ -60,20 +85,19 @@ export function useConnectionDrag(
         } as LineContent
       }
 
+      if (!initialMetrics) return
       addElement(tempLine)
 
-      const board = document.querySelector('[data-canvas-board]')
-      if (!board) return
-      const boardRect = board.getBoundingClientRect()
-
+      let finalized = false
       let finalSnap: ConnectionSnapResult | null = null
       let lastCx = fx
       let lastCy = fy
       const excludedIds = new Set([sourceElement.id, tempId])
 
-      const onMove = (ev: MouseEvent) => {
-        const cx = (ev.clientX - boardRect.left) / scale
-        const cy = (ev.clientY - boardRect.top) / scale
+      const onMove = (ev: PointerEvent) => {
+        const metrics = getCanvasBoardMetrics() ?? initialMetrics
+        const cx = (ev.clientX - metrics.boardRect.left) / metrics.scale
+        const cy = (ev.clientY - metrics.boardRect.top) / metrics.scale
         lastCx = cx
         lastCy = cy
 
@@ -110,14 +134,28 @@ export function useConnectionDrag(
       }
 
       const cleanup = () => {
-        window.removeEventListener('mousemove', onMove)
-        window.removeEventListener('mouseup', onUp)
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', onUp)
+        window.removeEventListener('pointercancel', onCancel)
         cleanupRef.current = null
+        if (!finalized) {
+          deleteElement(tempId)
+        }
+      }
+
+      const onCancel = () => {
+        cleanup()
       }
 
       const onUp = () => {
+        finalized = true
         cleanup()
         deleteElement(tempId)
+        suppressNextWindowClick()
+
+        if (!finalSnap && Math.hypot(lastCx - fx, lastCy - fy) < 6) {
+          return
+        }
 
         // Create the actual connection line
         const tx = finalSnap ? finalSnap.pos.x : lastCx
@@ -159,14 +197,16 @@ export function useConnectionDrag(
         }
 
         addElement(realLine)
+        setSelectedElement(realLine.id)
       }
 
-      // Capture mouse drag moves
-      window.addEventListener('mousemove', onMove)
-      window.addEventListener('mouseup', onUp)
+      // Capture pointer drag moves
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', onUp)
+      window.addEventListener('pointercancel', onCancel)
       cleanupRef.current = cleanup
     },
-    [sourceElement, addElement, deleteElement, updateElement]
+    [sourceElement, addElement, deleteElement, updateElement, setSelectedElement]
   )
 
   return { startConnectionDrag }
