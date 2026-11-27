@@ -1,8 +1,11 @@
 # Handoff Specification: Bring Your Own Agent (Milestones 3 & 4)
 
-**Status:** Ready for Implementation  
+**Status:** Implemented — database schema push pending a configured `DATABASE_URL`
+
 **Scope:** Milestone 3 (PAT Auth, Monotonic Revision Concurrency, Open-Tab Sync Banner) & Milestone 4 (Remote Streamable-HTTP MCP Server `/api/mcp`, Shared Art Direction, Installable `SKILL.md`)  
 **Prerequisites Completed:** Milestone 1 (Tables, Directional Flow Connectors, Code Focus) & Milestone 2 (Pure AST Tool Engine & Browser Host Adapter)
+
+**Implementation verification (2026-11-27):** monorepo typecheck passed; web tests passed (31 files / 134 tests); production workspace build passed; ADR static audit passed. Run `npx drizzle-kit push --force` from `apps/web` in an environment with `DATABASE_URL` before deployment.
 
 ---
 
