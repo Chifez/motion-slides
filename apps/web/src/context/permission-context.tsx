@@ -1,7 +1,13 @@
 import React, { createContext, useContext } from 'react'
 import { useAccessControl, type AccessControl } from '@/hooks/use-access-control'
 
-const PermissionContext = createContext<AccessControl | null>(null)
+const globalForPermissions = globalThis as typeof globalThis & {
+  __msPermissionContext?: React.Context<AccessControl | null>
+}
+
+const PermissionContext: React.Context<AccessControl | null> = import.meta.env.DEV
+  ? (globalForPermissions.__msPermissionContext ??= createContext<AccessControl | null>(null))
+  : createContext<AccessControl | null>(null)
 
 function AccessControlLoader({ children }: { children: React.ReactNode }) {
   const access = useAccessControl()

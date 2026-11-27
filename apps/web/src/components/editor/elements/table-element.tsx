@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import type React from 'react'
 import { motion } from 'framer-motion'
 import { Plus } from 'lucide-react'
 import type {
@@ -26,8 +27,55 @@ interface Props {
 }
 
 type EditTarget =
+  | { kind: 'title' }
+  | { kind: 'subtitle' }
   | { kind: 'header'; colId: string }
-  | { kind: 'cell'; rowId: string; colId: string }
+  | { kind: 'cell'; rowId: string; colId: string; field: 'text' | 'subtext' }
+
+function isSameEditTarget(a: EditTarget, b: EditTarget): boolean {
+  if (a.kind !== b.kind) return false
+  if (a.kind === 'header' && b.kind === 'header') return a.colId === b.colId
+  if (a.kind === 'cell' && b.kind === 'cell') {
+    return a.rowId === b.rowId && a.colId === b.colId && a.field === b.field
+  }
+  return true
+}
+
+interface InlineTableInputProps {
+  ref: React.Ref<HTMLInputElement>
+  value: string
+  onChange: (value: string) => void
+  onBlur: () => void
+  onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void
+  className: string
+  align?: TableColumn['align']
+}
+
+function InlineTableInput({
+  ref,
+  value,
+  onChange,
+  onBlur,
+  onKeyDown,
+  className,
+  align,
+}: InlineTableInputProps) {
+  return (
+    <input
+      ref={ref}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      onBlur={onBlur}
+      onPointerDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={onKeyDown}
+      style={{ textAlign: align ?? 'left' }}
+      className={`select-text cursor-text ${className}`}
+    />
+  )
+}
 
 const TONE_BADGE_CLASSES: Record<TableCellTone, string> = {
   default: 'bg-white/10 text-slate-200 border-white/15',
@@ -59,25 +107,39 @@ function justifyClass(align?: TableColumn['align']): string {
 
 export function TableElement({ element, content, isSelected }: Props) {
   const updateElement = useEditorStore((s) => s.updateElement)
+  const setEditingId = useEditorStore((s) => s.setEditingId)
+  const setSelectedElement = useEditorStore((s) => s.setSelectedElement)
   const { isReadOnly } = usePermissions()
   const { durationSec, ease, isTransitioning } = useMotionContext()
 
   const [editing, setEditing] = useState<EditTarget | null>(null)
   const [draft, setDraft] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+  const skipNextBlurRef = useRef(false)
 
   useEffect(() => {
     if (editing && inputRef.current) {
+      skipNextBlurRef.current = false
       inputRef.current.focus()
       inputRef.current.select()
     }
   }, [editing])
 
+  useEffect(() => {
+    return () => {
+      if (useEditorStore.getState().isEditingId === element.id) {
+        setEditingId(null)
+      }
+    }
+  }, [element.id, setEditingId])
+
   const columns = content.columns ?? []
   const rows = content.rows ?? []
   const variant = content.variant ?? 'bordered'
   const fontSize = content.fontSize ?? 13
-  const showTitleBar = hasTableTitleBar(content)
+  const showTitleBar = hasTableTitleBar(content) || editing?.kind === 'title' || editing?.kind === 'subtitle'
+  const canEdit = !isReadOnly && !element.locked
+  const editTooltip = isSelected && canEdit ? 'Double-click to edit' : undefined
 
   const highlightedRows = new Set(content.highlightRowIds ?? [])
   const highlightedCols = new Set(content.highlightColumnIds ?? [])
@@ -91,41 +153,137 @@ export function TableElement({ element, content, isSelected }: Props) {
     ? { layout: { duration: durationSec, ease }, opacity: { duration: durationSec * 0.45 } }
     : { layout: { duration: 0.25 }, opacity: { duration: 0.2 } }
 
-  const beginEditHeader = (col: TableColumn, e: React.MouseEvent) => {
-    if (isReadOnly) return
+  const beginEdit = (target: EditTarget, initialValue: string, e: React.MouseEvent) => {
+    if (!canEdit) return
     e.stopPropagation()
-    setDraft(col.header)
-    setEditing({ kind: 'header', colId: col.id })
+    setSelectedElement(element.id, false)
+    setEditingId(element.id)
+    skipNextBlurRef.current = false
+    setDraft(initialValue)
+    setEditing(target)
   }
 
-  const beginEditCell = (row: TableRow, colId: string, cell: TableCell, e: React.MouseEvent) => {
-    if (isReadOnly) return
-    e.stopPropagation()
-    setDraft(cell.text)
-    setEditing({ kind: 'cell', rowId: row.id, colId })
-  }
-
-  const commitEdit = () => {
-    if (!editing) return
-    const nextValue = draft
-    if (editing.kind === 'header') {
+  const commitValue = (target: EditTarget, nextValue: string) => {
+    if (target.kind === 'title') {
+      updateElement(element.id, { content: { ...content, title: nextValue } })
+      return
+    }
+    if (target.kind === 'subtitle') {
+      updateElement(element.id, { content: { ...content, subtitle: nextValue } })
+      return
+    }
+    if (target.kind === 'header') {
       const nextCols = columns.map((c) =>
-        c.id === editing.colId ? { ...c, header: nextValue } : c,
+        c.id === target.colId ? { ...c, header: nextValue } : c,
       )
       updateElement(element.id, { content: { ...content, columns: nextCols } })
-    } else {
-      const nextRows = rows.map((r) => {
-        if (r.id !== editing.rowId) return r
-        const prevRaw = r.cells[editing.colId]
-        const nextCell: string | TableCell =
-          typeof prevRaw === 'object' && prevRaw !== null
-            ? { ...prevRaw, text: nextValue, ...(prevRaw.badge ? { badge: nextValue } : {}) }
-            : nextValue
-        return { ...r, cells: { ...r.cells, [editing.colId]: nextCell } }
-      })
-      updateElement(element.id, { content: { ...content, rows: nextRows } })
+      return
+    }
+
+    const nextRows = rows.map((r) => {
+      if (r.id !== target.rowId) return r
+      const prevRaw = r.cells?.[target.colId]
+      if (target.field === 'subtext') {
+        const normalized = normalizeTableCell(prevRaw)
+        const nextSubtext = nextValue.trim() ? nextValue : undefined
+        const nextCell: TableCell = { ...normalized, subtext: nextSubtext }
+        return { ...r, cells: { ...r.cells, [target.colId]: nextCell } }
+      }
+      const nextCell: string | TableCell =
+        typeof prevRaw === 'object' && prevRaw !== null
+          ? {
+              ...prevRaw,
+              text: nextValue,
+              ...(prevRaw.badge !== undefined ? { badge: nextValue } : {}),
+            }
+          : nextValue
+      return { ...r, cells: { ...r.cells, [target.colId]: nextCell } }
+    })
+    updateElement(element.id, { content: { ...content, rows: nextRows } })
+  }
+
+  const finishEdit = (commit: boolean) => {
+    if (!editing) return
+    if (commit) {
+      commitValue(editing, draft)
     }
     setEditing(null)
+    setEditingId(null)
+  }
+
+  const handleInputBlur = () => {
+    if (skipNextBlurRef.current) {
+      skipNextBlurRef.current = false
+      return
+    }
+    finishEdit(true)
+  }
+
+  const stepCell = (direction: 1 | -1) => {
+    if (!editing) return
+    const ordered: EditTarget[] = [
+      ...columns.map((c): EditTarget => ({ kind: 'header', colId: c.id })),
+      ...rows.flatMap((r) =>
+        columns.map((c): EditTarget => ({
+          kind: 'cell',
+          rowId: r.id,
+          colId: c.id,
+          field: 'text',
+        })),
+      ),
+    ]
+    const idx = ordered.findIndex((t) => isSameEditTarget(t, editing))
+    if (idx === -1) {
+      skipNextBlurRef.current = true
+      finishEdit(true)
+      return
+    }
+
+    commitValue(editing, draft)
+    const nextTarget = ordered[idx + direction]
+    if (!nextTarget) {
+      skipNextBlurRef.current = true
+      setEditing(null)
+      setEditingId(null)
+      return
+    }
+
+    let nextValue = ''
+    if (nextTarget.kind === 'header') {
+      nextValue = columns.find((c) => c.id === nextTarget.colId)?.header ?? ''
+    } else if (nextTarget.kind === 'cell') {
+      const targetRow = rows.find((r) => r.id === nextTarget.rowId)
+      const cell = normalizeTableCell(targetRow?.cells?.[nextTarget.colId])
+      nextValue = cell.badge ?? cell.text
+    }
+
+    skipNextBlurRef.current = true
+    setDraft(nextValue)
+    setEditing(nextTarget)
+  }
+
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    e.stopPropagation()
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      skipNextBlurRef.current = true
+      finishEdit(true)
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      skipNextBlurRef.current = true
+      finishEdit(false)
+    } else if (e.key === 'Tab') {
+      e.preventDefault()
+      if (
+        editing?.kind === 'header' ||
+        (editing?.kind === 'cell' && editing.field === 'text')
+      ) {
+        stepCell(e.shiftKey ? -1 : 1)
+      } else {
+        skipNextBlurRef.current = true
+        finishEdit(true)
+      }
+    }
   }
 
   const handleAddRow = (e: React.MouseEvent) => {
@@ -168,19 +326,54 @@ export function TableElement({ element, content, isSelected }: Props) {
             className="flex items-center justify-between px-4 border-b border-white/10 bg-white/[0.025] shrink-0"
             style={{ height: TABLE_TITLE_BAR_HEIGHT }}
           >
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
               <span
                 className="w-1.5 h-1.5 rounded-full shrink-0"
                 style={{ backgroundColor: accentColor }}
               />
-              <span className="text-[13px] font-semibold tracking-tight text-white truncate">
-                {content.title || 'Table'}
-              </span>
+              {editing?.kind === 'title' ? (
+                <InlineTableInput
+                  ref={inputRef}
+                  value={draft}
+                  onChange={setDraft}
+                  onBlur={handleInputBlur}
+                  onKeyDown={handleInputKeyDown}
+                  className="w-full max-w-[260px] bg-[#0b0e17] border border-blue-500 rounded px-1.5 py-0.5 text-[13px] font-semibold tracking-tight text-white outline-none"
+                />
+              ) : (
+                <span
+                  onDoubleClick={(e) => beginEdit({ kind: 'title' }, content.title ?? '', e)}
+                  title={editTooltip}
+                  className={`text-[13px] font-semibold tracking-tight text-white truncate rounded px-1 -mx-1 transition-colors ${
+                    canEdit ? 'hover:bg-white/[0.05]' : ''
+                  }`}
+                >
+                  {content.title || 'Table'}
+                </span>
+              )}
             </div>
-            {content.subtitle && (
-              <span className="text-[10px] font-mono text-slate-400 tracking-wide shrink-0 ml-3">
-                {content.subtitle}
-              </span>
+            {(content.subtitle || editing?.kind === 'subtitle') && (
+              editing?.kind === 'subtitle' ? (
+                <InlineTableInput
+                  ref={inputRef}
+                  value={draft}
+                  align="right"
+                  onChange={setDraft}
+                  onBlur={handleInputBlur}
+                  onKeyDown={handleInputKeyDown}
+                  className="w-36 shrink-0 ml-3 bg-[#0b0e17] border border-blue-500 rounded px-1.5 py-0.5 text-[10px] font-mono tracking-wide text-slate-200 outline-none"
+                />
+              ) : (
+                <span
+                  onDoubleClick={(e) => beginEdit({ kind: 'subtitle' }, content.subtitle ?? '', e)}
+                  title={editTooltip}
+                  className={`text-[10px] font-mono text-slate-400 tracking-wide shrink-0 ml-3 rounded px-1 -mx-1 transition-colors ${
+                    canEdit ? 'hover:bg-white/[0.05]' : ''
+                  }`}
+                >
+                  {content.subtitle}
+                </span>
+              )
             )}
           </div>
         )}
@@ -199,7 +392,8 @@ export function TableElement({ element, content, isSelected }: Props) {
             return (
               <div
                 key={col.id}
-                onDoubleClick={(e) => beginEditHeader(col, e)}
+                onDoubleClick={(e) => beginEdit({ kind: 'header', colId: col.id }, col.header, e)}
+                title={isEditingHeader ? undefined : editTooltip}
                 className={`flex items-center px-3.5 text-[10px] font-semibold uppercase tracking-[0.07em] transition-opacity ${justifyClass(
                   col.align,
                 )} ${
@@ -208,26 +402,17 @@ export function TableElement({ element, content, isSelected }: Props) {
                     : ''
                 } ${isColFocused ? 'bg-blue-500/15 text-blue-300' : 'text-slate-400'} ${
                   isColDimmed ? 'opacity-30' : 'opacity-100'
-                }`}
+                } ${canEdit ? 'hover:bg-white/[0.04]' : ''}`}
                 style={{ flex: col.widthWeight ?? 1, minWidth: 0 }}
               >
                 {isEditingHeader ? (
-                  <input
+                  <InlineTableInput
                     ref={inputRef}
                     value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    onBlur={commitEdit}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={(e) => e.stopPropagation()}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault()
-                        commitEdit()
-                      } else if (e.key === 'Escape') {
-                        e.preventDefault()
-                        setEditing(null)
-                      }
-                    }}
+                    align={col.align}
+                    onChange={setDraft}
+                    onBlur={handleInputBlur}
+                    onKeyDown={handleInputKeyDown}
                     className="w-full bg-[#0b0e17] border border-blue-500 rounded px-1.5 py-0.5 text-[11px] font-semibold normal-case tracking-normal text-white outline-none"
                   />
                 ) : (
@@ -278,16 +463,29 @@ export function TableElement({ element, content, isSelected }: Props) {
                       shouldDimUnfocused &&
                       ((hasColFocus && !isColFocused && (!hasRowFocus || !isRowFocused)) ||
                         (hasRowFocus && !hasColFocus && !isRowFocused))
-                    const isEditingCell =
+                    const isEditingCellText =
                       editing?.kind === 'cell' &&
                       editing.rowId === row.id &&
-                      editing.colId === col.id
+                      editing.colId === col.id &&
+                      editing.field === 'text'
+                    const isEditingSubtext =
+                      editing?.kind === 'cell' &&
+                      editing.rowId === row.id &&
+                      editing.colId === col.id &&
+                      editing.field === 'subtext'
                     const mono = cell.mono ?? isMetricLike(cell.text)
 
                     return (
                       <div
                         key={col.id}
-                        onDoubleClick={(e) => beginEditCell(row, col.id, cell, e)}
+                        onDoubleClick={(e) =>
+                          beginEdit(
+                            { kind: 'cell', rowId: row.id, colId: col.id, field: 'text' },
+                            cell.badge ?? cell.text,
+                            e,
+                          )
+                        }
+                        title={isEditingCellText || isEditingSubtext ? undefined : editTooltip}
                         className={`flex items-center px-3.5 transition-opacity ${justifyClass(
                           col.align,
                         )} ${
@@ -296,30 +494,21 @@ export function TableElement({ element, content, isSelected }: Props) {
                             : ''
                         } ${isColFocused ? 'bg-blue-500/[0.08]' : ''} ${
                           isCellDimmed ? 'opacity-30' : 'opacity-100'
-                        }`}
+                        } ${canEdit ? 'hover:bg-white/[0.04]' : ''}`}
                         style={{
                           flex: col.widthWeight ?? 1,
                           minWidth: 0,
                           fontSize,
                         }}
                       >
-                        {isEditingCell ? (
-                          <input
+                        {isEditingCellText ? (
+                          <InlineTableInput
                             ref={inputRef}
                             value={draft}
-                            onChange={(e) => setDraft(e.target.value)}
-                            onBlur={commitEdit}
-                            onPointerDown={(e) => e.stopPropagation()}
-                            onClick={(e) => e.stopPropagation()}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault()
-                                commitEdit()
-                              } else if (e.key === 'Escape') {
-                                e.preventDefault()
-                                setEditing(null)
-                              }
-                            }}
+                            align={col.align}
+                            onChange={setDraft}
+                            onBlur={handleInputBlur}
+                            onKeyDown={handleInputKeyDown}
                             className="w-full bg-[#0b0e17] border border-blue-500 rounded px-1.5 py-0.5 text-[12px] text-white outline-none"
                           />
                         ) : cell.badge ? (
@@ -329,7 +518,7 @@ export function TableElement({ element, content, isSelected }: Props) {
                             {cell.badge}
                           </span>
                         ) : (
-                          <div className="min-w-0 flex flex-col">
+                          <div className="min-w-0 flex flex-col w-full">
                             <span
                               className={`truncate ${
                                 colIdx === 0 && tone === 'default'
@@ -339,10 +528,31 @@ export function TableElement({ element, content, isSelected }: Props) {
                             >
                               {cell.text}
                             </span>
-                            {cell.subtext && (
-                              <span className="text-[10px] text-slate-400 truncate leading-tight">
-                                {cell.subtext}
-                              </span>
+                            {isEditingSubtext ? (
+                              <InlineTableInput
+                                ref={inputRef}
+                                value={draft}
+                                align={col.align}
+                                onChange={setDraft}
+                                onBlur={handleInputBlur}
+                                onKeyDown={handleInputKeyDown}
+                                className="w-full mt-0.5 bg-[#0b0e17] border border-blue-500 rounded px-1 py-0 text-[10px] text-slate-200 outline-none"
+                              />
+                            ) : (
+                              cell.subtext && (
+                                <span
+                                  onDoubleClick={(e) =>
+                                    beginEdit(
+                                      { kind: 'cell', rowId: row.id, colId: col.id, field: 'subtext' },
+                                      cell.subtext ?? '',
+                                      e,
+                                    )
+                                  }
+                                  className="text-[10px] text-slate-400 truncate leading-tight rounded px-0.5 -mx-0.5 hover:bg-white/[0.05]"
+                                >
+                                  {cell.subtext}
+                                </span>
+                              )
                             )}
                           </div>
                         )}
