@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import type {
   LineContent,
@@ -7,6 +7,8 @@ import type {
   SceneElement,
 } from '@motionslides/shared'
 import { useMotionContext } from '@/context/motion-context'
+import { usePermissions } from '@/context/permission-context'
+import { useEditorStore } from '@/store/editor-store'
 import { CODE_PHASE } from '@/lib/motion-engine'
 import { useLineEditing } from '@/hooks/use-line-editing'
 import { LineMarkers } from './line-markers'
@@ -41,6 +43,7 @@ interface AnimatedConnectorPathProps {
   markerStart?: string
   flowAnimation?: LineFlowAnimation
   flowSpeed?: LineFlowSpeed
+  isTransitioning: boolean
   transition: Record<string, unknown>
 }
 
@@ -53,6 +56,7 @@ function AnimatedConnectorPath({
   markerStart,
   flowAnimation = 'none',
   flowSpeed = 'normal',
+  isTransitioning,
   transition,
 }: AnimatedConnectorPathProps) {
   const pathRef = useRef<SVGPathElement>(null)
@@ -127,20 +131,35 @@ function AnimatedConnectorPath({
 
   return (
     <>
-      <motion.path
-        ref={pathRef}
-        d={d}
-        fill="none"
-        stroke={color}
-        strokeWidth={strokeWidth}
-        strokeDasharray={strokeDasharray}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        markerEnd={markerEnd}
-        markerStart={markerStart}
-        animate={{ d, stroke: color, strokeWidth }}
-        transition={transition}
-      />
+      {isTransitioning ? (
+        <motion.path
+          ref={pathRef}
+          d={d}
+          fill="none"
+          stroke={color}
+          strokeWidth={strokeWidth}
+          strokeDasharray={strokeDasharray}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          markerEnd={markerEnd}
+          markerStart={markerStart}
+          animate={{ d, stroke: color, strokeWidth }}
+          transition={transition}
+        />
+      ) : (
+        <path
+          ref={pathRef}
+          d={d}
+          fill="none"
+          stroke={color}
+          strokeWidth={strokeWidth}
+          strokeDasharray={strokeDasharray}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          markerEnd={markerEnd}
+          markerStart={markerStart}
+        />
+      )}
       {hasPacket && (
         <g style={{ pointerEvents: 'none' }}>
           <circle
@@ -162,9 +181,57 @@ function AnimatedConnectorPath({
   )
 }
 
+function ConnectorHighlightHalo({
+  d,
+  strokeWidth,
+  mode,
+}: {
+  d: string
+  strokeWidth: number
+  mode: 'hover' | 'selected'
+}) {
+  if (mode === 'selected') {
+    return (
+      <g style={{ pointerEvents: 'none' }}>
+        <path
+          d={d}
+          fill="none"
+          stroke="rgba(59, 130, 246, 0.28)"
+          strokeWidth={strokeWidth + 10}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d={d}
+          fill="none"
+          stroke="rgba(24, 160, 251, 0.78)"
+          strokeWidth={strokeWidth + 4}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </g>
+    )
+  }
+
+  return (
+    <path
+      d={d}
+      fill="none"
+      stroke="rgba(24, 160, 251, 0.45)"
+      strokeWidth={strokeWidth + 8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      style={{ pointerEvents: 'none' }}
+    />
+  )
+}
+
 export function LineElement({ element, isSelected }: Props) {
   const content = element.content as LineContent
-  const { isTransitioning, durationSec } = useMotionContext()
+  const { isTransitioning, durationSec, isTimelinePreview } = useMotionContext()
+  const { isReadOnly } = usePermissions()
+  const isPresenting = useEditorStore((s) => s.isPresenting)
+  const [isHovered, setIsHovered] = useState(false)
   const EASE_IN_OUT: [number, number, number, number] = [0.37, 0, 0.63, 1]
 
   const { isEditing, inputRef, handleBlur, handleKeyDown } = useLineEditing(element.id, content)
@@ -175,6 +242,20 @@ export function LineElement({ element, isSelected }: Props) {
       </div>
     )
   }
+
+  const isInteractive =
+    !isReadOnly &&
+    !isPresenting &&
+    !isTimelinePreview &&
+    !isTransitioning &&
+    element.id !== 'temp-conn-line'
+  const highlightMode: 'selected' | 'hover' | null = !isInteractive
+    ? null
+    : isSelected
+      ? 'selected'
+      : isHovered && !element.locked
+        ? 'hover'
+        : null
 
   const pathTransition = isTransitioning
     ? {
@@ -220,7 +301,16 @@ export function LineElement({ element, isSelected }: Props) {
             stroke="transparent"
             strokeWidth={Math.max(24, content.strokeWidth * 4)}
             style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
+            onPointerEnter={isInteractive && !element.locked ? () => setIsHovered(true) : undefined}
+            onPointerLeave={isInteractive ? () => setIsHovered(false) : undefined}
           />
+          {highlightMode && (
+            <ConnectorHighlightHalo
+              d={mainD}
+              strokeWidth={content.strokeWidth}
+              mode={highlightMode}
+            />
+          )}
           <AnimatedConnectorPath
             d={mainD}
             color={content.color}
@@ -230,6 +320,7 @@ export function LineElement({ element, isSelected }: Props) {
             markerStart={content.arrow === 'both' ? `url(#arrow-start-${sanitizeId(content.color)})` : undefined}
             flowAnimation={content.flowAnimation}
             flowSpeed={content.flowSpeed}
+            isTransitioning={isTransitioning}
             transition={pathTransition}
           />
           {isEditing ? (
@@ -247,6 +338,7 @@ export function LineElement({ element, isSelected }: Props) {
                 onKeyDown={handleKeyDown}
                 onClick={e => e.stopPropagation()}
                 onMouseDown={e => e.stopPropagation()}
+                onPointerDown={e => e.stopPropagation()}
                 style={{
                   width: '100%',
                   fontSize: 10,
@@ -306,7 +398,16 @@ export function LineElement({ element, isSelected }: Props) {
               stroke="transparent"
               strokeWidth={Math.max(24, content.strokeWidth * 4)}
               style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
+              onPointerEnter={isInteractive && !element.locked ? () => setIsHovered(true) : undefined}
+              onPointerLeave={isInteractive ? () => setIsHovered(false) : undefined}
             />
+            {highlightMode && (
+              <ConnectorHighlightHalo
+                d={branchD}
+                strokeWidth={content.strokeWidth}
+                mode={highlightMode}
+              />
+            )}
             <AnimatedConnectorPath
               d={branchD}
               color={branchColor}
@@ -315,6 +416,7 @@ export function LineElement({ element, isSelected }: Props) {
               markerEnd={hasArrow ? `url(#arrow-end-${sanitizeId(branchColor)})` : undefined}
               flowAnimation={branchFlow}
               flowSpeed={branchSpeed}
+              isTransitioning={isTransitioning}
               transition={pathTransition}
             />
             {b.label && (
@@ -328,20 +430,6 @@ export function LineElement({ element, isSelected }: Props) {
           </React.Fragment>
         )
       })}
-
-      {isSelected && (
-        <rect
-          x={-10}
-          y={-10}
-          width={w + 20}
-          height={h + 20}
-          fill="none"
-          stroke="#3b82f6"
-          strokeWidth={2}
-          strokeDasharray="4 2"
-          opacity={0.5}
-        />
-      )}
     </svg>
   )
 }

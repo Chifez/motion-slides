@@ -111,12 +111,12 @@ html, body {
   transition: box-shadow 0.1s ease;
 }
 
-.canvas-element:hover:not(.selected):not(.locked) {
+.canvas-element:not(.canvas-element--line):hover:not(.selected):not(.locked) {
   box-shadow: 0 0 0 1.5px rgba(24, 160, 251, 0.6);
   border-radius: 1px;
 }
 
-.canvas-element.multi-selected {
+.canvas-element.multi-selected:not(.canvas-element--line) {
   box-shadow: 0 0 0 1px #18a0fb;
   border-radius: 1px;
 }
