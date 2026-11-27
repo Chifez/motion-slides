@@ -498,6 +498,7 @@ export const resolvePRAction = createServerFn({ method: 'POST' })
             transitions: sourceCommit.transitions,
             prototypeLayout: sourceCommit.prototypeLayout,
             updatedAt: now,
+            revision: sql`${projects.revision} + 1`,
           })
           .where(eq(projects.id, targetProject.id))
 

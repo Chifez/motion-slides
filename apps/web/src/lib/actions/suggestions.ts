@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { db } from '../db'
 import { projects, projectSuggestions } from '../db/schema'
-import { eq, and } from 'drizzle-orm'
+import { eq, and, sql } from 'drizzle-orm'
 import { auth } from '../auth'
 import { z } from 'zod'
 import { getRequest } from '@tanstack/react-start/server'
@@ -136,6 +136,7 @@ export const resolveSuggestionAction = createServerFn({ method: 'POST' })
     if (project.ownerId !== session.user.id) throw new Error('Unauthorized: You must be the owner of the project to resolve suggestions.')
 
     const now = Date.now()
+    let updatedRevision: number | undefined
     await db.transaction(async (transaction) => {
 
       await transaction.update(projectSuggestions)
@@ -144,16 +145,19 @@ export const resolveSuggestionAction = createServerFn({ method: 'POST' })
 
 
       if (status === 'merged') {
-        await transaction.update(projects)
+        const updatedRows = await transaction.update(projects)
           .set({
             slides: slides ?? suggestion.slides,
             transitions: transitions ?? suggestion.transitions,
             prototypeLayout: prototypeLayout ?? suggestion.prototypeLayout,
-            updatedAt: now
+            updatedAt: now,
+            revision: sql`${projects.revision} + 1`,
           })
           .where(eq(projects.id, suggestion.projectId))
+          .returning({ revision: projects.revision })
+        updatedRevision = updatedRows[0]?.revision
       }
     })
 
-    return { success: true, updatedAt: now }
+    return { success: true, updatedAt: now, revision: updatedRevision }
   })

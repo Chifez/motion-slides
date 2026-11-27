@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { db, withDbRetry } from '../db'
-import { projects } from '../db/schema'
-import { eq, and, or, sql, inArray } from 'drizzle-orm'
+import { projectCommits, projectSuggestions, projects } from '../db/schema'
+import { eq, and, or, sql, inArray, desc } from 'drizzle-orm'
 import { auth } from '../auth'
 import { z } from 'zod'
 import { getRequest } from '@tanstack/react-start/server'
@@ -21,6 +21,11 @@ const projectSchema = z.object({
   visibility: z.enum(['private', 'link-shared', 'collaborative', 'public']).default('private'),
   createdAt: z.number(),
   updatedAt: z.number(),
+  revision: z.number().int().min(1).optional(),
+  baseRevision: z.number().int().min(1).optional(),
+  headCommitId: z.string().nullable().optional(),
+  forkedFromId: z.string().nullable().optional(),
+  captions: z.array(z.unknown()).optional(),
   synced: z.boolean().optional(),
   localAuthorId: z.string().optional(),
 })
@@ -39,10 +44,15 @@ export const syncProjectsAction = createServerFn({ method: 'POST' })
 
       const userId = session.user.id
 
+      const synced: Array<{ id: string; revision: number; updatedAt: number }> = []
+      const conflicts: Array<{ id: string; serverRevision: number; serverUpdatedAt: number; headCommitId: string | null }> = []
+      const errors: Array<{ id: string; error: string }> = []
+
       await db.transaction(async (transaction) => {
         for (const project of projectsToSync) {
-          await transaction.insert(projects)
-            .values({
+          const existing = await transaction.query.projects.findFirst({ where: eq(projects.id, project.id) })
+          if (!existing) {
+            const inserted = await transaction.insert(projects).values({
               id: project.id,
               ownerId: userId,
               name: project.name,
@@ -51,43 +61,72 @@ export const syncProjectsAction = createServerFn({ method: 'POST' })
               transitions: project.transitions ?? [],
               prototypeLayout: project.prototypeLayout ?? {},
               playbackSettings: project.playbackSettings ?? {},
+              captions: project.captions ?? [],
               shareKey: project.shareKey,
               visibility: project.visibility ?? 'private',
               createdAt: project.createdAt,
               updatedAt: project.updatedAt,
+              revision: 1,
+              headCommitId: project.headCommitId ?? null,
+              forkedFromId: project.forkedFromId ?? null,
             })
-            .onConflictDoUpdate({
-              target: projects.id,
-              set: {
-                name: project.name,
-                description: project.description,
-                slides: project.slides,
-                transitions: project.transitions,
-                prototypeLayout: project.prototypeLayout,
-                playbackSettings: project.playbackSettings,
-                visibility: project.visibility,
-                shareKey: project.shareKey,
-                updatedAt: project.updatedAt,
-              },
-              // Security & Data Integrity: 
-              // 1. Only allow update if the user owns the project
-              // 2. OR if the project is in collaborative mode AND the client provides the correct shareKey
-              // 3. AND the incoming project has a newer timestamp (LWW fix).
-              where: and(
-                or(
-                  eq(projects.ownerId, userId),
-                  and(
-                    eq(projects.visibility, 'collaborative'),
-                    eq(projects.shareKey, project.shareKey)
-                  )
-                ),
-                sql`${projects.updatedAt} < ${project.updatedAt}::bigint`
-              )
+              .returning({ id: projects.id, revision: projects.revision, updatedAt: projects.updatedAt })
+            synced.push(inserted[0])
+            continue
+          }
+
+          const authorized = existing.ownerId === userId || (
+            existing.visibility === 'collaborative' && existing.shareKey === project.shareKey
+          )
+          if (!authorized) {
+            errors.push({ id: project.id, error: 'Access denied.' })
+            continue
+          }
+
+          const clientBaseRevision = project.baseRevision ?? project.revision
+          const hasRevisionConflict = clientBaseRevision !== undefined && existing.revision > clientBaseRevision
+          const hasLegacyConflict = clientBaseRevision === undefined && existing.updatedAt > project.updatedAt
+          if (hasRevisionConflict || hasLegacyConflict) {
+            conflicts.push({
+              id: project.id,
+              serverRevision: existing.revision,
+              serverUpdatedAt: existing.updatedAt,
+              headCommitId: existing.headCommitId,
             })
+            continue
+          }
+
+          const updated = await transaction.update(projects).set({
+            name: project.name,
+            description: project.description,
+            slides: project.slides,
+            transitions: project.transitions,
+            prototypeLayout: project.prototypeLayout,
+            playbackSettings: project.playbackSettings ?? existing.playbackSettings,
+            captions: project.captions ?? existing.captions,
+            visibility: project.visibility,
+            shareKey: project.shareKey,
+            updatedAt: project.updatedAt,
+            headCommitId: project.headCommitId ?? existing.headCommitId,
+            forkedFromId: project.forkedFromId ?? existing.forkedFromId,
+            revision: sql`${projects.revision} + 1`,
+          }).where(and(eq(projects.id, project.id), eq(projects.revision, existing.revision)))
+            .returning({ id: projects.id, revision: projects.revision, updatedAt: projects.updatedAt })
+          if (updated[0]) {
+            synced.push(updated[0])
+          } else {
+            const latest = await transaction.query.projects.findFirst({ where: eq(projects.id, project.id) })
+            conflicts.push({
+              id: project.id,
+              serverRevision: latest?.revision ?? existing.revision + 1,
+              serverUpdatedAt: latest?.updatedAt ?? project.updatedAt,
+              headCommitId: latest?.headCommitId ?? existing.headCommitId,
+            })
+          }
         }
       })
 
-      return { success: true, count: projectsToSync.length }
+      return { success: conflicts.length === 0 && errors.length === 0, count: synced.length, synced, conflicts, errors }
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : String(error)
       console.error('Sync error:', errorMessage)
@@ -215,6 +254,43 @@ export const getRemoteProjectAction = createServerFn({ method: 'GET' })
       throw new Error('Access Denied: This project is private.')
     }
     throw new Error('Access Denied: Invalid or expired share key.')
+  })
+
+export const getProjectSyncHeadAction = createServerFn({ method: 'GET' })
+  .inputValidator(z.object({ projectId: z.string(), shareKey: z.string().optional() }))
+  .handler(async ({ data: { projectId, shareKey } }) => {
+    const request = getRequest()
+    const project = await withDbRetry(() => db.query.projects.findFirst({ where: eq(projects.id, projectId) }))
+    if (!project) throw new Error('Project not found')
+
+    const session = await auth.api.getSession({ headers: request.headers })
+    const isOwner = session?.user.id === project.ownerId
+    const isPublic = project.visibility === 'public'
+    const isShared = (project.visibility === 'link-shared' || project.visibility === 'collaborative') && Boolean(shareKey) && shareKey === project.shareKey
+    if (!isOwner && !isPublic && !isShared) throw new Error('Access denied')
+
+    const [pendingSuggestions, latestCommit] = await Promise.all([
+      isOwner
+        ? db.query.projectSuggestions.findMany({
+            where: and(eq(projectSuggestions.projectId, projectId), eq(projectSuggestions.status, 'pending')),
+            columns: { id: true },
+          })
+        : Promise.resolve([]),
+      db.query.projectCommits.findFirst({
+        where: eq(projectCommits.projectId, projectId),
+        orderBy: [desc(projectCommits.createdAt)],
+        columns: { authorName: true, message: true },
+      }),
+    ])
+
+    return {
+      revision: project.revision,
+      updatedAt: project.updatedAt,
+      headCommitId: project.headCommitId,
+      pendingSuggestionsCount: isOwner ? pendingSuggestions.length : 0,
+      latestCommitAuthor: latestCommit?.authorName,
+      latestCommitMessage: latestCommit?.message,
+    }
   })
 
 export const deleteRemoteProjectAction = createServerFn({ method: 'POST' })

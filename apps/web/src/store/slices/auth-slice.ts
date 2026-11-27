@@ -93,7 +93,7 @@ export const createAuthSlice: StateCreator<
           const updatedLocal: Project[] = [...localProjects]
           let localChanged = false
 
-          // Resolve differences using Last-Write-Wins (LWW) to guarantee consistent cross-device synchronization.
+          // Revision-aware sync: never discard unsaved local work when the server advanced.
           localProjects.forEach((local) => {
             if (local.ownerId && local.ownerId !== user.id) {
               return
@@ -101,18 +101,12 @@ export const createAuthSlice: StateCreator<
 
             const remote = remoteProjects.find((r: Project) => r.id === local.id)
 
-            if (!remote || local.updatedAt > remote.updatedAt) {
-              // Push updates if local changes are newer or not yet published to the remote cloud.
-              toUpload.push(local)
-            } else if (remote.updatedAt > local.updatedAt) {
+            if (!remote || !local.synced) {
+              toUpload.push({ ...local, baseRevision: local.revision } as Project & { baseRevision?: number })
+            } else if ((remote.revision ?? 1) > (local.revision ?? 1) || remote.updatedAt > local.updatedAt) {
               // Keep localAuthorId to ensure offline permission checks continue to recognize this client device as the author.
               const idx = updatedLocal.findIndex(p => p.id === local.id)
               updatedLocal[idx] = { ...remote, localAuthorId: local.localAuthorId, synced: true }
-              localChanged = true
-            } else if (remote.updatedAt === local.updatedAt && !local.synced) {
-              // Acknowledge that the server and client are in sync even if the local flag was not updated.
-              const idx = updatedLocal.findIndex(p => p.id === local.id)
-              updatedLocal[idx] = { ...local, synced: true }
               localChanged = true
             }
           })
@@ -130,16 +124,26 @@ export const createAuthSlice: StateCreator<
           // and the Zod schema's Record<string, unknown> for playbackSettings.
           if (toUpload.length > 0) {
             const result = await syncProjectsAction({ data: toUpload as Parameters<typeof syncProjectsAction>[0]['data'] })
-            if (result.success) {
-              toUpload.forEach(uploaded => {
+            for (const uploaded of result.synced ?? []) {
                 const idx = updatedLocal.findIndex(p => p.id === uploaded.id)
                 if (idx !== -1) {
-                  updatedLocal[idx] = { ...updatedLocal[idx], synced: true }
+                  updatedLocal[idx] = { ...updatedLocal[idx], revision: uploaded.revision, updatedAt: uploaded.updatedAt, synced: true }
                 }
-              })
+            }
+            if ((result.synced?.length ?? 0) > 0) {
               localChanged = true
-            } else {
-              console.error('Server sync failed:', result.error)
+            }
+            const conflicts = result.conflicts ?? []
+            if (conflicts.length > 0) {
+              const conflictedIds = new Set(conflicts.map(conflict => conflict.id))
+              for (const id of conflictedIds) {
+                const idx = updatedLocal.findIndex(project => project.id === id)
+                if (idx !== -1) updatedLocal[idx] = { ...updatedLocal[idx], synced: false }
+              }
+              set({ syncError: 'A remote update conflicts with local unsaved edits. Review the external update banner before syncing.' })
+              localChanged = true
+            } else if (!result.success) {
+              set({ syncError: result.error ?? result.errors?.[0]?.error ?? 'Server sync failed' })
             }
           }
 
