@@ -1,4 +1,3 @@
-import { memo } from 'react'
 import { useEditorStore } from '@/store/editor-store'
 import { EditorToolbar } from '@/components/editor/editor-toolbar'
 import { SlidePanel } from '@/components/editor/slide-panel'
@@ -17,6 +16,7 @@ import { useOnboardingTrigger } from '@/hooks/use-onboarding-trigger'
 import { TimelinePanel } from '@/components/editor/timeline-panel'
 import { GitPanel } from '@/components/editor/git/git-panel'
 import { PRReviewOverlay } from '@/components/editor/git/pr-review-overlay'
+import { ExternalSyncBanner } from '@/components/editor/external-sync-banner'
 
 import { GitCommit, LogOut } from 'lucide-react'
 
@@ -30,7 +30,7 @@ interface Props {
   }
 }
 
-export const EditorShell = memo(function EditorShell({ projectId, blocker }: Props) {
+export function EditorShell({ projectId, blocker }: Props) {
   const { mode } = usePermissions()
   const isPresenting = useEditorStore(s => s.isPresenting)
   const isPrototypeMode = useEditorStore(s => s.isPrototypeMode)
@@ -69,6 +69,7 @@ export const EditorShell = memo(function EditorShell({ projectId, blocker }: Pro
           </button>
         </div>
       )}
+      {showEditorUI && <ExternalSyncBanner projectId={projectId} />}
       {showEditorUI && <EditorToolbar projectId={projectId} />}
 
       <div className="flex flex-1 overflow-hidden relative">
@@ -102,5 +103,5 @@ export const EditorShell = memo(function EditorShell({ projectId, blocker }: Pro
       />
     </div>
   )
-})
+}
 

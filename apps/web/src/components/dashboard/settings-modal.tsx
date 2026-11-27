@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
-import { X, Key, Database, RefreshCw, CheckCircle2 } from 'lucide-react'
+import { X, Key, Database, RefreshCw, CheckCircle2, Bot } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { updateAPIKeysAction, getUserQuotaAction, getUserKeysStatusAction } from '@/lib/actions/ai-studio'
 import { useEditorStore } from '@/store/editor-store'
+import { ExternalAgentsTab } from '@/components/dashboard/external-agents-tab'
 
 interface Props {
   isOpen: boolean
@@ -10,7 +11,7 @@ interface Props {
 }
 
 export function SettingsModal({ isOpen, onClose }: Props) {
-  const [activeTab, setActiveTab] = useState<'api-keys' | 'quota'>('api-keys')
+  const [activeTab, setActiveTab] = useState<'api-keys' | 'quota' | 'external-agents'>('api-keys')
   const [openAIKey, setOpenAIKey] = useState('')
   const [anthropicKey, setAnthropicKey] = useState('')
   const [elevenLabsKey, setElevenLabsKey] = useState('')
@@ -31,7 +32,7 @@ export function SettingsModal({ isOpen, onClose }: Props) {
       getUserQuotaAction()
         .then(res => { if (!ignore) setQuota(res) })
         .catch(console.error)
-    } else {
+    } else if (activeTab === 'api-keys') {
       getUserKeysStatusAction()
         .then(res => { if (!ignore) setKeyStatus(res) })
         .catch(console.error)
@@ -93,7 +94,7 @@ export function SettingsModal({ isOpen, onClose }: Props) {
             initial={{ opacity: 0, scale: 0.95, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            className="relative w-full max-w-lg bg-(--ms-bg-surface) border border-(--ms-border-strong) rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+            className="relative w-full max-w-3xl bg-(--ms-bg-surface) border border-(--ms-border-strong) rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
           >
             <div className="flex items-center justify-between px-6 py-4 border-b border-(--ms-border)">
               <h2 className="text-lg font-semibold text-(--ms-text-primary)">Settings</h2>
@@ -122,10 +123,18 @@ export function SettingsModal({ isOpen, onClose }: Props) {
               >
                 <Database size={16} /> Monthly Quota
               </button>
+              <button
+                onClick={() => setActiveTab('external-agents')}
+                className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors border-none bg-transparent cursor-pointer ${
+                  activeTab === 'external-agents' ? 'border-blue-500 text-blue-400' : 'border-transparent text-(--ms-text-muted) hover:text-(--ms-text-primary)'
+                }`}
+              >
+                <Bot size={16} /> External Agents
+              </button>
             </div>
 
             <div className="flex-1 overflow-y-auto p-6">
-              {activeTab === 'api-keys' ? (
+              {activeTab === 'external-agents' ? <ExternalAgentsTab /> : activeTab === 'api-keys' ? (
                 <div className="space-y-6">
                   <div>
                     <h3 className="text-sm font-semibold text-(--ms-text-primary) mb-1">Bring Your Own Key (BYOK)</h3>
