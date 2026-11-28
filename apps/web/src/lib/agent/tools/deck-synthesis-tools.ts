@@ -145,7 +145,12 @@ const TableSchema = z.object({
 const DeckSlideSchema = z.object({
   name: z.string().trim().min(1).max(100).describe('Name/title of this slide'),
   intent: z.enum(['title', 'architecture', 'comparison', 'metrics', 'code', 'summary']).optional().describe('The communication job of this slide. Keep architecture diagrams and metric charts on separate slides unless explicitly requested otherwise.'),
-  blueprint: z.enum(['hero-title', 'overview-topology', 'pipeline-flow', 'mesh-architecture', 'database-tier', 'data-comparison', 'code-walkthrough', 'summary']).optional(),
+  blueprint: z.enum([
+    'hero-title', 'kpi-spotlight', 'bento-pillars', 'split-narrative',
+    'architecture-diagram', 'code-deepdive', 'action-roadmap',
+    'overview-topology', 'pipeline-flow', 'mesh-architecture', 'database-tier',
+    'data-comparison', 'code-walkthrough', 'summary',
+  ]).optional(),
   background: optionalText(240)
     .refine((value) => !value || !/(?:url\s*\(|expression\s*\(|@import)/i.test(value), 'Remote or executable CSS backgrounds are not allowed.'),
   title: optionalText(120).describe('Slide header title text'),
@@ -177,7 +182,10 @@ const DeckSlideSchema = z.object({
 
 const DeckSynthesisInputSchema = z.object({
   documentTitle: z.string().trim().min(1).max(160).describe('Title of the synthesized deck'),
-  theme: z.enum(['midnight-indigo', 'nordic-light', 'obsidian-cyan', 'emerald-tech', 'cyberpunk-neon']).optional().default('midnight-indigo'),
+  theme: z.enum([
+    'linear-obsidian', 'midnight-indigo', 'editorial-ivory', 'emerald-telemetry', 'amber-studio',
+    'nordic-light', 'obsidian-cyan', 'emerald-tech', 'cyberpunk-neon',
+  ]).optional().default('linear-obsidian'),
   slides: z.array(DeckSlideSchema).min(1).max(20),
   setMagicMoveTransitions: z.boolean().optional().default(true),
 })
@@ -192,7 +200,11 @@ export const deckSynthesisToolSchemas = {
 export type DeckSynthesisToolName = keyof typeof deckSynthesisToolSchemas
 
 const THEME_BACKGROUNDS: Record<string, string> = {
-  'midnight-indigo': '#0b0c16',
+  'linear-obsidian': 'radial-gradient(circle at 50% 0%, #151828 0%, #070709 65%)',
+  'midnight-indigo': 'linear-gradient(135deg, #0b0c16 0%, #151828 100%)',
+  'editorial-ivory': '#fbfbfd',
+  'emerald-telemetry': 'radial-gradient(circle at 50% 0%, #0a241c 0%, #040d0a 68%)',
+  'amber-studio': 'radial-gradient(circle at 50% 0%, #261c0d 0%, #0e0b07 68%)',
   'nordic-light': '#f8fafc',
   'obsidian-cyan': '#080c14',
   'emerald-tech': '#06120e',
@@ -200,7 +212,11 @@ const THEME_BACKGROUNDS: Record<string, string> = {
 }
 
 const THEME_ACCENTS: Record<string, { stroke: string; fill: string; text: string; line: string }> = {
+  'linear-obsidian': { stroke: '#6366f1', fill: 'rgba(255, 255, 255, 0.04)', text: '#ffffff', line: '#818cf8' },
   'midnight-indigo': { stroke: '#60a5fa', fill: 'rgba(59, 130, 246, 0.25)', text: '#ffffff', line: '#93c5fd' },
+  'editorial-ivory': { stroke: '#2563eb', fill: '#ffffff', text: '#0f172a', line: '#475569' },
+  'emerald-telemetry': { stroke: '#10b981', fill: 'rgba(16, 185, 129, 0.08)', text: '#ffffff', line: '#34d399' },
+  'amber-studio': { stroke: '#f59e0b', fill: 'rgba(245, 158, 11, 0.08)', text: '#ffffff', line: '#fbbf24' },
   'nordic-light': { stroke: '#2563eb', fill: 'rgba(37, 99, 235, 0.12)', text: '#0f172a', line: '#3b82f6' },
   'obsidian-cyan': { stroke: '#22d3ee', fill: 'rgba(6, 182, 212, 0.25)', text: '#ffffff', line: '#67e8f9' },
   'emerald-tech': { stroke: '#34d399', fill: 'rgba(16, 185, 129, 0.25)', text: '#ffffff', line: '#6ee7b7' },
@@ -392,6 +408,133 @@ function addDataElements({
   }
 }
 
+function addEditorialArchetype({
+  elements,
+  slide,
+  textColor,
+  mutedTextColor,
+  accent,
+}: {
+  elements: SceneElement[]
+  slide: DeckSlide
+  textColor: string
+  mutedTextColor: string
+  accent: string
+}): boolean {
+  const addCard = (x: number, y: number, width: number, height: number, delay: number, accentBar: 'top' | 'left' = 'top') => {
+    elements.push({
+      id: `editorial-card-${uuid().slice(0, 8)}`,
+      type: 'shape',
+      position: { x, y },
+      size: { width, height },
+      rotation: 0,
+      opacity: 1,
+      zIndex: 2,
+      animation: 'fade-in',
+      animationDelay: delay,
+      content: {
+        shapeType: 'rounded-rectangle',
+        fill: 'rgba(255,255,255,0.035)',
+        stroke: 'rgba(255,255,255,0.08)',
+        textColor,
+        cornerRadius: 18,
+        glass: true,
+        backdropBlur: 16,
+        accentBar,
+        accentColor: accent,
+        shadow: 'md',
+      } satisfies ShapeContent,
+    })
+  }
+  const addText = (value: string, x: number, y: number, width: number, height: number, fontSize: number, options: Partial<TextContent> = {}) => {
+    elements.push({
+      id: `editorial-text-${uuid().slice(0, 8)}`,
+      type: 'text',
+      position: { x, y },
+      size: { width, height },
+      rotation: 0,
+      opacity: 1,
+      zIndex: 5,
+      animation: 'fade-in',
+      animationDelay: 0.22,
+      content: {
+        value,
+        fontSize,
+        fontFamily: 'Inter',
+        fontWeight: 'normal',
+        fontStyle: 'normal',
+        color: textColor,
+        align: 'left',
+        lineHeight: 1.35,
+        ...options,
+      } satisfies TextContent,
+    })
+  }
+  const items: Array<{ label: string; sublabel?: string }> = slide.nodes.length > 0
+    ? slide.nodes.map(node => ({ label: node.label, sublabel: node.sublabel }))
+    : [
+        { label: slide.subtitle || 'The defining idea', sublabel: 'Use this space for the primary evidence.' },
+        { label: 'Evidence', sublabel: 'Pair the claim with a concrete artifact.' },
+        { label: 'Action', sublabel: 'Close with a decision or clear next step.' },
+      ]
+
+  if (slide.blueprint === 'bento-pillars') {
+    const slots = [
+      { x: 80, y: 180, width: 680, height: 460 },
+      { x: 780, y: 180, width: 420, height: 215 },
+      { x: 780, y: 425, width: 420, height: 215 },
+    ]
+    slots.forEach((slot, index) => {
+      const item = items[index] ?? items.at(-1)!
+      addCard(slot.x, slot.y, slot.width, slot.height, 0.12 + index * 0.07, index === 0 ? 'left' : 'top')
+      addText(String(index + 1).padStart(2, '0'), slot.x + 28, slot.y + 28, 48, 24, 11, { fontWeight: 'semibold', color: accent, letterSpacing: '0.12em' })
+      addText(item.label, slot.x + 28, slot.y + (index === 0 ? 92 : 70), slot.width - 56, 58, index === 0 ? 28 : 20, { fontWeight: 'semibold', letterSpacing: '-0.015em' })
+      addText(item.sublabel ?? 'A focused pillar with a concise, decision-oriented explanation.', slot.x + 28, slot.y + (index === 0 ? 168 : 120), slot.width - 56, index === 0 ? 100 : 62, 14, { color: mutedTextColor })
+      if (index === 0) addText('PRIMARY PILLAR  •  EVIDENCE  •  OUTCOME', slot.x + 28, slot.y + 364, slot.width - 56, 34, 12, { badge: true, badgeVariant: 'subtle', color: accent, letterSpacing: '0.1em' })
+    })
+    return true
+  }
+
+  if (slide.blueprint === 'split-narrative') {
+    addCard(560, 150, 640, 490, 0.14, 'left')
+    addText('WHY THIS CHANGES', 80, 168, 360, 28, 12, { badge: true, badgeVariant: 'subtle', color: accent, fontWeight: 'semibold', letterSpacing: '0.12em' })
+    items.slice(0, 3).forEach((item, index) => {
+      const y = 250 + index * 105
+      addText(`0${index + 1}`, 80, y, 38, 24, 11, { color: accent, fontWeight: 'semibold', letterSpacing: '0.1em' })
+      addText(item.label, 128, y - 4, 360, 30, 17, { fontWeight: 'semibold' })
+      addText(item.sublabel ?? 'A concise takeaway that advances the argument.', 128, y + 30, 360, 48, 13, { color: mutedTextColor })
+    })
+    const artifact = items[0]
+    addText('FOCUSED ARTIFACT', 596, 184, 210, 28, 11, { color: accent, fontWeight: 'semibold', letterSpacing: '0.12em' })
+    addText(artifact.label, 596, 242, 540, 54, 28, { fontWeight: 'semibold', letterSpacing: '-0.02em' })
+    addText(artifact.sublabel ?? slide.subtitle ?? 'Use the evidence panel for a comparison, architecture detail, or focused implementation excerpt.', 596, 316, 540, 90, 15, { color: mutedTextColor })
+    addText('CLAIM', 596, 500, 110, 30, 11, { badge: true, color: accent, letterSpacing: '0.1em' })
+    addText('EVIDENCE', 720, 500, 130, 30, 11, { badge: true, color: accent, letterSpacing: '0.1em' })
+    addText('DECISION', 864, 500, 130, 30, 11, { badge: true, color: accent, letterSpacing: '0.1em' })
+    return true
+  }
+
+  if (slide.blueprint === 'action-roadmap') {
+    const roadmapItems = items.slice(0, 4)
+    while (roadmapItems.length < 4) roadmapItems.push(items.at(-1)!)
+    const statuses = ['COMPLETED', 'IN PROGRESS', 'UPCOMING', 'UPCOMING']
+    roadmapItems.forEach((item, index) => {
+      const x = 80 + index * 285
+      const statusColor = index === 0 ? '#10b981' : index === 1 ? accent : mutedTextColor
+      addCard(x, 210, 260, 350, 0.12 + index * 0.06, 'top')
+      addText(`PHASE ${index + 1}`, x + 24, 238, 110, 24, 11, { color: mutedTextColor, fontWeight: 'semibold', letterSpacing: '0.1em' })
+      addText(statuses[index], x + 24, 286, 180, 30, 11, { badge: true, badgeVariant: 'pill', color: statusColor, fontWeight: 'semibold', letterSpacing: '0.08em' })
+      addText(item.label, x + 24, 350, 212, 58, 20, { fontWeight: 'semibold', letterSpacing: '-0.015em' })
+      addText(item.sublabel ?? 'Define the owner, timing, and key deliverable for this phase.', x + 24, 430, 212, 78, 13, { color: mutedTextColor })
+    })
+    addText('NOW', 80, 585, 60, 24, 10, { color: accent, fontWeight: 'semibold', letterSpacing: '0.12em' })
+    addText('NEXT', 1130, 585, 70, 24, 10, { color: mutedTextColor, fontWeight: 'semibold', letterSpacing: '0.12em', align: 'right' })
+    return true
+  }
+
+  return false
+}
+
 function formatSchemaError(error: z.ZodError): string {
   return error.issues
     .slice(0, 4)
@@ -497,10 +640,10 @@ export async function executeDeckSynthesisTool(ctx: ToolContext, toolName: DeckS
         // compact top-left header so content below has room.
         const isHero = s.intent === 'title' || s.blueprint === 'hero-title'
         const titleBox = isHero
-          ? { position: { x: 120, y: 240 }, size: { width: 1040, height: 90 }, fontSize: 60, align: 'center' as const }
+          ? { position: { x: 140, y: 230 }, size: { width: 1000, height: 110 }, fontSize: 58, align: 'center' as const }
           : { position: { x: 80, y: 50 }, size: { width: 900, height: 46 }, fontSize: 34, align: 'left' as const }
         const subtitleBox = isHero
-          ? { position: { x: 160, y: 345 }, size: { width: 960, height: 40 }, fontSize: 26, align: 'center' as const }
+          ? { position: { x: 200, y: 355 }, size: { width: 880, height: 50 }, fontSize: 22, align: 'center' as const }
           : { position: { x: 80, y: 100 }, size: { width: 900, height: 32 }, fontSize: 18, align: 'left' as const }
 
         // Header Title
@@ -524,6 +667,8 @@ export async function executeDeckSynthesisTool(ctx: ToolContext, toolName: DeckS
               fontStyle: 'normal',
               color: themeAccent.text,
               align: titleBox.align,
+              lineHeight: 1.08,
+              letterSpacing: isHero ? '-0.02em' : '-0.015em',
             } satisfies TextContent,
           })
         }
@@ -533,8 +678,8 @@ export async function executeDeckSynthesisTool(ctx: ToolContext, toolName: DeckS
           elements.push({
             id: `subtitle-${uuid().slice(0, 8)}`,
             type: 'text',
-            position: { x: 80, y: 100 },
-            size: { width: 900, height: 32 },
+            position: subtitleBox.position,
+            size: subtitleBox.size,
             rotation: 0,
             opacity: 1,
             zIndex: 10,
@@ -542,19 +687,90 @@ export async function executeDeckSynthesisTool(ctx: ToolContext, toolName: DeckS
             animationDelay: 0.2,
             content: {
               value: s.subtitle,
-              fontSize: 18,
+              fontSize: subtitleBox.fontSize,
               fontFamily: 'Inter',
               fontWeight: 'normal',
               fontStyle: 'normal',
               color: mutedTextColor,
-              align: 'left',
+              align: subtitleBox.align,
+              lineHeight: 1.4,
             } satisfies TextContent,
           })
         }
 
         const { nodes, edges, sections, charts, codeBlocks, tables } = s
 
-        addDataElements({
+        if (isHero) {
+          elements.unshift({
+            id: `kicker-${uuid().slice(0, 8)}`,
+            type: 'text',
+            position: { x: 540, y: 180 },
+            size: { width: 200, height: 32 },
+            rotation: 0,
+            opacity: 1,
+            zIndex: 10,
+            animation: 'fade-in',
+            animationDelay: 0,
+            content: {
+              value: 'COMPANY VISION / ANNOUNCEMENT', fontSize: 12, fontFamily: 'Inter',
+              fontWeight: 'semibold', fontStyle: 'normal', color: themeAccent.line,
+              align: 'center', badge: true, badgeVariant: 'subtle', letterSpacing: '0.12em',
+            } satisfies TextContent,
+          })
+        }
+
+        const metricPoints = s.blueprint === 'kpi-spotlight' ? charts[0]?.data?.slice(0, 4) : undefined
+        if (metricPoints?.length) {
+          const count = metricPoints.length
+          const gap = 20
+          const cardWidth = (1120 - gap * (count - 1)) / count
+          metricPoints.forEach((point, index) => {
+            const x = 80 + index * (cardWidth + gap)
+            const accent = point.color ?? (index % 2 === 0 ? '#10b981' : '#6366f1')
+            elements.push({
+              id: `metric-card-${uuid().slice(0, 8)}`, type: 'shape', position: { x, y: 190 },
+              size: { width: cardWidth, height: 380 }, rotation: 0, opacity: 1, zIndex: 2,
+              animation: 'fade-in', animationDelay: 0.15 + index * 0.06,
+              content: { shapeType: 'rounded-rectangle', fill: 'rgba(255,255,255,0.035)', stroke: 'rgba(255,255,255,0.08)', textColor: themeAccent.text, cornerRadius: 18, glass: true, backdropBlur: 16, accentBar: 'top', accentColor: accent, shadow: 'md' } satisfies ShapeContent,
+            })
+            elements.push({
+              id: `metric-value-${uuid().slice(0, 8)}`, type: 'text', position: { x: x + 28, y: 245 },
+              size: { width: cardWidth - 56, height: 86 }, rotation: 0, opacity: 1, zIndex: 5,
+              animation: 'fade-in', animationDelay: 0.2 + index * 0.06,
+              content: { value: `${point.value}${charts[0]?.unit ?? ''}`, fontSize: 58, fontFamily: 'Outfit', fontWeight: 'bold', fontStyle: 'normal', color: accent, align: 'left', lineHeight: 1, letterSpacing: '-0.035em' } satisfies TextContent,
+            })
+            elements.push({
+              id: `metric-label-${uuid().slice(0, 8)}`, type: 'text', position: { x: x + 28, y: 345 },
+              size: { width: cardWidth - 56, height: 38 }, rotation: 0, opacity: 1, zIndex: 5,
+              animation: 'fade-in', animationDelay: 0.25 + index * 0.06,
+              content: { value: point.label.toUpperCase(), fontSize: 13, fontFamily: 'Inter', fontWeight: 'semibold', fontStyle: 'normal', color: mutedTextColor, align: 'left', letterSpacing: '0.1em' } satisfies TextContent,
+            })
+            elements.push({
+              id: `metric-badge-${uuid().slice(0, 8)}`, type: 'text', position: { x: x + 28, y: 402 },
+              size: { width: Math.min(150, cardWidth - 56), height: 30 }, rotation: 0, opacity: 1, zIndex: 5,
+              animation: 'fade-in', animationDelay: 0.28 + index * 0.06,
+              content: { value: 'FOCUS METRIC', fontSize: 11, fontFamily: 'Inter', fontWeight: 'semibold', fontStyle: 'normal', color: accent, align: 'left', badge: true, badgeVariant: 'pill', letterSpacing: '0.1em' } satisfies TextContent,
+            })
+            elements.push({
+              id: `metric-description-${uuid().slice(0, 8)}`, type: 'text', position: { x: x + 28, y: 468 },
+              size: { width: cardWidth - 56, height: 64 }, rotation: 0, opacity: 1, zIndex: 5,
+              animation: 'fade-in', animationDelay: 0.3 + index * 0.06,
+              content: { value: charts[0]?.insight ?? 'A primary signal used to evaluate this decision.', fontSize: 14, fontFamily: 'Inter', fontWeight: 'normal', fontStyle: 'normal', color: mutedTextColor, align: 'left', lineHeight: 1.45 } satisfies TextContent,
+            })
+          })
+        }
+
+        const hasEditorialLayout = !metricPoints?.length && charts.length === 0 && codeBlocks.length === 0 && tables.length === 0
+          ? addEditorialArchetype({
+              elements,
+              slide: s,
+              textColor: themeAccent.text,
+              mutedTextColor,
+              accent: themeAccent.stroke,
+            })
+          : false
+
+        if (!metricPoints?.length && !hasEditorialLayout) addDataElements({
           elements,
           charts,
           codeBlocks,
@@ -567,7 +783,7 @@ export async function executeDeckSynthesisTool(ctx: ToolContext, toolName: DeckS
         // Charts and code blocks communicate a different idea than topology. Keep
         // the diagram canvas uncluttered unless the caller deliberately supplied
         // an architecture-only slide.
-        if (nodes.length > 0 && charts.length === 0 && codeBlocks.length === 0 && tables.length === 0) {
+        if (nodes.length > 0 && !hasEditorialLayout && charts.length === 0 && codeBlocks.length === 0 && tables.length === 0) {
           // Build Dagre layout for slide nodes
           const g = new dagre.graphlib.Graph({ compound: true })
           g.setGraph({
@@ -776,7 +992,9 @@ export async function executeDeckSynthesisTool(ctx: ToolContext, toolName: DeckS
         synthesizedSlides.push({
           id: slideId,
           name: s.name,
-          background: s.background || defaultBg,
+          background: s.background || (isHero
+            ? 'radial-gradient(ellipse at 50% 30%, rgba(99, 102, 241, 0.15) 0%, #070709 70%)'
+            : defaultBg),
           elements,
           script: s.speakerNotes || null,
         })

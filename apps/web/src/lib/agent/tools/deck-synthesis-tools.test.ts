@@ -181,6 +181,47 @@ describe('Deck Synthesis Agent Tools', () => {
     expect(code?.content).toMatchObject({ language: 'typescript', title: 'presign-upload.ts' })
   })
 
+  it('builds hero, KPI, bento, and roadmap archetypes with asymmetric native layouts', async () => {
+    const res = await executeAgentTool('synthesizeDeckFromDocument', {
+      documentTitle: 'Archetype System',
+      theme: 'linear-obsidian',
+      slides: [
+        { name: 'Opening', intent: 'title', blueprint: 'hero-title', title: 'A decisive opening', subtitle: 'One sentence of context.' },
+        {
+          name: 'Metrics', intent: 'metrics', blueprint: 'kpi-spotlight', title: 'Signals that matter',
+          charts: [{ title: 'Core metrics', unit: '%', data: [{ label: 'Activation', value: 68 }, { label: 'Retention', value: 81 }, { label: 'NPS', value: 54 }] }],
+        },
+        {
+          name: 'Pillars', intent: 'summary', blueprint: 'bento-pillars', title: 'Three product pillars',
+          nodes: [
+            { id: 'p1', shapeType: 'rounded-rectangle', label: 'Composable', sublabel: 'Native elements stay editable.' },
+            { id: 'p2', shapeType: 'rounded-rectangle', label: 'Motion-first', sublabel: 'Identity drives transitions.' },
+            { id: 'p3', shapeType: 'rounded-rectangle', label: 'Agent-ready', sublabel: 'MCP writes are revision safe.' },
+          ],
+        },
+        { name: 'Roadmap', intent: 'summary', blueprint: 'action-roadmap', title: 'From beta to launch' },
+      ],
+    })
+
+    expect(res.success).toBe(true)
+    const slides = useEditorStore.getState().activeProject()?.slides ?? []
+    expect(slides[0].background).toContain('radial-gradient')
+    expect(slides[0].elements.find(element => element.id.startsWith('title-'))?.position).toEqual({ x: 140, y: 230 })
+    expect((slides[0].elements.find(element => element.id.startsWith('kicker-'))?.content as any).badge).toBe(true)
+
+    const metricCards = slides[1].elements.filter(element => element.id.startsWith('metric-card-'))
+    expect(metricCards).toHaveLength(3)
+    expect(metricCards.every(element => (element.content as any).glass === true)).toBe(true)
+
+    const bentoCards = slides[2].elements.filter(element => element.id.startsWith('editorial-card-'))
+    expect(bentoCards.map(element => element.size)).toEqual([
+      { width: 680, height: 460 },
+      { width: 420, height: 215 },
+      { width: 420, height: 215 },
+    ])
+    expect(slides[3].elements.filter(element => element.id.startsWith('editorial-card-'))).toHaveLength(4)
+  })
+
   it('rejects metric and code intents that omit their native visual element', async () => {
     const metricsResult = await executeAgentTool('synthesizeDeckFromDocument', {
       documentTitle: 'Invalid Metrics Deck',
