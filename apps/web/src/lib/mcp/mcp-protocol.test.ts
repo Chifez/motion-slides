@@ -165,6 +165,8 @@ describe('MCP protocol registry and handler', () => {
     expect(initRes.headers.get('MCP-Protocol-Version')).toBe('2025-03-26')
     const initBody = await initRes.json()
     expect(initBody.result.serverInfo.name).toBe('motionslides')
+    expect(initBody.result.instructions).toContain('Keynote-Grade Composition Rules')
+    expect(initBody.result.instructions).toContain('60–30–10')
 
     const notifRes = await postMcp({ jsonrpc: '2.0', method: 'notifications/cancelled', params: {} })
     expect(notifRes.status).toBe(202)
@@ -236,6 +238,11 @@ describe('MCP protocol registry and handler', () => {
     expect(batchBody.result.isError).toBe(false)
     expect(batchBody.result.structuredContent.results).toHaveLength(1)
     expect(batchBody.result.structuredContent.audit).toEqual({ issues: [] })
+    expect(batchBody.result.structuredContent).toMatchObject({
+      projectId: 'proj-1',
+      projectUrl: 'http://localhost/p/proj-1',
+      embedUrl: 'http://localhost/embed/proj-1',
+    })
     expect(mocks.applyExternalAgentOperations).toHaveBeenCalledWith(expect.objectContaining({
       projectId: 'proj-1',
       activeSlideIndex: 0,

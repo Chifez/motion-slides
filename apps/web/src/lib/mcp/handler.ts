@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { PatAuthError, type PatScope } from '@/lib/auth-pat'
 import { ExternalAgentError } from '@/lib/agent/server-runner'
 import { buildMcpArtDirectionPrompt } from '@/lib/agent/prompts/art-direction'
-import { buildWwwAuthenticateHeader, verifyMcpBearer } from '@/lib/mcp/oauth'
+import { buildWwwAuthenticateHeader, resolvePublicOrigin, verifyMcpBearer } from '@/lib/mcp/oauth'
 import {
   jsonRpcError,
   jsonRpcRequestSchema,
@@ -18,6 +18,7 @@ import {
 import { callMcpTool, listMcpTools, requiredScopeForToolCall } from '@/lib/mcp/tool-registry'
 
 const MCP_PROMPT_NAMES = new Set(['motionslides-art-direction', 'motionslides_art_direction'])
+const MCP_PROJECT_LINK_TOOLS = new Set(['create_project', 'batch_operations', 'addSlide', 'synthesizeDeckFromDocument'])
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -41,6 +42,33 @@ function jsonResponse(
       ...extraHeaders,
     },
   })
+}
+
+function enrichProjectLinks(
+  request: Request,
+  toolName: string,
+  args: Record<string, unknown>,
+  result: unknown,
+): unknown {
+  if (!MCP_PROJECT_LINK_TOOLS.has(toolName) || !result || typeof result !== 'object' || Array.isArray(result)) {
+    return result
+  }
+  const resultRecord = result as Record<string, unknown>
+  const projectId = typeof args.projectId === 'string'
+    ? args.projectId
+    : typeof resultRecord.projectId === 'string'
+      ? resultRecord.projectId
+      : typeof resultRecord.id === 'string'
+        ? resultRecord.id
+        : undefined
+  if (!projectId) return result
+  const origin = resolvePublicOrigin(request)
+  return {
+    ...resultRecord,
+    projectId,
+    projectUrl: `${origin}/p/${projectId}`,
+    embedUrl: `${origin}/embed/${projectId}`,
+  }
 }
 
 export async function handleMcpPost(request: Request): Promise<Response> {
@@ -72,7 +100,7 @@ export async function handleMcpPost(request: Request): Promise<Response> {
         protocolVersion,
         capabilities: { tools: {}, resources: {}, prompts: {} },
         serverInfo: { name: 'motionslides', version: '1.0.0' },
-        instructions: 'Inspect a project outline before editing and use expectedRevision for safe writes.',
+        instructions: buildMcpArtDirectionPrompt(),
       }), 200, protocolVersion)
     }
 
@@ -95,7 +123,7 @@ export async function handleMcpPost(request: Request): Promise<Response> {
       requiredScope = requiredScopeForToolCall(name, args)
       const context = await verifyMcpBearer(request, requiredScope, projectId)
       try {
-        const result = await callMcpTool(context, name, args)
+        const result = enrichProjectLinks(request, name, args, await callMcpTool(context, name, args))
         const response: Record<string, unknown> = {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
           isError: false,
