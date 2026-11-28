@@ -16,7 +16,8 @@ interface Props {
 export function TextElement({ element }: Props) {
   const content = element.content as TextContent
   const updateElement = useEditorStore((s) => s.updateElement)
-  const { isEditingId, setEditingId } = useEditorStore()
+  const isEditingId = useEditorStore((s) => s.isEditingId)
+  const setEditingId = useEditorStore((s) => s.setEditingId)
   const isPresenting = useEditorStore(s => s.isPresenting)
   const containerRef = useRef<HTMLDivElement>(null)
   const editableRef = useRef<HTMLDivElement>(null)
@@ -105,7 +106,13 @@ export function TextElement({ element }: Props) {
     fontStyle: content.fontStyle || 'normal',
     color:     content.color,
     textAlign: content.align,
-    lineHeight: 1.3,
+    lineHeight: content.lineHeight ?? 1.3,
+    letterSpacing: content.letterSpacing ?? 'normal',
+    ...(content.textGradient ? {
+      backgroundImage: content.textGradient,
+      WebkitBackgroundClip: 'text',
+      WebkitTextFillColor: 'transparent',
+    } : {}),
     wordBreak: 'break-word',
     outline:   'none',
   }
@@ -177,7 +184,8 @@ export function TextElement({ element }: Props) {
               userSelect: 'none',
               whiteSpace: 'pre-wrap',
               wordBreak:  'break-word',
-              lineHeight: 1.3,
+              lineHeight: content.lineHeight ?? 1.3,
+              letterSpacing: content.letterSpacing ?? 'normal',
             }}
           >
             {tokens.map(token =>
@@ -205,7 +213,7 @@ export function TextElement({ element }: Props) {
             fontFamily={fontFamily}
             fontWeight={fontWeight}
             fontStyle={content.fontStyle || 'normal'}
-            lineHeight={1.3}
+            lineHeight={typeof content.lineHeight === 'number' ? content.lineHeight : 1.3}
           />
         </div>
       )
@@ -237,6 +245,23 @@ export function TextElement({ element }: Props) {
         flexDirection:  'column',
         justifyContent: 'center',
         overflow:       isEditing ? 'visible' : 'hidden',
+        boxSizing:      'border-box',
+        ...(content.badge ? {
+          alignSelf: 'center',
+          width: 'fit-content',
+          maxWidth: '100%',
+          height: 'fit-content',
+          minHeight: 28,
+          padding: content.badgeVariant === 'pill' ? '6px 14px' : '5px 12px',
+          borderRadius: 999,
+          border: `1px solid ${content.badgeVariant === 'outline' ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.1)'}`,
+          background: content.badgeVariant === 'outline' ? 'transparent' : 'rgba(255,255,255,0.06)',
+          textTransform: 'uppercase',
+          letterSpacing: content.letterSpacing ?? '0.12em',
+          fontSize: Math.min(content.fontSize || 12, 13),
+          fontWeight: 600,
+          whiteSpace: 'nowrap',
+        } : {}),
       }}
     >
       {renderInner()}
