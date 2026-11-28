@@ -135,4 +135,27 @@ describe('Theme & Styling Agent Tools', () => {
     const title = slide?.elements.find((e) => e.id === 'title-1')
     expect((title?.content as any).fontSize).toBe(42)
   })
+
+  it('uses semantic strokes instead of flattening every node to one accent', async () => {
+    useEditorStore.setState((state) => ({
+      projects: state.projects.map(project => ({
+        ...project,
+        slides: project.slides.map(slide => ({
+          ...slide,
+          elements: [...slide.elements, {
+            id: 'storage-1', type: 'shape' as const, position: { x: 300, y: 200 }, size: { width: 140, height: 80 },
+            rotation: 0, opacity: 1, zIndex: 2,
+            content: { shapeType: 'database' as const, label: 'Primary DB', fill: '#111111', stroke: '#ffffff' },
+          }],
+        })),
+      })),
+    }))
+
+    const result = await executeAgentTool('applyDeckTheme', { theme: 'linear-obsidian' })
+    expect(result.success).toBe(true)
+    const slide = useEditorStore.getState().activeSlide()!
+    expect(slide.background).toContain('radial-gradient')
+    expect((slide.elements.find(element => element.id === 'node-1')?.content as any).stroke).toBe('#6366f1')
+    expect((slide.elements.find(element => element.id === 'storage-1')?.content as any).stroke).toBe('#818cf8')
+  })
 })

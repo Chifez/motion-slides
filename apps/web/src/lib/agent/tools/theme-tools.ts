@@ -4,16 +4,31 @@ import type { ToolContext, ToolResult, ToolStore } from '../engine/types'
 import type { TextContent, ShapeContent, LineContent, SectionContent } from '@motionslides/shared'
 
 const THEMES = {
+  'linear-obsidian': {
+    bg: 'radial-gradient(circle at 50% 0%, #151828 0%, #070709 65%)',
+    cardFill: 'rgba(15, 18, 29, 0.78)', cardStroke: '#6366f1', secondaryAccent: '#818cf8', neutralStroke: '#1e2238',
+    cardText: '#f8fafc', titleText: '#ffffff', subtitleText: '#94a3b8', lineColor: '#818cf8',
+    sectionFill: 'rgba(255,255,255,0.025)', sectionBorder: 'rgba(148,163,184,0.18)',
+  },
   'midnight-indigo': {
-    bg: '#0b0c16',
-    cardFill: 'rgba(99, 102, 241, 0.08)',
-    cardStroke: '#6366f1',
-    cardText: '#e0e7ff',
-    titleText: '#ffffff',
-    subtitleText: 'rgba(255, 255, 255, 0.65)',
-    lineColor: '#6366f1',
-    sectionFill: 'rgba(255, 255, 255, 0.02)',
-    sectionBorder: 'rgba(99, 102, 241, 0.25)',
+    bg: '#0b0c16', cardFill: 'rgba(18,20,38,0.7)', cardStroke: '#38bdf8', secondaryAccent: '#6366f1', neutralStroke: 'rgba(255,255,255,0.08)',
+    cardText: '#f8fafc', titleText: '#ffffff', subtitleText: '#cbd5e1', lineColor: '#38bdf8',
+    sectionFill: 'rgba(255,255,255,0.025)', sectionBorder: 'rgba(255,255,255,0.1)',
+  },
+  'editorial-ivory': {
+    bg: '#fbfbfd', cardFill: '#ffffff', cardStroke: '#2563eb', secondaryAccent: '#0f172a', neutralStroke: '#e2e8f0',
+    cardText: '#0f172a', titleText: '#0f172a', subtitleText: '#475569', lineColor: '#2563eb',
+    sectionFill: 'rgba(15,23,42,0.025)', sectionBorder: '#e2e8f0',
+  },
+  'emerald-telemetry': {
+    bg: 'radial-gradient(circle at 50% 0%, #0a241c 0%, #040d0a 68%)', cardFill: 'rgba(4,20,15,0.76)', cardStroke: '#10b981', secondaryAccent: '#34d399', neutralStroke: 'rgba(16,185,129,0.15)',
+    cardText: '#ecfdf5', titleText: '#ffffff', subtitleText: '#93c5fd', lineColor: '#34d399',
+    sectionFill: 'rgba(16,185,129,0.035)', sectionBorder: 'rgba(16,185,129,0.18)',
+  },
+  'amber-studio': {
+    bg: 'radial-gradient(circle at 50% 0%, #261c0d 0%, #0e0b07 68%)', cardFill: 'rgba(28,20,10,0.78)', cardStroke: '#f59e0b', secondaryAccent: '#fbbf24', neutralStroke: 'rgba(245,158,11,0.15)',
+    cardText: '#fffbeb', titleText: '#ffffff', subtitleText: '#d4d4d8', lineColor: '#fbbf24',
+    sectionFill: 'rgba(245,158,11,0.03)', sectionBorder: 'rgba(245,158,11,0.18)',
   },
   'nordic-light': {
     bg: '#f8fafc',
@@ -25,6 +40,7 @@ const THEMES = {
     lineColor: '#3b82f6',
     sectionFill: 'rgba(0, 0, 0, 0.02)',
     sectionBorder: 'rgba(59, 130, 246, 0.2)',
+    secondaryAccent: '#0f172a', neutralStroke: '#e2e8f0',
   },
   'obsidian-cyan': {
     bg: '#080c14',
@@ -36,6 +52,7 @@ const THEMES = {
     lineColor: '#06b6d4',
     sectionFill: 'rgba(255, 255, 255, 0.02)',
     sectionBorder: 'rgba(6, 182, 212, 0.25)',
+    secondaryAccent: '#22d3ee', neutralStroke: 'rgba(255,255,255,0.1)',
   },
   'emerald-tech': {
     bg: '#06120e',
@@ -47,6 +64,7 @@ const THEMES = {
     lineColor: '#10b981',
     sectionFill: 'rgba(255, 255, 255, 0.02)',
     sectionBorder: 'rgba(16, 185, 129, 0.25)',
+    secondaryAccent: '#34d399', neutralStroke: 'rgba(255,255,255,0.1)',
   },
   'cyberpunk-neon': {
     bg: '#0a0614',
@@ -58,6 +76,7 @@ const THEMES = {
     lineColor: '#ec4899',
     sectionFill: 'rgba(255, 255, 255, 0.02)',
     sectionBorder: 'rgba(236, 72, 153, 0.25)',
+    secondaryAccent: '#a855f7', neutralStroke: 'rgba(255,255,255,0.1)',
   },
 }
 
@@ -65,7 +84,7 @@ export const themeToolSchemas = {
   applyDeckTheme: tool({
     description: 'Apply a cohesive color palette, background, and typography theme across the entire presentation deck.',
     inputSchema: z.object({
-      theme: z.enum(['midnight-indigo', 'nordic-light', 'obsidian-cyan', 'emerald-tech', 'cyberpunk-neon']).describe('Theme palette to apply'),
+      theme: z.enum(['linear-obsidian', 'midnight-indigo', 'editorial-ivory', 'emerald-telemetry', 'amber-studio', 'nordic-light', 'obsidian-cyan', 'emerald-tech', 'cyberpunk-neon']).describe('60-30-10 semantic palette to apply'),
       typography: z.enum(['Inter', 'Outfit', 'Roboto Mono', 'Merriweather']).optional().default('Inter').describe('Font family to apply to text elements'),
       customAccentColor: z.string().optional().describe('Optional custom accent color hex code'),
     }),
@@ -103,7 +122,6 @@ export async function executeThemeTool(ctx: ToolContext, toolName: ThemeToolName
       }
 
       const t = THEMES[theme] || THEMES['midnight-indigo']
-      const strokeColor = customAccentColor || t.cardStroke
       const lineColor = customAccentColor || t.lineColor
 
       ctx.setState((s) => ({
@@ -124,19 +142,29 @@ export async function executeThemeTool(ctx: ToolContext, toolName: ThemeToolName
                       ...tc,
                       fontFamily: typography,
                       color: isTitle ? t.titleText : t.subtitleText,
+                      lineHeight: isTitle ? 1.08 : 1.45,
+                      letterSpacing: isTitle ? '-0.02em' : tc.badge ? '0.12em' : tc.letterSpacing,
                     },
                   }
                 }
 
                 if (el.type === 'shape') {
                   const sc = el.content as ShapeContent
+                  const label = `${sc.label ?? ''} ${sc.sublabel ?? ''}`.toLowerCase()
+                  const isData = ['database', 'bucket', 'queue'].includes(sc.shapeType)
+                  const isPrimary = ['server', 'cloud'].includes(sc.shapeType) || /api|gateway|core|service/.test(label)
+                  const semanticStroke = customAccentColor || (isData ? t.secondaryAccent : isPrimary ? t.cardStroke : t.neutralStroke)
                   return {
                     ...el,
                     content: {
                       ...sc,
                       fill: t.cardFill,
-                      stroke: strokeColor,
+                      stroke: semanticStroke,
                       textColor: t.cardText,
+                      glass: !['aws-icon', 'gcp-icon', 'icon'].includes(sc.shapeType),
+                      backdropBlur: 12,
+                      accentColor: semanticStroke,
+                      shadow: isPrimary ? 'glow' : 'sm',
                     },
                   }
                 }
