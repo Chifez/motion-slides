@@ -11,6 +11,7 @@ interface ShapeProps {
   stroke: string
   transition: object
   iconPath?: string
+  cornerRadius?: number
 }
 
 function RectangleShape({ fill, stroke, transition }: ShapeProps) {
@@ -24,10 +25,10 @@ function RectangleShape({ fill, stroke, transition }: ShapeProps) {
   )
 }
 
-function RoundedRectangleShape({ fill, stroke, transition }: ShapeProps) {
+function RoundedRectangleShape({ fill, stroke, transition, cornerRadius }: ShapeProps) {
   return (
     <motion.rect
-      x="1" y="1" width="98" height="98" rx="12"
+      x="1" y="1" width="98" height="98" rx={Math.max(0, Math.min(40, cornerRadius ?? 12))}
       animate={{ fill, stroke }}
       transition={transition}
       strokeWidth="2"
@@ -168,8 +169,8 @@ function DocumentShape({ fill, stroke, transition }: ShapeProps) {
   )
 }
 
-function AwsIconShape({ iconPath }: { iconPath?: string | { path?: string } }) {
-  const actualPath = typeof iconPath === 'object' ? iconPath?.path : iconPath
+function AwsIconShape({ iconPath }: ShapeProps) {
+  const actualPath = iconPath
   if (!actualPath || typeof actualPath !== 'string') return null
   const cleanPath = actualPath.startsWith('/') ? actualPath.slice(1) : actualPath
   return (
@@ -185,7 +186,7 @@ function AwsIconShape({ iconPath }: { iconPath?: string | { path?: string } }) {
   )
 }
 
-const shapeMap: Record<string, React.FC<any>> = {
+const shapeMap: Record<string, React.ComponentType<ShapeProps>> = {
   rectangle: RectangleShape,
   'rounded-rectangle': RoundedRectangleShape,
   circle: CircleShape,
@@ -239,16 +240,46 @@ export function ShapeElement({ content, elementId }: Props) {
   const isIcon = content.shapeType === 'aws-icon' || content.shapeType === 'gcp-icon' || content.shapeType === 'icon'
   const shapeFill = content.fill || (content as any).backgroundColor || (isIcon ? 'transparent' : 'rgba(59, 130, 246, 0.25)')
   const shapeStroke = content.stroke || (content as any).borderColor || (isIcon ? 'transparent' : '#60a5fa')
+  const shadowByWeight: Record<NonNullable<ShapeContent['shadow']>, string> = {
+    none: 'none',
+    sm: '0 6px 16px rgba(0,0,0,0.18)',
+    md: '0 14px 30px rgba(0,0,0,0.28)',
+    lg: '0 24px 56px rgba(0,0,0,0.38)',
+    glow: `0 0 34px ${content.accentColor ?? shapeStroke}38`,
+  }
+  const accentColor = content.accentColor ?? shapeStroke
 
   return (
-    <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: content.label ? 4 : 0 }}>
+    <div style={{
+      width: '100%',
+      height: '100%',
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: content.label ? 4 : 0,
+      position: 'relative',
+      borderRadius: content.cornerRadius ?? (content.shapeType === 'rounded-rectangle' ? 12 : undefined),
+      backdropFilter: content.glass ? `blur(${content.backdropBlur ?? 12}px) saturate(135%)` : undefined,
+      WebkitBackdropFilter: content.glass ? `blur(${content.backdropBlur ?? 12}px) saturate(135%)` : undefined,
+      boxShadow: content.glass
+        ? `inset 0 1px 1px rgba(255,255,255,0.15), ${shadowByWeight[content.shadow ?? 'md']}`
+        : shadowByWeight[content.shadow ?? 'none'],
+      overflow: content.accentBar && content.accentBar !== 'none' ? 'hidden' : undefined,
+    }}>
+      {content.accentBar === 'left' ? (
+        <span aria-hidden="true" style={{ position: 'absolute', inset: '0 auto 0 0', width: 3, background: accentColor, zIndex: 2 }} />
+      ) : null}
+      {content.accentBar === 'top' ? (
+        <span aria-hidden="true" style={{ position: 'absolute', inset: '0 0 auto 0', height: 3, background: accentColor, zIndex: 2 }} />
+      ) : null}
       <svg
         viewBox="0 0 100 100"
         preserveAspectRatio={content.shapeType === 'rectangle' ? 'none' : 'xMidYMid meet'}
         style={{ flex: 1, overflow: 'hidden', display: 'block', width: '100%', height: '100%' }}
       >
         <ClusterWrapper content={content} transition={colorTransition}>
-          <ShapeSVG fill={shapeFill} stroke={shapeStroke} transition={colorTransition} iconPath={content.iconPath} />
+          <ShapeSVG fill={shapeFill} stroke={shapeStroke} transition={colorTransition} iconPath={content.iconPath} cornerRadius={content.cornerRadius} />
         </ClusterWrapper>
       </svg>
       {isEditing ? (
