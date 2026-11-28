@@ -117,7 +117,8 @@ export function recalcLinesOnSlide(elements: SceneElement[]): SceneElement[] {
         x1: nx1, y1: ny1, 
         x2: nx2, y2: ny2,
         branches: nBranches,
-        customPath: undefined
+        customPath: undefined,
+        routedPoints: undefined,
       },
     }
   })

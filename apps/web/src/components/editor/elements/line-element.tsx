@@ -34,6 +34,38 @@ const FLOW_PERIOD_MS: Record<LineFlowSpeed, number> = {
   fast: 500,
 }
 
+function buildRoutedPath(content: LineContent, element: SceneElement, radius = 6): string | null {
+  if (!content.routedPoints || content.routedPoints.length < 2) return null
+  const points = content.routedPoints.map(point => ({
+    x: point.x - element.position.x,
+    y: point.y - element.position.y,
+  }))
+  let path = `M ${points[0].x} ${points[0].y}`
+  for (let index = 1; index < points.length - 1; index++) {
+    const previous = points[index - 1]
+    const current = points[index]
+    const next = points[index + 1]
+    const incomingLength = Math.hypot(current.x - previous.x, current.y - previous.y)
+    const outgoingLength = Math.hypot(next.x - current.x, next.y - current.y)
+    const corner = Math.min(radius, incomingLength / 2, outgoingLength / 2)
+    if (corner <= 0) {
+      path += ` L ${current.x} ${current.y}`
+      continue
+    }
+    const before = {
+      x: current.x - ((current.x - previous.x) / incomingLength) * corner,
+      y: current.y - ((current.y - previous.y) / incomingLength) * corner,
+    }
+    const after = {
+      x: current.x + ((next.x - current.x) / outgoingLength) * corner,
+      y: current.y + ((next.y - current.y) / outgoingLength) * corner,
+    }
+    path += ` L ${before.x} ${before.y} Q ${current.x} ${current.y} ${after.x} ${after.y}`
+  }
+  const end = points.at(-1)!
+  return `${path} L ${end.x} ${end.y}`
+}
+
 interface AnimatedConnectorPathProps {
   d: string
   color: string
@@ -236,7 +268,7 @@ export function LineElement({ element, isSelected }: Props) {
 
   const { isEditing, inputRef, handleBlur, handleKeyDown } = useLineEditing(element.id, content)
 
-  if (!hasValidCoordinates(content) && !content.customPath) {
+  if (!hasValidCoordinates(content) && !content.customPath && !content.routedPoints?.length) {
     return (
       <div className="absolute inset-0 flex items-center justify-center opacity-0">
       </div>
@@ -275,7 +307,7 @@ export function LineElement({ element, isSelected }: Props) {
 
   const sanitizeId = (c: string) => c.replace(/[^a-zA-Z0-9]/g, '')
   const isFork = content.lineType === 'branching'
-  const mainD = content.customPath || buildLinePath(w, h, { ...content, branches: undefined })
+  const mainD = buildRoutedPath(content, element) || content.customPath || buildLinePath(w, h, { ...content, branches: undefined })
   const labelPos = getLabelPosition(w, h, content)
 
   return (

@@ -1,9 +1,14 @@
 import { z } from 'zod'
 import { tool } from 'ai'
-import dagre from 'dagre'
 import type { ToolContext, ToolResult, ToolStore } from '../engine/types'
 import { uuid } from '../../uuid'
 import { resolveIconPath, resolveIconPathString } from '../../generation/icon-resolver'
+import {
+  layoutDiagramWithElk,
+  type DiagramSectionInput,
+  type ElkEdgeLayoutInput,
+  type ElkNodeLayoutInput,
+} from './diagram-layout'
 import type {
   SceneElement,
   ShapeType,
@@ -49,6 +54,115 @@ function nextAvailableShapePosition(slide: Slide, width: number, height: number)
   // Cascade if slide is dense
   const offset = (shapes.length * 35) % 220
   return { x: 120 + offset, y: 120 + offset }
+}
+
+async function buildElkDiagramElements(input: {
+  nodes: ElkNodeLayoutInput[]
+  edges: ElkEdgeLayoutInput[]
+  sections: DiagramSectionInput[]
+  direction?: 'LR' | 'TB' | 'RL' | 'BT'
+  diagramGroupId: string
+}): Promise<SceneElement[]> {
+  const layout = await layoutDiagramWithElk(input)
+  const elements: SceneElement[] = []
+
+  layout.containers
+    .sort((a, b) => b.width * b.height - a.width * a.height)
+    .forEach((container) => {
+      elements.push({
+        id: container.id ?? `section-${uuid().slice(0, 8)}`,
+        type: 'section',
+        diagramGroupId: input.diagramGroupId,
+        position: { x: Math.round(container.x), y: Math.round(container.y) },
+        size: { width: Math.round(container.width), height: Math.round(container.height) },
+        rotation: 0,
+        opacity: 1,
+        zIndex: 1,
+        animation: 'fade-in',
+        animationDelay: 0,
+        content: {
+          label: container.label,
+          backgroundColor: container.backgroundColor ?? 'rgba(255,255,255,0.03)',
+          borderColor: container.borderColor ?? 'rgba(255,255,255,0.12)',
+          borderStyle: 'dashed',
+          borderWidth: 1,
+          cornerRadius: 14,
+        } satisfies SectionContent,
+      })
+    })
+
+  input.nodes.forEach((node, index) => {
+    const rect = layout.nodes.get(node.id)
+    if (!rect) return
+    const iconPath = resolveIconPathString(node.iconPath || node.label || node.sublabel || node.shapeType)
+    const shapeType = iconPath && ['rectangle', 'aws-icon', 'icon'].includes(node.shapeType) ? 'aws-icon' : node.shapeType
+    const isIcon = shapeType === 'aws-icon' || shapeType === 'gcp-icon' || shapeType === 'icon'
+    elements.push({
+      id: node.id,
+      type: 'shape',
+      diagramGroupId: input.diagramGroupId,
+      position: { x: Math.round(rect.x), y: Math.round(rect.y) },
+      size: { width: Math.round(rect.width), height: Math.round(rect.height) },
+      rotation: 0,
+      opacity: 1,
+      zIndex: 20,
+      animation: 'fade-in',
+      animationDelay: index * 0.035,
+      content: {
+        shapeType,
+        label: node.label,
+        sublabel: node.sublabel,
+        iconPath,
+        layer: [node.parentLayer, node.layer].filter(Boolean).join('/') || undefined,
+        fill: node.fill ?? (isIcon ? 'transparent' : 'rgba(255,255,255,0.045)'),
+        stroke: node.stroke ?? (isIcon ? 'transparent' : '#6366f1'),
+        strokeWidth: 1.5,
+        textColor: '#ffffff',
+        cornerRadius: 14,
+        glass: !isIcon,
+        backdropBlur: 12,
+        shadow: 'sm',
+      } satisfies ShapeContent,
+    })
+  })
+
+  layout.edges.forEach(({ input: edge, points }, index) => {
+    if (points.length < 2) return
+    const minX = Math.min(...points.map(point => point.x))
+    const minY = Math.min(...points.map(point => point.y))
+    const maxX = Math.max(...points.map(point => point.x))
+    const maxY = Math.max(...points.map(point => point.y))
+    elements.push({
+      id: `line-${uuid().slice(0, 8)}`,
+      type: 'line',
+      diagramGroupId: input.diagramGroupId,
+      position: { x: minX, y: minY },
+      size: { width: Math.max(1, maxX - minX), height: Math.max(1, maxY - minY) },
+      rotation: 0,
+      opacity: 1,
+      zIndex: 15,
+      animation: 'draw',
+      animationDelay: 0.15 + index * 0.05,
+      content: {
+        lineType: 'elbow',
+        x1: (points[0].x - minX) / Math.max(1, maxX - minX),
+        y1: (points[0].y - minY) / Math.max(1, maxY - minY),
+        x2: (points.at(-1)!.x - minX) / Math.max(1, maxX - minX),
+        y2: (points.at(-1)!.y - minY) / Math.max(1, maxY - minY),
+        style: edge.style ?? 'solid',
+        arrow: 'end',
+        color: '#93c5fd',
+        strokeWidth: 1.5,
+        label: edge.label,
+        flowAnimation: edge.flowAnimation,
+        flowSpeed: edge.flowSpeed,
+        startConnection: { elementId: edge.from, handleId: input.direction === 'TB' ? 'bottom' : 'right' },
+        endConnection: { elementId: edge.to, handleId: input.direction === 'TB' ? 'top' : 'left' },
+        routedPoints: points,
+      } satisfies LineContent,
+    })
+  })
+  return elements
 }
 
 export const diagramToolSchemas = {
@@ -114,7 +228,7 @@ export const diagramToolSchemas = {
   }),
 
   generateDiagram: tool({
-    description: 'Generate a complete architectural diagram or flowchart with automated Dagre layout, container groups, cloud icons, and smart connector lines.',
+    description: 'Generate a complete architectural diagram or flowchart with hierarchical ELK layout, nested container groups, cloud icons, and routed connector lines.',
     inputSchema: z.object({
       nodes: z.array(z.object({
         id: z.string().describe('Unique ID for the node (e.g. "auth-service", "media-bucket")'),
@@ -127,6 +241,7 @@ export const diagramToolSchemas = {
         sublabel: z.string().optional().describe('Secondary sublabel (e.g. "Express.js / REST")'),
         iconPath: z.string().optional().describe('Optional explicit SVG icon path. If omitted, will be auto-resolved from label/type.'),
         layer: z.string().optional().describe('Optional container group / tier name (e.g. "Ingestion", "Processing", "Data Tier") to group nodes inside a visual boundary'),
+        parentLayer: z.string().optional().describe('Optional parent container path for nested boundaries.'),
         fill: z.string().optional().describe('Card background fill color'),
         stroke: z.string().optional().describe('Card border stroke color'),
       })).describe('List of diagram nodes to generate'),
@@ -167,6 +282,7 @@ export const diagramToolSchemas = {
         sublabel: z.string().optional(),
         iconPath: z.string().optional(),
         layer: z.string().optional(),
+        parentLayer: z.string().optional().describe('Optional parent path for a nested container.'),
         fill: z.string().optional(),
         stroke: z.string().optional(),
       })).optional().default([]).describe('New nodes to add into the diagram'),
@@ -429,6 +545,7 @@ export async function executeDiagramTool(ctx: ToolContext, toolName: string, arg
         sublabel?: string;
         iconPath?: string;
         layer?: string;
+        parentLayer?: string;
         fill?: string;
         stroke?: string;
       }>) : []
@@ -463,286 +580,38 @@ export async function executeDiagramTool(ctx: ToolContext, toolName: string, arg
       const slide = getTargetSlide(store, slideIndex)
       if (!slide) return { success: false, error: `Slide ${slideIndex ?? 'active'} not found. Please use addSlide first if you need a new slide.` }
 
-      // Safely initialize compound Dagre graph
-      const dagreLib = (dagre as any)?.default || dagre
-      const GraphConstructor = dagreLib?.graphlib?.Graph || dagre?.graphlib?.Graph
-      if (!GraphConstructor) {
-        return { success: false, error: 'Graph layout engine initialization failed.' }
-      }
-
-      const g = new GraphConstructor({ compound: true })
-
-      const rankdir: 'LR' | 'TB' | 'RL' | 'BT' = direction || (rawNodes.length > 6 && rawEdges.length > 5 ? 'TB' : 'LR')
-      g.setGraph({
-        rankdir,
-        marginx: 40,
-        marginy: 40,
-        nodesep: rankdir === 'LR' ? 45 : 60,
-        edgesep: 25,
-        ranksep: rankdir === 'LR' ? 85 : 60,
-      })
-      g.setDefaultEdgeLabel(() => ({}))
-
-      const nodeWidth = 140
-      const nodeHeight = 80
-      const nodeIds = new Set(rawNodes.map(n => n.id))
-
-      // 1. Identify distinct container layers
-      const layers = new Set<string>()
-      rawNodes.forEach(n => {
-        if (n.layer) layers.add(n.layer)
-      })
-      rawSections.forEach(s => {
-        if (s.layer) layers.add(s.layer)
-        else if (s.label) layers.add(s.label)
-      })
-
-      layers.forEach(layer => {
-        g.setNode(layer, { label: layer, isLayer: true })
-      })
-
-      // 2. Register nodes in graph
-      rawNodes.forEach(n => {
-        g.setNode(n.id, { width: nodeWidth, height: nodeHeight })
-        if (n.layer) {
-          g.setParent(n.id, n.layer)
-        }
-      })
-
-      // 3. Register edges with safety filter
-      rawEdges.forEach(e => {
-        if (nodeIds.has(e.from) && nodeIds.has(e.to)) {
-          g.setEdge(e.from, e.to)
-        }
-      })
-
-      // 4. Compute Dagre layout
-      const layoutFn = dagreLib?.layout || dagre?.layout
-      if (typeof layoutFn === 'function') {
-        layoutFn(g)
-      }
-
-      // 5. Calculate bounding box of all laid out nodes and layers
-      const nodePositions = new Map<string, { x: number; y: number }>()
-      let minX = Infinity
-      let minY = Infinity
-      let maxX = -Infinity
-      let maxY = -Infinity
-
-      rawNodes.forEach(n => {
-        const layoutNode = g.node(n.id)
-        if (layoutNode && layoutNode.x !== undefined && layoutNode.y !== undefined) {
-          const nx = layoutNode.x - nodeWidth / 2
-          const ny = layoutNode.y - nodeHeight / 2
-          nodePositions.set(n.id, { x: nx, y: ny })
-          minX = Math.min(minX, nx)
-          minY = Math.min(minY, ny)
-          maxX = Math.max(maxX, nx + nodeWidth)
-          maxY = Math.max(maxY, ny + nodeHeight)
-        } else {
-          nodePositions.set(n.id, { x: 100, y: 100 })
-        }
-      })
-
-      layers.forEach(layer => {
-        const layerNode = g.node(layer)
-        if (layerNode && layerNode.x !== undefined && layerNode.y !== undefined) {
-          const w = layerNode.width || 0
-          const h = layerNode.height || 0
-          const lx = layerNode.x - w / 2
-          const ly = layerNode.y - h / 2
-          minX = Math.min(minX, lx)
-          minY = Math.min(minY, ly)
-          maxX = Math.max(maxX, lx + w)
-          maxY = Math.max(maxY, ly + h)
-        }
-      })
-
-      if (!isFinite(minX)) minX = 40
-      if (!isFinite(minY)) minY = 40
-      if (!isFinite(maxX)) maxX = 1200
-      if (!isFinite(maxY)) maxY = 640
-
-      // 6. Scale and Center Diagram onto 1280x720 canvas
-      const canvasW = 1280
-      const canvasH = 720
-      const paddingX = 80
-      const paddingY = 80
-      const targetW = canvasW - paddingX * 2
-      const targetH = canvasH - paddingY * 2
-      const graphW = Math.max(1, maxX - minX)
-      const graphH = Math.max(1, maxY - minY)
-
-      const scale = Math.min(1, Math.min(targetW / graphW, targetH / graphH))
-      const finalGraphW = graphW * scale
-      const finalGraphH = graphH * scale
-      const offsetX = paddingX + (targetW - finalGraphW) / 2 - minX * scale
-      const offsetY = paddingY + (targetH - finalGraphH) / 2 - minY * scale
-
-      const diagramGroupId = uuid()
-      const finalElements: SceneElement[] = []
-
-      // 7. Create container / section boundary cards for layers
-      const transformedNodeMap = new Map<string, { x: number; y: number; width: number; height: number }>()
-
-      rawNodes.forEach(n => {
-        const rawPos = nodePositions.get(n.id) || { x: 100, y: 100 }
-        transformedNodeMap.set(n.id, {
-          x: Math.round(rawPos.x * scale + offsetX),
-          y: Math.round(rawPos.y * scale + offsetY),
-          width: Math.round(nodeWidth * scale),
-          height: Math.round(nodeHeight * scale),
-        })
-      })
-
-      layers.forEach(layerName => {
-        const childNodes = rawNodes.filter(n => n.layer === layerName)
-        if (childNodes.length === 0) return
-
-        let layerMinX = Infinity
-        let layerMinY = Infinity
-        let layerMaxX = -Infinity
-        let layerMaxY = -Infinity
-
-        childNodes.forEach(cn => {
-          const t = transformedNodeMap.get(cn.id)
-          if (t) {
-            layerMinX = Math.min(layerMinX, t.x)
-            layerMinY = Math.min(layerMinY, t.y)
-            layerMaxX = Math.max(layerMaxX, t.x + t.width)
-            layerMaxY = Math.max(layerMaxY, t.y + t.height)
-          }
-        })
-
-        if (!isFinite(layerMinX)) return
-
-        const pad = 24
-        const matchingSec = rawSections.find(s => s.layer === layerName || s.label === layerName)
-        const secElementId = matchingSec?.id || `section-${uuid().slice(0, 8)}`
-
-        finalElements.push({
-          id: secElementId,
-          type: 'section',
+      {
+        const diagramGroupId = uuid()
+        const rankdir = direction || (rawNodes.length > 8 ? 'TB' : 'LR')
+        const finalElements = await buildElkDiagramElements({
+          nodes: rawNodes,
+          edges: rawEdges,
+          sections: rawSections,
+          direction: rankdir,
           diagramGroupId,
-          position: {
-            x: Math.max(20, Math.round(layerMinX - pad)),
-            y: Math.max(20, Math.round(layerMinY - pad - 16)), // extra header room
-          },
-          size: {
-            width: Math.round(layerMaxX - layerMinX + pad * 2),
-            height: Math.round(layerMaxY - layerMinY + pad * 2 + 16),
-          },
-          rotation: 0,
-          opacity: 1,
-          zIndex: 1,
-          animation: 'fade-in',
-          animationDelay: 0,
-          content: {
-            label: matchingSec?.label || layerName,
-            backgroundColor: matchingSec?.backgroundColor || 'rgba(255, 255, 255, 0.03)',
-            borderColor: matchingSec?.borderColor || 'rgba(255, 255, 255, 0.1)',
-            borderStyle: 'dashed',
-            borderWidth: 1,
-            cornerRadius: 12,
-          } as SectionContent,
         })
-      })
-
-      // 8. Create shape elements with auto-resolved iconography
-      rawNodes.forEach(n => {
-        const transformed = transformedNodeMap.get(n.id) || {
-          x: 100, y: 100, width: Math.round(nodeWidth * scale), height: Math.round(nodeHeight * scale)
+        const activeProjectId = store.activeProjectId
+        store.pushSnapshot()
+        ctx.setState((state) => ({
+          projects: state.projects.map(project => project.id !== activeProjectId ? project : {
+            ...project,
+            slides: project.slides.map(candidate => candidate.id !== slide.id ? candidate : {
+              ...candidate,
+              elements: [
+                ...(replaceGroupId ? candidate.elements.filter(element => element.diagramGroupId !== replaceGroupId) : candidate.elements),
+                ...finalElements,
+              ],
+            }),
+            updatedAt: Date.now(),
+            synced: false,
+          }),
+        }))
+        return {
+          success: true,
+          diagramGroupId,
+          slideName: slide.name,
+          preview: `Generated ELK diagram with ${rawNodes.length} nodes, ${rawSections.length} containers, and ${rawEdges.length} routed connections.`,
         }
-
-        const resolvedIcon = resolveIconPathString(n.iconPath || n.label || n.sublabel || n.shapeType)
-        const finalShapeType = (resolvedIcon && (n.shapeType === 'rectangle' || n.shapeType === 'aws-icon' || n.shapeType === 'icon')) ? 'aws-icon' : n.shapeType
-
-        finalElements.push({
-          id: n.id,
-          type: 'shape',
-          diagramGroupId,
-          position: { x: transformed.x, y: transformed.y },
-          size: { width: transformed.width, height: transformed.height },
-          rotation: 0,
-          opacity: 1,
-          zIndex: 10,
-          animation: 'fade-in',
-          animationDelay: 0,
-          content: {
-            shapeType: finalShapeType,
-            label: n.label,
-            sublabel: n.sublabel,
-            iconPath: resolvedIcon,
-            fill: n.fill || (finalShapeType === 'aws-icon' || finalShapeType === 'gcp-icon' || finalShapeType === 'icon' ? 'transparent' : 'rgba(59, 130, 246, 0.15)'),
-            stroke: n.stroke || (finalShapeType === 'aws-icon' || finalShapeType === 'gcp-icon' || finalShapeType === 'icon' ? 'transparent' : '#3b82f6'),
-            strokeWidth: 1.5,
-            textColor: '#ffffff',
-          } as ShapeContent,
-        })
-      })
-
-      // 9. Create connector lines with dynamic direction-aware ports
-      const startPort = rankdir === 'TB' ? 'bottom' : 'right'
-      const endPort = rankdir === 'TB' ? 'top' : 'left'
-
-      rawEdges.forEach(e => {
-        if (!nodeIds.has(e.from) || !nodeIds.has(e.to)) return
-
-        finalElements.push({
-          id: uuid(),
-          type: 'line',
-          diagramGroupId,
-          position: { x: 0, y: 0 },
-          size: { width: 100, height: 100 },
-          rotation: 0,
-          opacity: 1,
-          zIndex: 5,
-          animation: 'draw',
-          animationDelay: 0,
-          content: {
-            lineType: 'elbow',
-            style: e.style || 'solid',
-            arrow: 'end',
-            color: '#93c5fd',
-            strokeWidth: 1.5,
-            label: e.label,
-            ...(e.flowAnimation ? { flowAnimation: e.flowAnimation } : {}),
-            ...(e.flowSpeed ? { flowSpeed: e.flowSpeed } : {}),
-            startConnection: { elementId: e.from, handleId: startPort },
-            endConnection: { elementId: e.to, handleId: endPort },
-          } as LineContent,
-        })
-      })
-
-      const activeProjectId = store.activeProjectId
-      const targetSlideIdx = slideIndex !== undefined ? slideIndex : store.activeSlideIndex
-      store.pushSnapshot()
-      ctx.setState((s) => ({
-        projects: s.projects.map((p) =>
-          p.id !== activeProjectId
-            ? p
-            : {
-                ...p,
-                slides: p.slides.map((sl) => {
-                  if (sl.id !== slide.id) return sl
-                  // Remove old diagram elements if iterating on existing group
-                  const filteredElements = replaceGroupId 
-                    ? sl.elements.filter(el => el.diagramGroupId !== replaceGroupId)
-                    : sl.elements
-                  return { ...sl, elements: [...filteredElements, ...finalElements] }
-                }),
-                updatedAt: Date.now(),
-              }
-        ),
-      }))
-
-      ctx.store.recalculateLines(targetSlideIdx)
-
-      return { 
-        success: true, 
-        diagramGroupId, 
-        slideName: slide.name, 
-        preview: `Generated diagram with ${rawNodes.length} nodes, ${layers.size} containers, and ${rawEdges.length} connections.` 
       }
     }
 
@@ -757,7 +626,7 @@ export async function executeDiagramTool(ctx: ToolContext, toolName: string, arg
       } = args as {
         diagramGroupId?: string
         slideIndex?: number
-        addNodes?: Array<{ id: string; shapeType: ShapeType; label?: string; sublabel?: string; iconPath?: string; layer?: string; fill?: string; stroke?: string }>
+        addNodes?: Array<{ id: string; shapeType: ShapeType; label?: string; sublabel?: string; iconPath?: string; layer?: string; parentLayer?: string; fill?: string; stroke?: string }>
         removeNodeIds?: string[]
         addEdges?: Array<{ from: string; to: string; label?: string; style?: 'solid' | 'dashed' | 'dotted'; flowAnimation?: LineFlowAnimation; flowSpeed?: LineFlowSpeed }>
         removeEdges?: Array<{ from: string; to: string }>
@@ -771,6 +640,7 @@ export async function executeDiagramTool(ctx: ToolContext, toolName: string, arg
 
       // 1. Filter existing elements
       const existingRemainingElements = slide.elements.filter((el) => {
+        if (el.diagramGroupId !== diagramGroupId) return true
         if (el.type === 'shape' && removeNodeSet.has(el.id)) return false
         if (el.type === 'line') {
           const lc = el.content as LineContent
@@ -789,7 +659,7 @@ export async function executeDiagramTool(ctx: ToolContext, toolName: string, arg
       const allActiveNodes: Array<{ id: string; shapeType: string; label?: string; sublabel?: string; iconPath?: string; layer?: string; fill?: string; stroke?: string }> = []
       
       existingRemainingElements.forEach((el) => {
-        if (el.type === 'shape') {
+        if (el.diagramGroupId === diagramGroupId && el.type === 'shape') {
           const sc = el.content as ShapeContent
           allActiveNodes.push({
             id: el.id,
@@ -797,6 +667,7 @@ export async function executeDiagramTool(ctx: ToolContext, toolName: string, arg
             label: sc.label,
             sublabel: sc.sublabel,
             iconPath: sc.iconPath,
+            layer: sc.layer,
             fill: sc.fill,
             stroke: sc.stroke,
           })
@@ -816,257 +687,61 @@ export async function executeDiagramTool(ctx: ToolContext, toolName: string, arg
         return { success: false, error: 'No active nodes remaining in patched diagram.' }
       }
 
-      // 3. Build compound Dagre graph for clean layout
-      const g = new dagre.graphlib.Graph({ compound: true })
-      g.setGraph({ rankdir: 'LR', nodesep: 50, ranksep: 80, marginx: 20, marginy: 20 })
-      g.setDefaultEdgeLabel(() => ({}))
-
-      const nodeWidth = 140
-      const nodeHeight = 80
-
-      const layers = new Set<string>()
-      allActiveNodes.forEach((n) => {
-        if (n.layer) layers.add(n.layer)
-      })
-      layers.forEach((layerName) => {
-        g.setNode(layerName, { label: layerName, clusterNode: true })
-      })
-
-      allActiveNodes.forEach((n) => {
-        g.setNode(n.id, { width: nodeWidth, height: nodeHeight, label: n.label || n.id })
-        if (n.layer) g.setParent(n.id, n.layer)
-      })
-
-      // Collect existing edges + new edges
-      const activeEdges: Array<{
-        from: string;
-        to: string;
-        label?: string;
-        style?: 'solid' | 'dashed' | 'dotted';
-        flowAnimation?: LineFlowAnimation;
-        flowSpeed?: LineFlowSpeed;
-      }> = []
-
-      existingRemainingElements.forEach((el) => {
-        if (el.type === 'line') {
-          const lc = el.content as LineContent
-          const from = lc.startConnection?.elementId
-          const to = lc.endConnection?.elementId
+      {
+        const elkEdges: ElkEdgeLayoutInput[] = []
+        existingRemainingElements.forEach(element => {
+          if (element.diagramGroupId !== diagramGroupId || element.type !== 'line') return
+          const line = element.content as LineContent
+          const from = line.startConnection?.elementId
+          const to = line.endConnection?.elementId
           if (from && to && existingIdSet.has(from) && existingIdSet.has(to)) {
-            activeEdges.push({
-              from,
-              to,
-              label: lc.label,
-              style: lc.style as any,
-              flowAnimation: lc.flowAnimation,
-              flowSpeed: lc.flowSpeed,
-            })
-          }
-        }
-      })
-
-      addEdges.forEach(ae => {
-        if (existingIdSet.has(ae.from) && existingIdSet.has(ae.to)) {
-          activeEdges.push(ae)
-        }
-      })
-
-      activeEdges.forEach((e) => {
-        if (g.hasNode(e.from) && g.hasNode(e.to)) {
-          g.setEdge(e.from, e.to)
-        }
-      })
-
-      dagre.layout(g)
-
-      // 4. Calculate bounding box & normalize
-      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
-      const nodePositions = new Map<string, { x: number; y: number }>()
-
-      allActiveNodes.forEach((n) => {
-        const layoutNode = g.node(n.id)
-        if (layoutNode && layoutNode.x !== undefined && layoutNode.y !== undefined) {
-          const nx = layoutNode.x - nodeWidth / 2
-          const ny = layoutNode.y - nodeHeight / 2
-          nodePositions.set(n.id, { x: nx, y: ny })
-          minX = Math.min(minX, nx)
-          minY = Math.min(minY, ny)
-          maxX = Math.max(maxX, nx + nodeWidth)
-          maxY = Math.max(maxY, ny + nodeHeight)
-        }
-      })
-
-      const canvasW = 1280
-      const canvasH = 720
-      const paddingX = 80
-      const paddingY = 80
-      const targetW = canvasW - paddingX * 2
-      const targetH = canvasH - paddingY * 2
-      const graphW = Math.max(1, maxX - minX)
-      const graphH = Math.max(1, maxY - minY)
-
-      const scale = Math.min(1, Math.min(targetW / graphW, targetH / graphH))
-      const finalGraphW = graphW * scale
-      const finalGraphH = graphH * scale
-      const offsetX = paddingX + (targetW - finalGraphW) / 2 - minX * scale
-      const offsetY = paddingY + (targetH - finalGraphH) / 2 - minY * scale
-
-      const transformedNodeMap = new Map<string, { x: number; y: number; width: number; height: number }>()
-      allActiveNodes.forEach((n) => {
-        const rawPos = nodePositions.get(n.id) || { x: 100, y: 100 }
-        transformedNodeMap.set(n.id, {
-          x: Math.round(rawPos.x * scale + offsetX),
-          y: Math.round(rawPos.y * scale + offsetY),
-          width: Math.round(nodeWidth * scale),
-          height: Math.round(nodeHeight * scale),
-        })
-      })
-
-      // 5. Construct rebuilt elements
-      const finalElements: SceneElement[] = []
-
-      // Non-diagram elements (e.g. titles) are kept untouched
-      slide.elements.forEach(el => {
-        if (el.type !== 'shape' && el.type !== 'line' && el.type !== 'section') {
-          finalElements.push(el)
-        }
-      })
-
-      // Container Sections (zIndex: 1)
-      layers.forEach((layerName) => {
-        const childNodes = allActiveNodes.filter((n) => n.layer === layerName)
-        if (childNodes.length === 0) return
-
-        let layerMinX = Infinity, layerMinY = Infinity, layerMaxX = -Infinity, layerMaxY = -Infinity
-        childNodes.forEach((cn) => {
-          const t = transformedNodeMap.get(cn.id)
-          if (t) {
-            layerMinX = Math.min(layerMinX, t.x)
-            layerMinY = Math.min(layerMinY, t.y)
-            layerMaxX = Math.max(layerMaxX, t.x + t.width)
-            layerMaxY = Math.max(layerMaxY, t.y + t.height)
+            elkEdges.push({ from, to, label: line.label, style: line.style, flowAnimation: line.flowAnimation, flowSpeed: line.flowSpeed })
           }
         })
-
-        const pad = 24
-        finalElements.push({
-          id: `section-${uuid().slice(0, 8)}`,
-          type: 'section',
-          diagramGroupId,
-          position: {
-            x: Math.max(20, Math.round(layerMinX - pad)),
-            y: Math.max(20, Math.round(layerMinY - pad - 16)),
-          },
-          size: {
-            width: Math.round(layerMaxX - layerMinX + pad * 2),
-            height: Math.round(layerMaxY - layerMinY + pad * 2 + 16),
-          },
-          rotation: 0,
-          opacity: 1,
-          zIndex: 1,
-          animation: 'fade-in',
-          animationDelay: 0.1,
-          content: {
-            label: layerName,
-            backgroundColor: 'rgba(255, 255, 255, 0.04)',
-            borderColor: 'rgba(255, 255, 255, 0.15)',
-            borderStyle: 'dashed',
-            borderWidth: 1,
-            cornerRadius: 12,
-          } as SectionContent,
+        addEdges.forEach(edge => {
+          if (existingIdSet.has(edge.from) && existingIdSet.has(edge.to)) elkEdges.push(edge)
         })
-      })
-
-      // Shapes (zIndex: 2)
-      allActiveNodes.forEach((n, idx) => {
-        const t = transformedNodeMap.get(n.id) || { x: 100, y: 100, width: 140, height: 80 }
-        const resolvedIcon = resolveIconPathString(n.iconPath || n.label || n.sublabel || n.shapeType)
-        const finalShapeType = (resolvedIcon && (n.shapeType === 'rectangle' || n.shapeType === 'aws-icon' || n.shapeType === 'icon')) ? 'aws-icon' : n.shapeType
-
-        const isIcon = finalShapeType === 'aws-icon' || finalShapeType === 'gcp-icon' || finalShapeType === 'icon'
-        const nodeFill = n.fill || (isIcon ? 'transparent' : 'rgba(59, 130, 246, 0.25)')
-        const nodeStroke = n.stroke || (isIcon ? 'transparent' : '#60a5fa')
-
-        finalElements.push({
-          id: n.id,
-          type: 'shape',
+        const existingSections: DiagramSectionInput[] = existingRemainingElements
+          .filter(element => element.diagramGroupId === diagramGroupId && element.type === 'section')
+          .map(element => {
+            const section = element.content as SectionContent
+            return {
+              id: element.id,
+              label: section.label ?? 'Group',
+              layer: section.label,
+              backgroundColor: section.backgroundColor,
+              borderColor: section.borderColor,
+            }
+          })
+        const nextElements = await buildElkDiagramElements({
+          nodes: allActiveNodes as ElkNodeLayoutInput[],
+          edges: elkEdges,
+          sections: existingSections,
+          direction: 'LR',
           diagramGroupId,
-          position: { x: t.x, y: t.y },
-          size: { width: t.width, height: t.height },
-          rotation: 0,
-          opacity: 1,
-          zIndex: 2,
-          animation: 'fade-in',
-          animationDelay: 0.1 + idx * 0.05,
-          content: {
-            shapeType: finalShapeType as any,
-            label: n.label,
-            sublabel: n.sublabel,
-            iconPath: resolvedIcon,
-            fill: nodeFill,
-            stroke: nodeStroke,
-            backgroundColor: nodeFill,
-            borderColor: nodeStroke,
-            borderWidth: 1.5,
-            textColor: '#ffffff',
-            cornerRadius: 8,
-          } as ShapeContent,
         })
-      })
-
-      // Connector Lines (zIndex: 3)
-      activeEdges.forEach((e, idx) => {
-        finalElements.push({
-          id: `line-${uuid().slice(0, 8)}`,
-          type: 'line',
+        const activeProjectId = store.activeProjectId
+        store.pushSnapshot()
+        ctx.setState(state => ({
+          projects: state.projects.map(project => project.id !== activeProjectId ? project : {
+            ...project,
+            slides: project.slides.map(candidate => candidate.id !== slide.id ? candidate : {
+              ...candidate,
+              elements: [
+                ...candidate.elements.filter(element => element.diagramGroupId !== diagramGroupId),
+                ...nextElements,
+              ],
+            }),
+            updatedAt: Date.now(),
+            synced: false,
+          }),
+        }))
+        return {
+          success: true,
           diagramGroupId,
-          position: { x: 0, y: 0 },
-          size: { width: 100, height: 100 },
-          rotation: 0,
-          opacity: 1,
-          zIndex: 3,
-          animation: 'draw',
-          animationDelay: 0.2 + idx * 0.08,
-          content: {
-            lineType: 'elbow',
-            style: e.style || 'solid',
-            arrow: 'end',
-            color: '#93c5fd',
-            strokeWidth: 1.5,
-            label: e.label,
-            ...(e.flowAnimation ? { flowAnimation: e.flowAnimation } : {}),
-            ...(e.flowSpeed ? { flowSpeed: e.flowSpeed } : {}),
-            startConnection: { elementId: e.from, handleId: 'right' },
-            endConnection: { elementId: e.to, handleId: 'left' },
-          } as LineContent,
-        })
-      })
-
-      const activeProjectId = store.activeProjectId
-      const targetSlideIdx = slideIndex !== undefined ? slideIndex : store.activeSlideIndex
-      store.pushSnapshot()
-      ctx.setState((s) => ({
-        projects: s.projects.map((p) =>
-          p.id !== activeProjectId
-            ? p
-            : {
-                ...p,
-                slides: p.slides.map((sl) => {
-                  if (sl.id !== slide.id) return sl
-                  return { ...sl, elements: finalElements }
-                }),
-                updatedAt: Date.now(),
-              }
-        ),
-      }))
-
-      ctx.store.recalculateLines(targetSlideIdx)
-
-      return {
-        success: true,
-        diagramGroupId,
-        slideName: slide.name,
-        message: `Patched diagram on ${slide.name}: ${addNodes.length} nodes added, ${removeNodeIds.length} nodes removed, total ${allActiveNodes.length} nodes active.`,
+          slideName: slide.name,
+          message: `Patched ELK diagram: ${addNodes.length} nodes added, ${removeNodeIds.length} removed, ${allActiveNodes.length} active.`,
+        }
       }
     }
 

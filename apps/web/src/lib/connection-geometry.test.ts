@@ -165,6 +165,20 @@ describe('connection-geometry and snap helpers', () => {
     expect((updatedFree.content as LineContent).customPath).toBe('M 0 0 L 50 50')
   })
 
+  it('drops stored ELK waypoints when a connected node moves', () => {
+    const shapeA = makeShape('shape-a', 100, 100, 100, 80)
+    const shapeBMoved = makeShape('shape-b', 520, 240, 100, 80)
+    const line = makeConnectedLine('line-1', 'shape-a', 'shape-b')
+    line.content = {
+      ...(line.content as LineContent),
+      routedPoints: [{ x: 200, y: 140 }, { x: 300, y: 140 }, { x: 400, y: 140 }],
+    }
+
+    const next = recalcLinesOnSlide([shapeA, shapeBMoved, line])
+    const updated = next.find(element => element.id === 'line-1')!
+    expect((updated.content as LineContent).routedPoints).toBeUndefined()
+  })
+
   it('live-updates connected arrow during silent updateElementsBatch drags', () => {
     useEditorStore.getState().updateElementsBatch(
       [{ id: 'shape-b', changes: { position: { x: 520, y: 220 } } }],
