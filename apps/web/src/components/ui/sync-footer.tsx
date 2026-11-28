@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { CloudCheck, RefreshCw } from 'lucide-react'
 import { useLocation } from '@tanstack/react-router'
 import { useIsMobile } from '@/hooks/use-media-query'
+import { useOnlineStatus } from '@/hooks/use-online-status'
 
 /**
  * SyncFooter — Minimalist status bar for background synchronization.
@@ -15,6 +16,7 @@ export function SyncFooter() {
   const isChatOpen = useEditorStore((s) => s.isChatOpen)
   const chatPanelWidth = useEditorStore((s) => s.chatPanelWidth)
   const isMobile = useIsMobile()
+  const isOnline = useOnlineStatus()
   const location = useLocation()
 
   const isProject = location.pathname.startsWith('/p')
@@ -46,10 +48,15 @@ export function SyncFooter() {
             key="error"
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
+            title={syncError}
             className="flex items-center gap-2 text-[10px] text-red-400 font-semibold bg-(--ms-bg-surface) border border-(--ms-border) rounded-full px-3 py-1.5 shadow-lg"
           >
             <div className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" />
-            <span>Sync failed (Offline)</span>
+            <span>
+              {syncError.includes('schema is out of date')
+                ? 'Database update required'
+                : isOnline ? 'Sync failed' : 'Sync failed (Offline)'}
+            </span>
           </motion.div>
         ) : (
           <motion.div

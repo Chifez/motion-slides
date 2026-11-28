@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { getRequest } from '@tanstack/react-start/server'
 import { uuid } from '../uuid'
 import type { Project } from '@motionslides/shared'
+import { getDatabaseErrorMessage, isDatabaseSchemaError } from '../db/errors'
 
 
 const projectSchema = z.object({
@@ -128,12 +129,12 @@ export const syncProjectsAction = createServerFn({ method: 'POST' })
 
       return { success: conflicts.length === 0 && errors.length === 0, count: synced.length, synced, conflicts, errors }
     } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : String(error)
+      const errorMessage = getDatabaseErrorMessage(error)
       console.error('Sync error:', errorMessage)
       // Check if this was a security failure (e.g. tried to update a project they don't own/have key for)
       // Note: onConflictDoUpdate silently fails to update if WHERE isn't met.
       // We'd need to check rows affected to be 100% sure, but for now we'll return success.
-      return { success: false, error: errorMessage, code: 'SYNC_ERROR' }
+      return { success: false, error: errorMessage, code: isDatabaseSchemaError(error) ? 'SCHEMA_OUT_OF_DATE' : 'SYNC_ERROR' }
     }
   })
 
@@ -219,7 +220,7 @@ export const listRemoteProjectsAction = createServerFn({ method: 'GET' })
       return results as unknown as Project[]
     } catch (err) {
       console.error('Failed to list remote projects:', err)
-      return []
+      throw new Error(getDatabaseErrorMessage(err))
     }
   })
 
