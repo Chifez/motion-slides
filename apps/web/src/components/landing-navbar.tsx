@@ -8,6 +8,7 @@ const NAV_LINKS = [
   { label: 'Code & Git', href: '#code-git' },
   { label: 'Export', href: '#export' },
   { label: 'Compare', href: '#compare' },
+  { label: 'Docs', href: '/docs', route: true },
 ] as const
 
 export function LandingNavbar() {
@@ -23,13 +24,23 @@ export function LandingNavbar() {
           className="hidden md:flex items-center gap-[28px] text-[13px] font-medium text-zinc-400"
         >
           {NAV_LINKS.map((item) => (
-            <a
-              key={item.href}
-              href={item.href}
-              className="hover:text-zinc-100 transition-colors duration-150 no-underline"
-            >
-              {item.label}
-            </a>
+            'route' in item && item.route ? (
+              <Link
+                key={item.href}
+                to="/docs"
+                className="hover:text-zinc-100 transition-colors duration-150 no-underline"
+              >
+                {item.label}
+              </Link>
+            ) : (
+              <a
+                key={item.href}
+                href={item.href}
+                className="hover:text-zinc-100 transition-colors duration-150 no-underline"
+              >
+                {item.label}
+              </a>
+            )
           ))}
         </nav>
 

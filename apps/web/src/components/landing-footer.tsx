@@ -12,7 +12,7 @@ const FOOTER_LINKS = {
   ],
   Resources: [
     { label: 'GitHub', href: 'https://github.com/Chifez/motion-slides', external: true },
-    { label: 'Documentation', href: 'https://github.com/Chifez/motion-slides', external: true },
+    { label: 'Documentation', href: '/docs', isRoute: true },
     { label: 'Changelog', href: 'https://github.com/Chifez/motion-slides/releases', external: true },
     { label: 'Issues', href: 'https://github.com/Chifez/motion-slides/issues', external: true },
   ],
@@ -73,7 +73,7 @@ export function LandingFooter() {
                   <li key={link.label}>
                     {'isRoute' in link && link.isRoute ? (
                       <Link
-                        to={link.href as '/dashboard' | '/privacy'}
+                        to={link.href as '/dashboard' | '/privacy' | '/docs'}
                         className="text-[13px] text-zinc-400 hover:text-zinc-100 transition-colors duration-150 no-underline inline-flex items-center gap-[4px]"
                       >
                         {link.label}
