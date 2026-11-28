@@ -8,6 +8,7 @@ import { useFullscreen } from '@/hooks/use-fullscreen'
 import { useAutoHide } from '@/hooks/use-auto-hide'
 import { getCanvasDimensions, type TimedCaption } from '@motionslides/shared'
 import { normalizeTransitionDurationMs } from '@/lib/motion-engine'
+import { getSlideBackgroundStyle } from '@/lib/canvas-background'
 import { MotionStage } from './motion-stage'
 import { PresentationControls } from './presentation/presentation-controls'
 import { usePermissions } from '@/context/permission-context'
@@ -489,15 +490,7 @@ export function PresentationOverlay() {
           height: canvasH,
           transform: `translate(-50%, -50%) scale(${scale})`,
           transformOrigin: 'center center',
-          backgroundColor: (slide.background || '#0a0a0a').startsWith('url')
-            ? 'transparent'
-            : (slide.background || '#0a0a0a'),
-          backgroundImage: (slide.background || '#0a0a0a').startsWith('url')
-            ? slide.background
-            : 'none',
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-          backgroundRepeat: 'no-repeat',
+          ...getSlideBackgroundStyle(slide.background),
         }}
       >
         <MotionStage

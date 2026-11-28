@@ -1,6 +1,6 @@
-import { memo } from 'react'
 import { Handle, Position, type NodeProps, type Node } from '@xyflow/react'
 import type { Slide } from '@motionslides/shared'
+import { getSlideBackgroundStyle } from '@/lib/canvas-background'
 
 type SlideNodeData = {
   slide: Slide
@@ -10,7 +10,7 @@ type SlideNodeData = {
 
 type SlideNodeType = Node<SlideNodeData, 'slideNode'>
 
-function SlideNodeComponent({ data, selected }: NodeProps<SlideNodeType>) {
+export function SlideNode({ data, selected }: NodeProps<SlideNodeType>) {
   const { slide, index, isActive } = data
 
   return (
@@ -22,7 +22,7 @@ function SlideNodeComponent({ data, selected }: NodeProps<SlideNodeType>) {
     >
       <div
         className="w-full aspect-video flex items-center justify-center relative"
-        style={{ background: slide.background || '#0a0a0a' }}
+        style={getSlideBackgroundStyle(slide.background)}
       >
         <span className="absolute top-1.5 left-2 text-[9px] text-white/30 font-semibold">{index + 1}</span>
         <div className="text-[10px] text-neutral-600">
@@ -51,5 +51,3 @@ function SlideNodeComponent({ data, selected }: NodeProps<SlideNodeType>) {
     </div>
   )
 }
-
-export const SlideNode = memo(SlideNodeComponent)

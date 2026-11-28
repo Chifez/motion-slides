@@ -4,6 +4,7 @@ import { MotionStage } from '@/components/editor/motion-stage'
 import { getCanvasDimensions } from '@motionslides/shared'
 import { PermissionProvider } from '@/context/permission-context'
 import type { AccessControl } from '@/hooks/use-access-control'
+import { getSlideBackgroundStyle } from '@/lib/canvas-background'
 
 export const Route = createFileRoute('/export-view')({
   component: ExportView,
@@ -60,7 +61,7 @@ function ExportView() {
           width:    '100vw',
           height:   '100vh',
           overflow: 'hidden',
-          background: activeSlide.background || '#0a0a0a',
+          ...getSlideBackgroundStyle(activeSlide.background),
           transform: 'none',
           zoom:      1,
           display: 'flex',

@@ -5,6 +5,7 @@ import { ConnectionAnchors } from './bounding-box'
 import { AlignmentGuides } from './alignment-guides'
 import { CanvasSpotlightOverlay } from './elements/canvas-spotlight-overlay'
 import { PRCommentsOverlay } from './git/pr-comments-overlay'
+import { getSlideBackgroundStyle } from '@/lib/canvas-background'
 
 interface LassoRect { x1: number; y1: number; x2: number; y2: number }
 
@@ -43,11 +44,7 @@ export function CanvasBoard({
                 left: 0,
                 width: canvasW,
                 height: canvasH,
-                backgroundColor: slideBackground.startsWith('url') ? 'transparent' : slideBackground,
-                backgroundImage: slideBackground.startsWith('url') ? slideBackground : 'none',
-                backgroundSize: 'cover',
-                backgroundPosition: 'center',
-                backgroundRepeat: 'no-repeat',
+                ...getSlideBackgroundStyle(slideBackground),
                 transform: `translate(${translateX}px, ${translateY}px) scale(${scale * zoom})`,
                 transformOrigin: 'top left',
             }}

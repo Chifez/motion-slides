@@ -7,6 +7,7 @@ import { useEditorStore } from '@/store/editor-store'
 import { ElementRenderer } from './element-renderer'
 import { getCanvasDimensions } from '@motionslides/shared'
 import { cubicBezierToArray, normalizeTransitionDurationMs } from '@/lib/motion-engine'
+import { getSlideBackgroundStyle } from '@/lib/canvas-background'
 import { CanvasSpotlightOverlay } from './elements/canvas-spotlight-overlay'
 import { Info } from 'lucide-react'
 import { HotspotCard } from './elements/hotspot-card'
@@ -153,11 +154,7 @@ export function MotionStage({ slide, previousSlide, settings, activeTransition, 
             top: 0,
             width: canvasW,
             height: canvasH,
-            backgroundColor: (previousSlide.background || '#0a0a0a').startsWith('url') ? 'transparent' : (previousSlide.background || '#0a0a0a'),
-            backgroundImage: (previousSlide.background || '#0a0a0a').startsWith('url') ? previousSlide.background : 'none',
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-            backgroundRepeat: 'no-repeat',
+            ...getSlideBackgroundStyle(previousSlide.background),
             transformStyle: animationType === 'flip' ? 'preserve-3d' : undefined,
             backfaceVisibility: animationType === 'flip' ? 'hidden' : undefined,
           }}
@@ -185,11 +182,7 @@ export function MotionStage({ slide, previousSlide, settings, activeTransition, 
             top: 0,
             width: canvasW,
             height: canvasH,
-            backgroundColor: (slide.background || '#0a0a0a').startsWith('url') ? 'transparent' : (slide.background || '#0a0a0a'),
-            backgroundImage: (slide.background || '#0a0a0a').startsWith('url') ? slide.background : 'none',
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-            backgroundRepeat: 'no-repeat',
+            ...getSlideBackgroundStyle(slide.background),
             transformStyle: animationType === 'flip' ? 'preserve-3d' : undefined,
             backfaceVisibility: animationType === 'flip' ? 'hidden' : undefined,
           }}
