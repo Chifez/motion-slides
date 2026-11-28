@@ -46,6 +46,11 @@ export interface TextContent {
   color: string
   align: 'left' | 'center' | 'right'
   listStyle?: 'none' | 'bullet' | 'numbered'
+  lineHeight?: number | string
+  letterSpacing?: string
+  badge?: boolean
+  badgeVariant?: 'subtle' | 'outline' | 'pill'
+  textGradient?: string
 }
 
 export type CodeLineTone = 'added' | 'removed' | 'changed'
@@ -148,6 +153,13 @@ export interface ShapeContent {
   isCluster?: boolean
   clusterCount?: number
   stackDirection?: 'right' | 'down' | 'behind'
+  cornerRadius?: number
+  glass?: boolean
+  backdropBlur?: number
+  accentBar?: 'top' | 'left' | 'none'
+  accentColor?: string
+  shadow?: 'none' | 'sm' | 'md' | 'lg' | 'glow'
+  layer?: string
 }
 
 /**
@@ -214,6 +226,7 @@ export interface LineContent {
   flowSpeed?: LineFlowSpeed
   /** For AI-generated semantic routing paths */
   customPath?: string
+  routedPoints?: Position[]
 }
 
 export type AnimationType = 'fade-in' | 'slide-up' | 'slide-left' | 'zoom-in' | 'pop' | 'draw' | 'none'
