@@ -43,6 +43,8 @@ const config = defineConfig({
             VITE_EXPORT_SERVER_URL: 'https://motionslides-export.fly.dev',
             VITE_FORCE_TOUR: 'false',
             DEFAULT_TOKEN_QUOTA: '100000',
+            EMAIL_PROVIDER: 'resend',
+            EMAIL_FROM: 'MotionSlides <auth@motionslides.app>',
           },
         },
       },
