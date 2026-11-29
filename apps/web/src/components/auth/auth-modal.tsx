@@ -18,6 +18,7 @@ export type AuthMode = 'login' | 'signup' | 'forgot-password'
  */
 export function AuthModal({ isOpen, onClose }: AuthModalProps) {
   const [mode, setMode] = useState<AuthMode>('login')
+  const lastUsedLoginMethod = authClient.getLastUsedLoginMethod()
   const checkSession = useEditorStore((s) => s.checkSession)
   const syncProjects = useEditorStore((s) => s.syncProjects)
 
@@ -148,7 +149,10 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
             )}
 
             <div className="space-y-1">
-              <label className="text-xs font-medium text-(--ms-text-muted) ml-1">Email Address</label>
+              <div className="ml-1 flex items-center gap-2">
+                <label className="text-xs font-medium text-(--ms-text-muted)">Email Address</label>
+                {lastUsedLoginMethod === 'email' && <LastUsedPill />}
+              </div>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-(--ms-text-muted) opacity-40" size={18} />
                 <input
@@ -218,19 +222,21 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
                 <button
                   onClick={() => handleSocialSignIn('github')}
                   type="button"
-                  className="w-full bg-(--ms-bg-base) hover:bg-(--ms-bg-elevated) border border-(--ms-border) text-(--ms-text-primary) font-medium py-2.5 rounded-xl transition flex items-center justify-center gap-2 cursor-pointer"
+                  className="relative w-full bg-(--ms-bg-base) hover:bg-(--ms-bg-elevated) border border-(--ms-border) text-(--ms-text-primary) font-medium py-2.5 rounded-xl transition flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Github size={16} />
                   <span className="text-sm">GitHub</span>
+                  {lastUsedLoginMethod === 'github' && <LastUsedPill floating />}
                 </button>
 
                 <button
                   onClick={() => handleSocialSignIn('google')}
                   type="button"
-                  className="w-full bg-(--ms-bg-base) hover:bg-(--ms-bg-elevated) border border-(--ms-border) text-(--ms-text-primary) font-medium py-2.5 rounded-xl transition flex items-center justify-center gap-2 cursor-pointer"
+                  className="relative w-full bg-(--ms-bg-base) hover:bg-(--ms-bg-elevated) border border-(--ms-border) text-(--ms-text-primary) font-medium py-2.5 rounded-xl transition flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Chrome size={16} />
                   <span className="text-sm">Google</span>
+                  {lastUsedLoginMethod === 'google' && <LastUsedPill floating />}
                 </button>
               </div>
             </div>
@@ -272,6 +278,16 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
         </div>
       </motion.div>
     </div>
+  )
+}
+
+function LastUsedPill({ floating = false }: { floating?: boolean }) {
+  return (
+    <span
+      className={`${floating ? 'absolute -top-2 right-2' : ''} rounded-full border border-blue-400/30 bg-blue-500/10 px-1.5 py-0.5 text-[9px] font-semibold leading-none text-blue-300`}
+    >
+      Last used
+    </span>
   )
 }
 

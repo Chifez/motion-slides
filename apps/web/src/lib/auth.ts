@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { createAuthMiddleware, APIError } from "better-auth/api";
+import { lastLoginMethod } from "better-auth/plugins";
 import { db, withDbRetry } from "./db";
 import * as schema from "./db/schema";
 import { sendTransactionalEmail } from "./email.server";
@@ -73,7 +74,7 @@ const envOrigins = (process.env.BETTER_AUTH_TRUSTED_ORIGINS || "")
 
 export const auth = betterAuth({
   secret: process.env.BETTER_AUTH_SECRET || process.env.ENCRYPTION_KEY,
-  plugins: [tanstackStartCookies()],
+  plugins: [tanstackStartCookies(), lastLoginMethod()],
   baseURL: defaultAuthUrl,
   trustedOrigins: [
     "http://localhost:3000",
