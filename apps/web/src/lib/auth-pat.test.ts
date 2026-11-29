@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/db', () => ({
+  withDbRetry: (operation: () => Promise<unknown>) => operation(),
   db: {
     query: {
       apiKeys: {

@@ -4,7 +4,7 @@ import type { Project } from '@motionslides/shared'
 import { hasRequiredScope, PatAuthError, type PatScope, type VerifiedPatContext } from '@/lib/auth-pat'
 import { applyExternalAgentOperations, type ExternalOperation } from '@/lib/agent/server-runner'
 import { agentToolSchemas, type AgentToolName } from '@/lib/agent/tools'
-import { db } from '@/lib/db'
+import { db, withDbRetry } from '@/lib/db'
 import { projectCommits, projects } from '@/lib/db/schema'
 import { uuid } from '@/lib/uuid'
 
@@ -109,7 +109,7 @@ async function listProjects(context: VerifiedPatContext) {
   const where = context.projectIds?.length
     ? and(eq(projects.ownerId, context.userId), inArray(projects.id, context.projectIds))
     : eq(projects.ownerId, context.userId)
-  const rows = await db.query.projects.findMany({ where })
+  const rows = await withDbRetry(() => db.query.projects.findMany({ where }))
   return {
     projects: rows.map(row => ({
       id: row.id,

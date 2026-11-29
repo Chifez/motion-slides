@@ -2,7 +2,7 @@ import crypto from 'node:crypto'
 import { and, eq, isNull, or } from 'drizzle-orm'
 import { z } from 'zod'
 import { hasRequiredScope, isPatProjectAllowed, PatAuthError, verifyPatBearer, type VerifiedPatContext } from '@/lib/auth-pat'
-import { db } from '@/lib/db'
+import { db, withDbRetry } from '@/lib/db'
 import { oauthAuthCodes, oauthClients, oauthTokens, type PatScope } from '@/lib/db/schema'
 import { uuid } from '@/lib/uuid'
 
@@ -470,7 +470,9 @@ export async function verifyMcpBearer(
   }
 
   const suppliedHash = hashOAuthSecret(token)
-  const row = await db.query.oauthTokens.findFirst({ where: eq(oauthTokens.accessTokenHash, suppliedHash) })
+  const row = await withDbRetry(() => db.query.oauthTokens.findFirst({
+    where: eq(oauthTokens.accessTokenHash, suppliedHash),
+  }))
   if (!row || !timingSafeHexEqual(row.accessTokenHash, suppliedHash)) {
     throw new PatAuthError('PAT_UNAUTHORIZED', 401, 'Invalid OAuth access token.')
   }
@@ -492,9 +494,13 @@ export async function verifyMcpBearer(
     throw new PatAuthError('PAT_PROJECT_FORBIDDEN', 403, 'This token cannot access the requested project.')
   }
 
-  await db.update(oauthTokens)
-    .set({ lastUsedAt: new Date() })
-    .where(eq(oauthTokens.id, row.id))
+  try {
+    await withDbRetry(() => db.update(oauthTokens)
+      .set({ lastUsedAt: new Date() })
+      .where(eq(oauthTokens.id, row.id)))
+  } catch (error) {
+    console.warn('Failed to update OAuth token last-used time:', error)
+  }
 
   return {
     apiKeyId: row.id,

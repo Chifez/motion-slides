@@ -1,6 +1,7 @@
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import * as schema from './schema'
+import { isTransientDatabaseError } from './errors'
 
 const connectionString = process.env.DATABASE_URL
 
@@ -32,14 +33,7 @@ export async function withDbRetry<T>(fn: () => Promise<T>, maxRetries = 1): Prom
     } catch (err: unknown) {
       attempt++
       const msg = (err as Error)?.message || String(err)
-      const code = (err as { code?: string })?.code
-      const isSocketError =
-        code === 'ECONNRESET' ||
-        code === 'EPIPE' ||
-        msg.includes('Connection terminated') ||
-        msg.includes('socket') ||
-        msg.includes('closed')
-      if (attempt <= maxRetries && isSocketError) {
+      if (attempt <= maxRetries && isTransientDatabaseError(err)) {
         console.warn(`Database socket error on attempt ${attempt}, retrying...`, msg)
         continue
       }

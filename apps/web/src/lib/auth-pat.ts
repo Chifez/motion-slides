@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import { eq } from 'drizzle-orm'
-import { db } from '@/lib/db'
+import { db, withDbRetry } from '@/lib/db'
 import { apiKeys } from '@/lib/db/schema'
 
 export type PatScope = 'read' | 'propose' | 'write'
@@ -58,7 +58,7 @@ export async function verifyPatBearer(
   }
 
   const suppliedHash = hashPatToken(token)
-  const row = await db.query.apiKeys.findFirst({ where: eq(apiKeys.keyHash, suppliedHash) })
+  const row = await withDbRetry(() => db.query.apiKeys.findFirst({ where: eq(apiKeys.keyHash, suppliedHash) }))
   if (!row) throw new PatAuthError('PAT_UNAUTHORIZED', 401, 'Invalid bearer token.')
 
   const expected = Buffer.from(row.keyHash, 'hex')
@@ -76,9 +76,13 @@ export async function verifyPatBearer(
     throw new PatAuthError('PAT_PROJECT_FORBIDDEN', 403, 'This token cannot access the requested project.')
   }
 
-  await db.update(apiKeys)
-    .set({ lastUsedAt: new Date() })
-    .where(eq(apiKeys.id, row.id))
+  try {
+    await withDbRetry(() => db.update(apiKeys)
+      .set({ lastUsedAt: new Date() })
+      .where(eq(apiKeys.id, row.id)))
+  } catch (error) {
+    console.warn('Failed to update PAT last-used time:', error)
+  }
 
   return {
     apiKeyId: row.id,

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { PatAuthError, type PatScope } from '@/lib/auth-pat'
 import { ExternalAgentError } from '@/lib/agent/server-runner'
 import { buildMcpArtDirectionPrompt } from '@/lib/agent/prompts/art-direction'
+import { isTransientDatabaseError } from '@/lib/db/errors'
 import { buildWwwAuthenticateHeader, resolvePublicOrigin, verifyMcpBearer } from '@/lib/mcp/oauth'
 import {
   jsonRpcError,
@@ -220,8 +221,18 @@ export async function handleMcpPost(request: Request): Promise<Response> {
     if (error instanceof z.ZodError) {
       return jsonResponse(jsonRpcError(rpcId, -32602, error.message), 200)
     }
+    if (isTransientDatabaseError(error)) {
+      return jsonResponse(jsonRpcError(
+        rpcId,
+        -32000,
+        'MotionSlides temporarily lost its database connection. Please retry the tool call.',
+      ), 200)
+    }
     const message = error instanceof Error ? error.message : 'MCP request failed.'
-    return jsonResponse(jsonRpcError(rpcId, -32602, message), 200)
+    const safeMessage = message.startsWith('Failed query:')
+      ? 'MotionSlides could not complete the database request.'
+      : message
+    return jsonResponse(jsonRpcError(rpcId, -32602, safeMessage), 200)
   }
 }
 

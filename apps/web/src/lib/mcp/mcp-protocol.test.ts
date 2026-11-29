@@ -34,6 +34,7 @@ vi.mock('@/lib/mcp/oauth', async (importOriginal) => {
 })
 
 vi.mock('@/lib/db', () => ({
+  withDbRetry: (operation: () => Promise<unknown>) => operation(),
   db: {
     query: {
       projects: {
@@ -261,6 +262,25 @@ describe('MCP protocol registry and handler', () => {
       activeSlideIndex: 0,
       expectedRevision: 3,
     }))
+  })
+
+  it('does not expose database queries or parameters in MCP errors', async () => {
+    const queryError = new Error('Failed query: select accessTokenHash params: secret-hash') as Error & { cause?: unknown }
+    queryError.cause = { code: 'CONNECTION_CLOSED', message: 'write CONNECTION_CLOSED' }
+    mocks.findManyProjects.mockRejectedValueOnce(queryError)
+
+    const response = await postMcp({
+      jsonrpc: '2.0',
+      id: 9,
+      method: 'tools/call',
+      params: { name: 'list_projects', arguments: {} },
+    })
+    const body = await response.json()
+
+    expect(body.error.code).toBe(-32000)
+    expect(body.error.message).toContain('temporarily lost its database connection')
+    expect(JSON.stringify(body)).not.toContain('secret-hash')
+    expect(JSON.stringify(body)).not.toContain('select accessTokenHash')
   })
 
   it('enforces PAT/OAuth scopes/allowlists with WWW-Authenticate and surfaces REVISION_CONFLICT as MCP isError', async () => {

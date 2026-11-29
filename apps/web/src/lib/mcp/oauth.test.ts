@@ -50,7 +50,10 @@ vi.mock('@/lib/db', async () => {
   }
   mocks.transaction.mockImplementation(async (callback: (tx: typeof db) => unknown) => callback(db))
   void oauthClients
-  return { db }
+  return {
+    db,
+    withDbRetry: (operation: () => Promise<unknown>) => operation(),
+  }
 })
 
 import {

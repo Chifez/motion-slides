@@ -1,4 +1,22 @@
 const SCHEMA_ERROR_CODES = new Set(['42703', '42P01'])
+const TRANSIENT_CONNECTION_CODES = new Set([
+  'CONNECTION_CLOSED',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'EPIPE',
+  'ETIMEDOUT',
+  '57P01', // admin shutdown
+  '57P02', // crash shutdown
+  '57P03', // cannot connect now
+])
+const TRANSIENT_CONNECTION_MESSAGES = [
+  'connection closed',
+  'connection terminated',
+  'connection timeout',
+  'connect timeout',
+  'network error',
+  'socket',
+]
 
 interface ErrorMetadata {
   code?: unknown
@@ -28,6 +46,23 @@ export function getDatabaseErrorCode(error: unknown): string | undefined {
 export function isDatabaseSchemaError(error: unknown): boolean {
   const code = getDatabaseErrorCode(error)
   return Boolean(code && SCHEMA_ERROR_CODES.has(code))
+}
+
+export function isTransientDatabaseError(error: unknown): boolean {
+  let current: unknown = error
+  const visited = new Set<unknown>()
+
+  while (current && !visited.has(current)) {
+    visited.add(current)
+    const metadata = errorMetadata(current)
+    if (!metadata) return false
+    if (typeof metadata.code === 'string' && TRANSIENT_CONNECTION_CODES.has(metadata.code)) return true
+    const message = typeof metadata.message === 'string' ? metadata.message.toLowerCase() : ''
+    if (TRANSIENT_CONNECTION_MESSAGES.some(fragment => message.includes(fragment))) return true
+    current = metadata.cause
+  }
+
+  return false
 }
 
 export function getDatabaseErrorMessage(error: unknown): string {

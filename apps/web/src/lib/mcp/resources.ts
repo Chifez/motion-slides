@@ -1,7 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import type { Project, SceneElement } from '@motionslides/shared'
 import type { VerifiedPatContext } from '@/lib/auth-pat'
-import { db } from '@/lib/db'
+import { db, withDbRetry } from '@/lib/db'
 import { projects } from '@/lib/db/schema'
 
 function allowedWhere(context: VerifiedPatContext) {
@@ -11,7 +11,7 @@ function allowedWhere(context: VerifiedPatContext) {
 }
 
 export async function listAccessibleProjects(context: VerifiedPatContext) {
-  const rows = await db.query.projects.findMany({ where: allowedWhere(context) })
+  const rows = await withDbRetry(() => db.query.projects.findMany({ where: allowedWhere(context) }))
   return rows.map(row => ({
     id: row.id,
     name: row.name,
@@ -24,7 +24,9 @@ export async function listAccessibleProjects(context: VerifiedPatContext) {
 
 async function loadProject(context: VerifiedPatContext, projectId: string) {
   if (context.projectIds && !context.projectIds.includes(projectId)) throw new Error('Project is outside this token allowlist.')
-  const row = await db.query.projects.findFirst({ where: and(eq(projects.id, projectId), eq(projects.ownerId, context.userId)) })
+  const row = await withDbRetry(() => db.query.projects.findFirst({
+    where: and(eq(projects.id, projectId), eq(projects.ownerId, context.userId)),
+  }))
   if (!row) throw new Error('Project not found.')
   return row
 }
