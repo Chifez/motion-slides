@@ -3,12 +3,8 @@ import { Github } from 'lucide-react'
 import { Logo } from '@/components/ui/logo'
 
 const NAV_LINKS = [
-  { label: 'Capabilities', href: '#capabilities' },
-  { label: 'Copilot', href: '#copilot' },
+  { label: 'Product', href: '#capabilities' },
   { label: 'MCP', href: '#mcp' },
-  { label: 'Code & Git', href: '#code-git' },
-  { label: 'Export', href: '#export' },
-  { label: 'Compare', href: '#compare' },
   { label: 'Docs', href: '/docs', route: true },
 ] as const
 
@@ -22,7 +18,7 @@ export function LandingNavbar() {
 
         <nav
           aria-label="Primary"
-          className="hidden md:flex items-center gap-[28px] text-[13px] font-medium text-zinc-400"
+          className="hidden md:flex items-center gap-[32px] text-[13px] font-medium text-zinc-400"
         >
           {NAV_LINKS.map((item) => (
             'route' in item && item.route ? (
