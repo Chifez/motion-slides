@@ -200,7 +200,10 @@ export async function handleMcpPost(request: Request): Promise<Response> {
     if (error instanceof PatAuthError) {
       const extraHeaders: Record<string, string> = {}
       if (error.status === 401) {
-        extraHeaders['WWW-Authenticate'] = buildWwwAuthenticateHeader(request)
+        extraHeaders['WWW-Authenticate'] = buildWwwAuthenticateHeader(
+          request,
+          request.headers.has('authorization') ? { error: 'invalid_token' } : undefined,
+        )
       } else if (error.status === 403 && error.code === 'PAT_FORBIDDEN') {
         extraHeaders['WWW-Authenticate'] = buildWwwAuthenticateHeader(request, {
           error: 'insufficient_scope',

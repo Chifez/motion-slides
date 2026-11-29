@@ -76,10 +76,9 @@ export async function verifyPatBearer(
     throw new PatAuthError('PAT_PROJECT_FORBIDDEN', 403, 'This token cannot access the requested project.')
   }
 
-  void db.update(apiKeys)
+  await db.update(apiKeys)
     .set({ lastUsedAt: new Date() })
     .where(eq(apiKeys.id, row.id))
-    .catch((error: unknown) => console.error('Failed to update PAT last-used time:', error))
 
   return {
     apiKeyId: row.id,

@@ -150,6 +150,19 @@ describe('MCP protocol registry and handler', () => {
     }))
     expect(unauthPost.status).toBe(401)
     expect(unauthPost.headers.get('WWW-Authenticate')).toContain('resource_metadata="http://localhost/.well-known/oauth-protected-resource/api/mcp"')
+    expect(unauthPost.headers.get('WWW-Authenticate')).not.toContain('error="invalid_token"')
+
+    mocks.authContext = null
+    const invalidTokenPost = await postMcp({ jsonrpc: '2.0', id: 0, method: 'initialize' })
+    expect(invalidTokenPost.status).toBe(401)
+    expect(invalidTokenPost.headers.get('WWW-Authenticate')).toContain('error="invalid_token"')
+    mocks.authContext = {
+      apiKeyId: 'key-1',
+      keyName: 'Test Agent',
+      userId: 'user-1',
+      scopes: ['read', 'propose', 'write'],
+      projectIds: null,
+    }
 
     const unauthGet = await handleMcpGet(new Request('http://localhost/api/mcp', { method: 'GET' }))
     expect(unauthGet.status).toBe(401)

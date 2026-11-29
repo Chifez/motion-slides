@@ -492,10 +492,9 @@ export async function verifyMcpBearer(
     throw new PatAuthError('PAT_PROJECT_FORBIDDEN', 403, 'This token cannot access the requested project.')
   }
 
-  void db.update(oauthTokens)
+  await db.update(oauthTokens)
     .set({ lastUsedAt: new Date() })
     .where(eq(oauthTokens.id, row.id))
-    .catch((error: unknown) => console.error('Failed to update OAuth token last-used time:', error))
 
   return {
     apiKeyId: row.id,
