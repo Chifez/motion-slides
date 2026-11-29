@@ -194,7 +194,7 @@ export function LandingExportOffline() {
         {/* Right: Narrative */}
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-zinc-500 mb-[12px]">
-            04 / DELIVERY &amp; EXPORT
+            05 / DELIVERY &amp; EXPORT
           </p>
           <h2 className="text-[clamp(28px,4vw,44px)] font-semibold tracking-[-0.03em] leading-[1.08] text-white mb-[16px]">
             Local-first editing. Frame-accurate video export.

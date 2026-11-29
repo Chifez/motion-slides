@@ -8,6 +8,7 @@ import { LandingShowcase } from '@/components/marketing/landing-showcase'
 import { LandingPillars } from '@/components/marketing/landing-pillars'
 import { LandingGitDiffFeature } from '@/components/marketing/landing-git-diff-feature'
 import { LandingAIStudioFeature } from '@/components/marketing/landing-ai-studio-feature'
+import { LandingMcpFeature } from '@/components/marketing/landing-mcp-feature'
 import { LandingComparison } from '@/components/marketing/landing-comparison'
 import { LandingExportOffline } from '@/components/marketing/landing-export-offline'
 
@@ -123,6 +124,12 @@ function LandingPage() {
 
       <div className="relative z-10">
         <LandingAIStudioFeature />
+      </div>
+
+      <SectionDivider />
+
+      <div className="relative z-10">
+        <LandingMcpFeature />
       </div>
 
       <SectionDivider />

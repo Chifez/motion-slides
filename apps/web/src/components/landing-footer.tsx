@@ -6,6 +6,7 @@ const FOOTER_LINKS = {
   Product: [
     { label: 'Capabilities', href: '#capabilities' },
     { label: 'AI Copilot', href: '#copilot' },
+    { label: 'Remote MCP Server', href: '#mcp' },
     { label: 'Code & Git', href: '#code-git' },
     { label: 'Export & Delivery', href: '#export' },
     { label: 'Compare', href: '#compare' },

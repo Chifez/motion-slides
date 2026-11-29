@@ -88,7 +88,7 @@ export function LandingGitDiffFeature() {
         {/* Text column */}
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-zinc-500 mb-[12px]">
-            03 / CODE &amp; VERSION CONTROL
+            04 / CODE &amp; VERSION CONTROL
           </p>
           <h2 className="text-[clamp(28px,4vw,44px)] font-semibold tracking-[-0.03em] leading-[1.08] text-white mb-[16px]">
             Morph code token by token. Branch decks like Git.

@@ -5,6 +5,7 @@ import { Logo } from '@/components/ui/logo'
 const NAV_LINKS = [
   { label: 'Capabilities', href: '#capabilities' },
   { label: 'Copilot', href: '#copilot' },
+  { label: 'MCP', href: '#mcp' },
   { label: 'Code & Git', href: '#code-git' },
   { label: 'Export', href: '#export' },
   { label: 'Compare', href: '#compare' },
