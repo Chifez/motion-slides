@@ -1,6 +1,6 @@
-import ELK from 'elkjs/lib/elk.bundled.js'
 import type { ElkExtendedEdge, ElkNode, ElkPoint, ElkPort } from 'elkjs/lib/elk-api'
 import type { LineFlowAnimation, LineFlowSpeed, ShapeType } from '@motionslides/shared'
+import { getElkLayoutEngine } from './elk-runtime'
 
 export interface ElkNodeLayoutInput {
   id: string
@@ -45,7 +45,6 @@ export interface DiagramLayoutResult {
   scale: number
 }
 
-const elk = new ELK()
 const LAYER_PREFIX = '__layer__:'
 
 export function estimateNodeDimensions(node: ElkNodeLayoutInput): { width: number; height: number } {
@@ -214,6 +213,7 @@ export async function layoutDiagramWithElk(input: {
     }
   })
 
+  const elk = await getElkLayoutEngine()
   const laidOut = await elk.layout(root)
   const canvasWidth = input.canvasWidth ?? 1280
   const canvasHeight = input.canvasHeight ?? 720
