@@ -317,4 +317,41 @@ describe('MCP OAuth 2.1, PKCE, and DCR', () => {
     )
     expect(patCtx.keyName).toBe('CLI PAT')
   })
+
+  it('returns sanitized OAuth JSON errors instead of throwing on database failures', async () => {
+    const transientErr = Object.assign(new Error('Failed query: select * from oauth_clients'), {
+      cause: { code: 'CONNECTION_DESTROYED', message: 'write CONNECTION_DESTROYED' },
+    })
+    mocks.findClient.mockRejectedValueOnce(transientErr)
+
+    const tokenRes = await handleOAuthToken(new Request('https://motionslides.app/api/oauth/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        client_id: 'ms_client_1',
+        refresh_token: 'ms_refresh_test',
+      }).toString(),
+    }))
+    expect(tokenRes.status).toBe(503)
+    const tokenBody = await tokenRes.json()
+    expect(tokenBody.error).toBe('temporarily_unavailable')
+    expect(JSON.stringify(tokenBody)).not.toContain('oauth_clients')
+
+    mocks.insertValues.mockRejectedValueOnce(Object.assign(new Error('Failed query: insert oauth_clients'), {
+      cause: { code: '53300', message: 'too many connections' },
+    }))
+    const regRes = await handleOAuthRegister(new Request('https://motionslides.app/api/oauth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_name: 'Claude.ai',
+        redirect_uris: ['https://claude.ai/api/mcp/auth_callback'],
+      }),
+    }))
+    expect(regRes.status).toBe(500)
+    const regBody = await regRes.json()
+    expect(regBody.error).toBe('server_error')
+    expect(JSON.stringify(regBody)).not.toContain('oauth_clients')
+  })
 })

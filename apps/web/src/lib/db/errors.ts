@@ -17,11 +17,15 @@ const TRANSIENT_CONNECTION_MESSAGES = [
   'connection terminated',
   'connection timeout',
   'connect timeout',
+  'cannot perform i/o',
+  'broken pipe',
+  'unexpected eof',
   'network error',
   'socket',
 ]
 
 interface ErrorMetadata {
+  name?: unknown
   code?: unknown
   message?: unknown
   cause?: unknown
@@ -62,6 +66,24 @@ export function isTransientDatabaseError(error: unknown): boolean {
     if (typeof metadata.code === 'string' && TRANSIENT_CONNECTION_CODES.has(metadata.code)) return true
     const message = typeof metadata.message === 'string' ? metadata.message.toLowerCase() : ''
     if (TRANSIENT_CONNECTION_MESSAGES.some(fragment => message.includes(fragment))) return true
+    current = metadata.cause
+  }
+
+  return false
+}
+
+export function isDatabaseError(error: unknown): boolean {
+  if (isTransientDatabaseError(error)) return true
+  if (getDatabaseErrorCode(error)) return true
+
+  let current: unknown = error
+  const visited = new Set<unknown>()
+  while (current && !visited.has(current)) {
+    visited.add(current)
+    const metadata = errorMetadata(current)
+    if (!metadata) return false
+    if (metadata.name === 'PostgresError' || metadata.name === 'DrizzleQueryError') return true
+    if (typeof metadata.message === 'string' && metadata.message.startsWith('Failed query:')) return true
     current = metadata.cause
   }
 

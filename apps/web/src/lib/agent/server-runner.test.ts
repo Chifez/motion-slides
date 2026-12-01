@@ -26,7 +26,10 @@ vi.mock('@/lib/db', () => {
     transaction: mocks.transaction,
   }
   mocks.transaction.mockImplementation(async (callback: (transaction: typeof transactionDb) => unknown) => callback(transactionDb))
-  return { db }
+  return {
+    db,
+    withDbRetry: (operation: () => Promise<unknown>) => operation(),
+  }
 })
 
 vi.mock('@/lib/agent/tools', () => ({

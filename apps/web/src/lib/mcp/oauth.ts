@@ -3,6 +3,7 @@ import { and, eq, isNull, or } from 'drizzle-orm'
 import { z } from 'zod'
 import { hasRequiredScope, isPatProjectAllowed, PatAuthError, verifyPatBearer, type VerifiedPatContext } from '@/lib/auth-pat'
 import { db, withDbRetry } from '@/lib/db'
+import { getDatabaseErrorCode, isTransientDatabaseError } from '@/lib/db/errors'
 import { oauthAuthCodes, oauthClients, oauthTokens, type PatScope } from '@/lib/db/schema'
 import { uuid } from '@/lib/uuid'
 
@@ -31,6 +32,25 @@ function oauthJsonResponse(body: unknown, status = 200, noStore = false) {
 
 function oauthErrorResponse(error: string, errorDescription: string, status = 400) {
   return oauthJsonResponse({ error, error_description: errorDescription }, status, true)
+}
+
+function oauthDatabaseErrorResponse(request: Request, operation: string, error: unknown): Response {
+  const transient = isTransientDatabaseError(error)
+  const databaseCode = getDatabaseErrorCode(error) ?? (transient ? 'TRANSIENT_DATABASE_ERROR' : 'UNKNOWN_DATABASE_ERROR')
+  const cfRay = request.headers.get('cf-ray') ?? undefined
+  console.error(`OAuth ${operation} database request failed.`, { databaseCode, cfRay, transient })
+  if (transient) {
+    return oauthErrorResponse(
+      'temporarily_unavailable',
+      'MotionSlides temporarily lost its database connection. Please retry.',
+      503,
+    )
+  }
+  return oauthErrorResponse(
+    'server_error',
+    'MotionSlides could not complete the OAuth request.',
+    500,
+  )
 }
 
 export function resolvePublicOrigin(request: Request): string {
@@ -185,17 +205,21 @@ export async function handleOAuthRegister(request: Request): Promise<Response> {
   const rawSecret = isConfidential ? `ms_secret_${crypto.randomBytes(24).toString('base64url')}` : null
   const issuedAt = Math.floor(Date.now() / 1000)
 
-  await db.insert(oauthClients).values({
-    id: clientId,
-    clientName: parsed.data.client_name,
-    clientUri: parsed.data.client_uri ?? null,
-    redirectUris: parsed.data.redirect_uris,
-    grantTypes: parsed.data.grant_types,
-    responseTypes: parsed.data.response_types,
-    tokenEndpointAuthMethod: parsed.data.token_endpoint_auth_method,
-    clientSecretHash: rawSecret ? hashOAuthSecret(rawSecret) : null,
-    scope: parsed.data.scope,
-  })
+  try {
+    await db.insert(oauthClients).values({
+      id: clientId,
+      clientName: parsed.data.client_name,
+      clientUri: parsed.data.client_uri ?? null,
+      redirectUris: parsed.data.redirect_uris,
+      grantTypes: parsed.data.grant_types,
+      responseTypes: parsed.data.response_types,
+      tokenEndpointAuthMethod: parsed.data.token_endpoint_auth_method,
+      clientSecretHash: rawSecret ? hashOAuthSecret(rawSecret) : null,
+      scope: parsed.data.scope,
+    })
+  } catch (error) {
+    return oauthDatabaseErrorResponse(request, 'register', error)
+  }
 
   return oauthJsonResponse({
     client_id: clientId,
@@ -249,7 +273,7 @@ function decodeBasicCredentials(request: Request): { clientId?: string; clientSe
 }
 
 async function authenticateOAuthClient(clientId: string, suppliedSecret: string | undefined) {
-  const client = await db.query.oauthClients.findFirst({ where: eq(oauthClients.id, clientId) })
+  const client = await withDbRetry(() => db.query.oauthClients.findFirst({ where: eq(oauthClients.id, clientId) }))
   if (!client) return null
   if (client.tokenEndpointAuthMethod !== 'none') {
     if (!suppliedSecret || !client.clientSecretHash) return null
@@ -290,143 +314,147 @@ export async function handleOAuthToken(request: Request): Promise<Response> {
     return oauthErrorResponse('invalid_client', 'client_id is required.', 401)
   }
 
-  const client = await authenticateOAuthClient(clientId, clientSecret)
-  if (!client) {
-    return oauthErrorResponse('invalid_client', 'Client authentication failed.', 401)
-  }
-
-  const origin = resolvePublicOrigin(request)
-  const canonicalResource = normalizeResourceUri(`${origin}/api/mcp`)
-
-  if (params.grant_type === 'authorization_code') {
-    const code = params.code
-    const redirectUri = params.redirect_uri
-    const codeVerifier = params.code_verifier
-    if (!code || !redirectUri || !codeVerifier) {
-      return oauthErrorResponse('invalid_request', 'code, redirect_uri, and code_verifier are required.', 400)
+  try {
+    const client = await authenticateOAuthClient(clientId, clientSecret)
+    if (!client) {
+      return oauthErrorResponse('invalid_client', 'Client authentication failed.', 401)
     }
 
-    const codeHash = hashOAuthSecret(code)
-    const consumed = await db.update(oauthAuthCodes)
-      .set({ usedAt: new Date() })
-      .where(and(eq(oauthAuthCodes.codeHash, codeHash), isNull(oauthAuthCodes.usedAt)))
-      .returning()
+    const origin = resolvePublicOrigin(request)
+    const canonicalResource = normalizeResourceUri(`${origin}/api/mcp`)
 
-    const authCode = consumed[0]
-    if (!authCode || authCode.clientId !== client.id || authCode.redirectUri !== redirectUri || authCode.expiresAt <= new Date()) {
-      return oauthErrorResponse('invalid_grant', 'Authorization code is invalid or expired.', 400)
-    }
-
-    if (!verifyPkceS256(codeVerifier, authCode.codeChallenge)) {
-      return oauthErrorResponse('invalid_grant', 'PKCE code_verifier verification failed.', 400)
-    }
-
-    if (params.resource) {
-      try {
-        const suppliedResource = normalizeResourceUri(params.resource)
-        const expectedResource = authCode.resource ? normalizeResourceUri(authCode.resource) : canonicalResource
-        if (suppliedResource !== expectedResource) {
-          return oauthErrorResponse('invalid_target', 'Resource does not match the authorized MCP endpoint.', 400)
-        }
-      } catch {
-        return oauthErrorResponse('invalid_target', 'Invalid resource URI.', 400)
+    if (params.grant_type === 'authorization_code') {
+      const code = params.code
+      const redirectUri = params.redirect_uri
+      const codeVerifier = params.code_verifier
+      if (!code || !redirectUri || !codeVerifier) {
+        return oauthErrorResponse('invalid_request', 'code, redirect_uri, and code_verifier are required.', 400)
       }
-    }
 
-    const issued = issueTokenPair()
-    await db.insert(oauthTokens).values({
-      id: uuid(),
-      clientId: client.id,
-      clientName: client.clientName,
-      userId: authCode.userId,
-      accessTokenHash: issued.accessTokenHash,
-      refreshTokenHash: issued.refreshTokenHash,
-      scopes: authCode.scopes,
-      projectIds: authCode.projectIds,
-      resource: authCode.resource ?? canonicalResource,
-      expiresAt: issued.expiresAt,
-      refreshExpiresAt: issued.refreshExpiresAt,
-    })
+      const codeHash = hashOAuthSecret(code)
+      const consumed = await db.update(oauthAuthCodes)
+        .set({ usedAt: new Date() })
+        .where(and(eq(oauthAuthCodes.codeHash, codeHash), isNull(oauthAuthCodes.usedAt)))
+        .returning()
 
-    return oauthJsonResponse({
-      access_token: issued.accessToken,
-      token_type: 'Bearer',
-      expires_in: ACCESS_TOKEN_TTL_SECONDS,
-      refresh_token: issued.refreshToken,
-      scope: authCode.scopes.join(' '),
-    }, 200, true)
-  }
-
-  if (params.grant_type === 'refresh_token') {
-    const refreshToken = params.refresh_token
-    if (!refreshToken) {
-      return oauthErrorResponse('invalid_request', 'refresh_token is required.', 400)
-    }
-
-    const existing = await db.query.oauthTokens.findFirst({
-      where: eq(oauthTokens.refreshTokenHash, hashOAuthSecret(refreshToken)),
-    })
-
-    if (
-      !existing ||
-      existing.clientId !== client.id ||
-      existing.revokedAt ||
-      !existing.refreshExpiresAt ||
-      existing.refreshExpiresAt <= new Date()
-    ) {
-      return oauthErrorResponse('invalid_grant', 'Refresh token is invalid or expired.', 400)
-    }
-
-    if (params.resource) {
-      try {
-        const suppliedResource = normalizeResourceUri(params.resource)
-        const expectedResource = existing.resource ? normalizeResourceUri(existing.resource) : canonicalResource
-        if (suppliedResource !== expectedResource) {
-          return oauthErrorResponse('invalid_target', 'Resource does not match the authorized MCP endpoint.', 400)
-        }
-      } catch {
-        return oauthErrorResponse('invalid_target', 'Invalid resource URI.', 400)
+      const authCode = consumed[0]
+      if (!authCode || authCode.clientId !== client.id || authCode.redirectUri !== redirectUri || authCode.expiresAt <= new Date()) {
+        return oauthErrorResponse('invalid_grant', 'Authorization code is invalid or expired.', 400)
       }
-    }
 
-    const issued = issueTokenPair()
-    const rotated = await db.transaction(async (transaction) => {
-      const revoked = await transaction.update(oauthTokens)
-        .set({ revokedAt: new Date() })
-        .where(and(eq(oauthTokens.id, existing.id), isNull(oauthTokens.revokedAt)))
-        .returning({ id: oauthTokens.id })
-      if (!revoked[0]) return false
+      if (!verifyPkceS256(codeVerifier, authCode.codeChallenge)) {
+        return oauthErrorResponse('invalid_grant', 'PKCE code_verifier verification failed.', 400)
+      }
 
-      await transaction.insert(oauthTokens).values({
+      if (params.resource) {
+        try {
+          const suppliedResource = normalizeResourceUri(params.resource)
+          const expectedResource = authCode.resource ? normalizeResourceUri(authCode.resource) : canonicalResource
+          if (suppliedResource !== expectedResource) {
+            return oauthErrorResponse('invalid_target', 'Resource does not match the authorized MCP endpoint.', 400)
+          }
+        } catch {
+          return oauthErrorResponse('invalid_target', 'Invalid resource URI.', 400)
+        }
+      }
+
+      const issued = issueTokenPair()
+      await db.insert(oauthTokens).values({
         id: uuid(),
         clientId: client.id,
-        clientName: existing.clientName,
-        userId: existing.userId,
+        clientName: client.clientName,
+        userId: authCode.userId,
         accessTokenHash: issued.accessTokenHash,
         refreshTokenHash: issued.refreshTokenHash,
-        scopes: existing.scopes,
-        projectIds: existing.projectIds,
-        resource: existing.resource ?? canonicalResource,
+        scopes: authCode.scopes,
+        projectIds: authCode.projectIds,
+        resource: authCode.resource ?? canonicalResource,
         expiresAt: issued.expiresAt,
         refreshExpiresAt: issued.refreshExpiresAt,
       })
-      return true
-    })
 
-    if (!rotated) {
-      return oauthErrorResponse('invalid_grant', 'Refresh token has already been used.', 400)
+      return oauthJsonResponse({
+        access_token: issued.accessToken,
+        token_type: 'Bearer',
+        expires_in: ACCESS_TOKEN_TTL_SECONDS,
+        refresh_token: issued.refreshToken,
+        scope: authCode.scopes.join(' '),
+      }, 200, true)
     }
 
-    return oauthJsonResponse({
-      access_token: issued.accessToken,
-      token_type: 'Bearer',
-      expires_in: ACCESS_TOKEN_TTL_SECONDS,
-      refresh_token: issued.refreshToken,
-      scope: existing.scopes.join(' '),
-    }, 200, true)
-  }
+    if (params.grant_type === 'refresh_token') {
+      const refreshToken = params.refresh_token
+      if (!refreshToken) {
+        return oauthErrorResponse('invalid_request', 'refresh_token is required.', 400)
+      }
 
-  return oauthErrorResponse('unsupported_grant_type', `Unsupported grant_type: ${params.grant_type ?? 'missing'}`, 400)
+      const existing = await withDbRetry(() => db.query.oauthTokens.findFirst({
+        where: eq(oauthTokens.refreshTokenHash, hashOAuthSecret(refreshToken)),
+      }))
+
+      if (
+        !existing ||
+        existing.clientId !== client.id ||
+        existing.revokedAt ||
+        !existing.refreshExpiresAt ||
+        existing.refreshExpiresAt <= new Date()
+      ) {
+        return oauthErrorResponse('invalid_grant', 'Refresh token is invalid or expired.', 400)
+      }
+
+      if (params.resource) {
+        try {
+          const suppliedResource = normalizeResourceUri(params.resource)
+          const expectedResource = existing.resource ? normalizeResourceUri(existing.resource) : canonicalResource
+          if (suppliedResource !== expectedResource) {
+            return oauthErrorResponse('invalid_target', 'Resource does not match the authorized MCP endpoint.', 400)
+          }
+        } catch {
+          return oauthErrorResponse('invalid_target', 'Invalid resource URI.', 400)
+        }
+      }
+
+      const issued = issueTokenPair()
+      const rotated = await db.transaction(async (transaction) => {
+        const revoked = await transaction.update(oauthTokens)
+          .set({ revokedAt: new Date() })
+          .where(and(eq(oauthTokens.id, existing.id), isNull(oauthTokens.revokedAt)))
+          .returning({ id: oauthTokens.id })
+        if (!revoked[0]) return false
+
+        await transaction.insert(oauthTokens).values({
+          id: uuid(),
+          clientId: client.id,
+          clientName: existing.clientName,
+          userId: existing.userId,
+          accessTokenHash: issued.accessTokenHash,
+          refreshTokenHash: issued.refreshTokenHash,
+          scopes: existing.scopes,
+          projectIds: existing.projectIds,
+          resource: existing.resource ?? canonicalResource,
+          expiresAt: issued.expiresAt,
+          refreshExpiresAt: issued.refreshExpiresAt,
+        })
+        return true
+      })
+
+      if (!rotated) {
+        return oauthErrorResponse('invalid_grant', 'Refresh token has already been used.', 400)
+      }
+
+      return oauthJsonResponse({
+        access_token: issued.accessToken,
+        token_type: 'Bearer',
+        expires_in: ACCESS_TOKEN_TTL_SECONDS,
+        refresh_token: issued.refreshToken,
+        scope: existing.scopes.join(' '),
+      }, 200, true)
+    }
+
+    return oauthErrorResponse('unsupported_grant_type', `Unsupported grant_type: ${params.grant_type ?? 'missing'}`, 400)
+  } catch (error) {
+    return oauthDatabaseErrorResponse(request, 'token', error)
+  }
 }
 
 export async function handleOAuthRevoke(request: Request): Promise<Response> {
@@ -443,9 +471,13 @@ export async function handleOAuthRevoke(request: Request): Promise<Response> {
   }
 
   const tokenHash = hashOAuthSecret(token)
-  await db.update(oauthTokens)
-    .set({ revokedAt: new Date() })
-    .where(or(eq(oauthTokens.accessTokenHash, tokenHash), eq(oauthTokens.refreshTokenHash, tokenHash)))
+  try {
+    await withDbRetry(() => db.update(oauthTokens)
+      .set({ revokedAt: new Date() })
+      .where(or(eq(oauthTokens.accessTokenHash, tokenHash), eq(oauthTokens.refreshTokenHash, tokenHash))))
+  } catch (error) {
+    return oauthDatabaseErrorResponse(request, 'revoke', error)
+  }
 
   return oauthJsonResponse({}, 200, true)
 }

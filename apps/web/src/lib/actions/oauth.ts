@@ -4,7 +4,7 @@ import { getRequest } from '@tanstack/react-start/server'
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { auth } from '@/lib/auth'
-import { db } from '@/lib/db'
+import { db, withDbRetry } from '@/lib/db'
 import { oauthAuthCodes, oauthClients, oauthTokens, projects, type PatScope } from '@/lib/db/schema'
 import { hashOAuthSecret, normalizeResourceUri, parseRequestedScopes, resolvePublicOrigin } from '@/lib/mcp/oauth'
 
@@ -75,7 +75,7 @@ export const getOAuthConsentRequestAction = createServerFn({ method: 'GET' })
   .handler(async ({ data }) => {
     const request = getRequest()
     const client = data.client_id
-      ? await db.query.oauthClients.findFirst({ where: eq(oauthClients.id, data.client_id) })
+      ? await withDbRetry(() => db.query.oauthClients.findFirst({ where: eq(oauthClients.id, data.client_id) }))
       : undefined
     const check = validateAuthorizationTarget(request, client, data)
     if (!check.valid || !client) {
@@ -84,9 +84,9 @@ export const getOAuthConsentRequestAction = createServerFn({ method: 'GET' })
 
     const session = await auth.api.getSession({ headers: request.headers })
     const ownedProjects = session?.user
-      ? await db.select({ id: projects.id, name: projects.name })
+      ? await withDbRetry(() => db.select({ id: projects.id, name: projects.name })
           .from(projects)
-          .where(eq(projects.ownerId, session.user.id))
+          .where(eq(projects.ownerId, session.user.id)))
       : []
 
     let redirectHost = client.redirectUris[0] ?? data.redirect_uri
@@ -118,7 +118,7 @@ export const approveOAuthConsentAction = createServerFn({ method: 'POST' })
     const session = await auth.api.getSession({ headers: request.headers })
     if (!session?.user) throw new Error('Unauthorized: Please sign in first.')
 
-    const client = await db.query.oauthClients.findFirst({ where: eq(oauthClients.id, data.client_id) })
+    const client = await withDbRetry(() => db.query.oauthClients.findFirst({ where: eq(oauthClients.id, data.client_id) }))
     const check = validateAuthorizationTarget(request, client, data)
     if (!check.valid || !client) {
       throw new Error(check.valid ? 'Unknown client.' : check.error)
@@ -126,10 +126,10 @@ export const approveOAuthConsentAction = createServerFn({ method: 'POST' })
 
     const projectIds = data.projectIds ?? null
     if (projectIds) {
-      const owned = await db.select({ id: projects.id }).from(projects).where(and(
+      const owned = await withDbRetry(() => db.select({ id: projects.id }).from(projects).where(and(
         eq(projects.ownerId, session.user.id),
         inArray(projects.id, projectIds),
-      ))
+      )))
       if (owned.length !== new Set(projectIds).size) {
         throw new Error('One or more selected projects are not owned by your account.')
       }
@@ -162,7 +162,7 @@ export const listOAuthConnectionsAction = createServerFn({ method: 'GET' })
     const session = await auth.api.getSession({ headers: request.headers })
     if (!session?.user) throw new Error('Unauthorized')
 
-    return db.select({
+    return withDbRetry(() => db.select({
       id: oauthTokens.id,
       clientId: oauthTokens.clientId,
       clientName: oauthTokens.clientName,
@@ -176,7 +176,7 @@ export const listOAuthConnectionsAction = createServerFn({ method: 'GET' })
     })
       .from(oauthTokens)
       .where(eq(oauthTokens.userId, session.user.id))
-      .orderBy(desc(oauthTokens.createdAt))
+      .orderBy(desc(oauthTokens.createdAt)))
   })
 
 export const revokeOAuthConnectionAction = createServerFn({ method: 'POST' })
@@ -186,9 +186,9 @@ export const revokeOAuthConnectionAction = createServerFn({ method: 'POST' })
     const session = await auth.api.getSession({ headers: request.headers })
     if (!session?.user) throw new Error('Unauthorized')
 
-    await db.update(oauthTokens)
+    await withDbRetry(() => db.update(oauthTokens)
       .set({ revokedAt: new Date() })
-      .where(and(eq(oauthTokens.id, tokenId), eq(oauthTokens.userId, session.user.id)))
+      .where(and(eq(oauthTokens.id, tokenId), eq(oauthTokens.userId, session.user.id))))
 
     return { success: true }
   })

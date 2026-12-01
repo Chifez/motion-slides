@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import type { Project } from '@motionslides/shared'
 import { applyAgentTool, agentToolSchemas, type AgentToolName } from '@/lib/agent/tools'
-import { db } from '@/lib/db'
+import { db, withDbRetry } from '@/lib/db'
 import { projectCommits, projectSuggestions, projects } from '@/lib/db/schema'
 import { uuid } from '@/lib/uuid'
 
@@ -55,9 +55,10 @@ function rowToProject(row: typeof projects.$inferSelect): Project {
 }
 
 export async function applyExternalAgentOperations(input: RunExternalAgentInput) {
-  const projectRow = await db.query.projects.findFirst({ where: eq(projects.id, input.projectId) })
+  const projectRow = await withDbRetry(() => db.query.projects.findFirst({
+    where: and(eq(projects.id, input.projectId), eq(projects.ownerId, input.userId)),
+  }))
   if (!projectRow) throw new ExternalAgentError('NOT_FOUND', 'Project not found.')
-  if (projectRow.ownerId !== input.userId) throw new ExternalAgentError('FORBIDDEN', 'Project is not owned by this token user.')
   if (input.expectedRevision !== undefined && projectRow.revision !== input.expectedRevision) {
     throw new ExternalAgentError('REVISION_CONFLICT', 'The project revision changed.', {
       expectedRevision: input.expectedRevision,
