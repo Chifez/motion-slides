@@ -2,13 +2,13 @@ import ELK from 'elkjs/lib/elk.bundled.js'
 
 type ElkLayoutEngine = InstanceType<typeof ELK>
 
-let enginePromise: Promise<ElkLayoutEngine> | undefined
+let readyEngine: ElkLayoutEngine | undefined
 
 async function initializeEngine(): Promise<ElkLayoutEngine> {
   // elk.bundled uses a timer-backed in-process worker. Constructing it while a
   // Cloudflare module is being evaluated can leave its asynchronous algorithm
-  // registration outside a request context. Create it lazily on the first
-  // request and wait for a worker round-trip before submitting any layouts.
+  // registration outside a request context. Create it lazily inside a request
+  // and wait for a worker round-trip before submitting any layouts.
   const engine = new ELK({ algorithms: ['layered'] })
   const algorithms = await engine.knownLayoutAlgorithms()
   const layeredRegistered = algorithms.some(algorithm =>
@@ -22,11 +22,11 @@ async function initializeEngine(): Promise<ElkLayoutEngine> {
   return engine
 }
 
-export function getElkLayoutEngine(): Promise<ElkLayoutEngine> {
-  enginePromise ??= initializeEngine().catch((error) => {
-    // Permit a later request to recover from a transient initialization error.
-    enginePromise = undefined
-    throw error
-  })
-  return enginePromise
+export async function getElkLayoutEngine(): Promise<ElkLayoutEngine> {
+  // Cache only the already-initialized engine, never an in-flight Promise whose
+  // setTimeout callback belongs to another Cloudflare Worker request context.
+  if (readyEngine) return readyEngine
+  const engine = await initializeEngine()
+  readyEngine = engine
+  return engine
 }

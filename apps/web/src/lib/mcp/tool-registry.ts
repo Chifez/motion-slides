@@ -106,7 +106,10 @@ export function listMcpTools() {
 }
 
 async function listProjects(context: VerifiedPatContext) {
-  const where = context.projectIds?.length
+  if (context.projectIds !== null && context.projectIds.length === 0) {
+    return { projects: [] }
+  }
+  const where = context.projectIds !== null
     ? and(eq(projects.ownerId, context.userId), inArray(projects.id, context.projectIds))
     : eq(projects.ownerId, context.userId)
   const rows = await withDbRetry(() => db.query.projects.findMany({ where }))

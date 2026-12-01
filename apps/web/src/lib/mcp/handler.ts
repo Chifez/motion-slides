@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { PatAuthError, type PatScope } from '@/lib/auth-pat'
 import { ExternalAgentError } from '@/lib/agent/server-runner'
 import { buildMcpArtDirectionPrompt } from '@/lib/agent/prompts/art-direction'
-import { getDatabaseErrorCode, isTransientDatabaseError } from '@/lib/db/errors'
+import { getDatabaseErrorCode, isDatabaseError, isTransientDatabaseError } from '@/lib/db/errors'
 import { buildWwwAuthenticateHeader, resolvePublicOrigin, verifyMcpBearer } from '@/lib/mcp/oauth'
 import {
   jsonRpcError,
@@ -222,20 +222,24 @@ export async function handleMcpPost(request: Request): Promise<Response> {
       return jsonResponse(jsonRpcError(rpcId, -32602, error.message), 200)
     }
     if (isTransientDatabaseError(error)) {
+      const databaseCode = getDatabaseErrorCode(error) ?? 'TRANSIENT_DATABASE_ERROR'
+      const cfRay = request.headers.get('cf-ray') ?? undefined
+      console.error('MCP transient database failure.', { databaseCode, cfRay })
       return jsonResponse(jsonRpcError(
         rpcId,
         -32000,
         'MotionSlides temporarily lost its database connection. Please retry the tool call.',
+        { database_code: databaseCode, ...(cfRay ? { cf_ray: cfRay } : {}) },
       ), 200)
     }
     const message = error instanceof Error ? error.message : 'MCP request failed.'
-    if (message.startsWith('Failed query:')) {
+    if (isDatabaseError(error)) {
       const databaseCode = getDatabaseErrorCode(error) ?? 'UNKNOWN_DATABASE_ERROR'
       const cfRay = request.headers.get('cf-ray') ?? undefined
       console.error('MCP database request failed.', { databaseCode, cfRay })
       return jsonResponse(jsonRpcError(
         rpcId,
-        -32602,
+        -32603,
         'MotionSlides could not complete the database request.',
         { database_code: databaseCode, ...(cfRay ? { cf_ray: cfRay } : {}) },
       ), 200)

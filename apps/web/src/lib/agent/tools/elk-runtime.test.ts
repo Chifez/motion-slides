@@ -4,12 +4,12 @@ import { getElkLayoutEngine } from './elk-runtime'
 
 describe('ELK server runtime initialization', () => {
   it('waits until the layered algorithm is registered and reuses the ready engine', async () => {
-    const firstRequest = getElkLayoutEngine()
-    const secondRequest = getElkLayoutEngine()
+    const firstEngine = await getElkLayoutEngine()
+    const secondEngine = await getElkLayoutEngine()
 
-    expect(secondRequest).toBe(firstRequest)
+    expect(secondEngine).toBe(firstEngine)
 
-    const engine = await firstRequest
+    const engine = firstEngine
     const algorithms = await engine.knownLayoutAlgorithms()
     expect(algorithms.some(algorithm => algorithm.id === 'org.eclipse.elk.layered')).toBe(true)
 

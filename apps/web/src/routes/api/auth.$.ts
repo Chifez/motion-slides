@@ -30,26 +30,28 @@ export const Route = createFileRoute('/api/auth/$')({
         }
       },
       POST: async ({ request }) => {
-        const clonedRequest = request.clone()
         const url = new URL(request.url)
+        const isPasswordReset =
+          url.pathname.endsWith('/forget-password') || url.pathname.endsWith('/request-password-reset')
         let targetRequest = request
         if (url.pathname.endsWith('/forget-password')) {
           const newUrl = new URL(request.url)
           newUrl.pathname = newUrl.pathname.replace(/\/forget-password$/, '/request-password-reset')
           targetRequest = new Request(newUrl.toString(), request)
         }
+        const retryRequest = targetRequest.clone()
 
         try {
           const res = await auth.handler(targetRequest)
-          if (res.status >= 500) {
+          if (res.status >= 500 && !isPasswordReset) {
             console.warn(`[auth.handler POST] Server returned ${res.status}, retrying for serverless isolate recovery...`)
-            return await auth.handler(clonedRequest)
+            return await auth.handler(retryRequest)
           }
           return res
         } catch (err) {
           console.warn('[auth.handler POST] Caught exception, retrying once...', err)
           try {
-            return await auth.handler(clonedRequest)
+            return await auth.handler(retryRequest)
           } catch (retryErr) {
             console.error('[auth.handler POST] Retry also failed:', retryErr)
             return new Response(JSON.stringify({ error: 'Internal Server Error' }), {

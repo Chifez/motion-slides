@@ -274,16 +274,19 @@ describe('MCP protocol registry and handler', () => {
       id: 9,
       method: 'tools/call',
       params: { name: 'list_projects', arguments: {} },
-    })
+    }, { 'cf-ray': 'ray-transient-1' })
     const body = await response.json()
 
-    expect(body.error.code).toBe(-32000)
+    expect(body.error).toMatchObject({
+      code: -32000,
+      data: { database_code: 'CONNECTION_ENDED', cf_ray: 'ray-transient-1' },
+    })
     expect(body.error.message).toContain('temporarily lost its database connection')
     expect(JSON.stringify(body)).not.toContain('secret-hash')
     expect(JSON.stringify(body)).not.toContain('select accessTokenHash')
   })
 
-  it('returns a safe database code for non-transient query failures', async () => {
+  it('returns a safe database code with -32603 for non-transient query and Postgres errors', async () => {
     const queryError = new Error('Failed query: select accessTokenHash params: secret-hash') as Error & { cause?: unknown }
     queryError.cause = { code: '53300', message: 'remaining connection slots are reserved' }
     mocks.findManyProjects.mockRejectedValueOnce(queryError)
@@ -297,12 +300,47 @@ describe('MCP protocol registry and handler', () => {
     const body = await response.json()
 
     expect(body.error).toMatchObject({
-      code: -32602,
+      code: -32603,
       message: 'MotionSlides could not complete the database request.',
       data: { database_code: '53300' },
     })
     expect(JSON.stringify(body)).not.toContain('secret-hash')
     expect(JSON.stringify(body)).not.toContain('select accessTokenHash')
+
+    const rawPgError = Object.assign(new Error('secret column value'), { name: 'PostgresError', code: '23505' })
+    mocks.findManyProjects.mockRejectedValueOnce(rawPgError)
+    const rawPgRes = await postMcp({
+      jsonrpc: '2.0',
+      id: 11,
+      method: 'tools/call',
+      params: { name: 'list_projects', arguments: {} },
+    })
+    const rawPgBody = await rawPgRes.json()
+    expect(rawPgBody.error).toMatchObject({
+      code: -32603,
+      message: 'MotionSlides could not complete the database request.',
+      data: { database_code: '23505' },
+    })
+    expect(JSON.stringify(rawPgBody)).not.toContain('secret column value')
+  })
+
+  it('returns an empty list when projectIds allowlist is an empty array', async () => {
+    mocks.authContext = {
+      apiKeyId: 'key-empty',
+      keyName: 'Empty Scope',
+      userId: 'user-1',
+      scopes: ['read'],
+      projectIds: [],
+    }
+    const res = await postMcp({
+      jsonrpc: '2.0',
+      id: 12,
+      method: 'tools/call',
+      params: { name: 'list_projects', arguments: {} },
+    })
+    const body = await res.json()
+    expect(body.result.structuredContent).toEqual({ projects: [] })
+    expect(mocks.findManyProjects).not.toHaveBeenCalled()
   })
 
   it('enforces PAT/OAuth scopes/allowlists with WWW-Authenticate and surfaces REVISION_CONFLICT as MCP isError', async () => {
