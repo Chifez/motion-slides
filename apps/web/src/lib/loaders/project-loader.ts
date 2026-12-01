@@ -36,8 +36,10 @@ export async function loadProjectForRoute(projectId: string, shareKey?: string) 
           shareKey: activeShareKey ?? remoteProject.shareKey
         }
 
-        store.importProject(projectWithKey)
-        store.loadProject(projectId)
+        if (!isServer) {
+          store.importProject(projectWithKey)
+          store.loadProject(projectId)
+        }
         return { project: projectWithKey }
       } else {
         // Project not found in remote DB — do not retry
@@ -69,7 +71,9 @@ export async function loadProjectForRoute(projectId: string, shareKey?: string) 
     }
   }
 
-  store.loadProject(projectId) 
+  if (!isServer) {
+    store.loadProject(projectId)
+  }
   return { project: null }
 }
 
