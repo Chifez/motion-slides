@@ -243,6 +243,101 @@ describe('Agent Diagram & Layout Tools', () => {
     expect(lines.length).toBe(2)
   })
 
+  it('preserves connector IDs, custom section IDs/labels/styling, and aligned routedPoints across patchDiagram', async () => {
+    const genRes = await executeAgentTool('generateDiagram', {
+      nodes: [
+        { id: 'web-client', shapeType: 'client', label: 'Web Client', layer: 'Clients' },
+        { id: 'api-gw', shapeType: 'server', label: 'API Gateway', layer: 'AWS / Private Subnet' },
+        { id: 'auth-svc', shapeType: 'server', label: 'Auth Service', layer: 'AWS / Private Subnet' },
+        { id: 'pay-svc', shapeType: 'server', label: 'Payment Service', layer: 'AWS / Private Subnet' },
+      ],
+      edges: [
+        { from: 'web-client', to: 'api-gw', label: 'HTTPS' },
+        { from: 'api-gw', to: 'auth-svc', label: 'Authenticate' },
+        { from: 'api-gw', to: 'pay-svc', label: 'Process payment' },
+      ],
+      sections: [
+        { id: 'clients-section', label: 'Client Applications', layer: 'Clients', backgroundColor: 'rgba(59,130,246,0.08)', borderColor: '#3b82f6' },
+        { id: 'aws-section', label: 'AWS Production Environment', layer: 'AWS', backgroundColor: 'rgba(245,158,11,0.06)', borderColor: '#f59e0b' },
+        { id: 'private-section', label: 'Private Services', layer: 'AWS / Private Subnet', backgroundColor: 'rgba(16,185,129,0.08)', borderColor: '#10b981' },
+      ],
+      direction: 'LR',
+    })
+    expect(genRes.success).toBe(true)
+
+    const initialSlide = useEditorStore.getState().activeSlide()!
+    const initialAuthLine = initialSlide.elements.find(
+      el => el.type === 'line' && (el.content as any).label === 'Authenticate',
+    )!
+    const initialHttpsLine = initialSlide.elements.find(
+      el => el.type === 'line' && (el.content as any).label === 'HTTPS',
+    )!
+    expect(initialAuthLine).toBeDefined()
+
+    const distanceToRect = (pt: { x: number; y: number }, el: { position: { x: number; y: number }; size: { width: number; height: number } }) => {
+      const dx = Math.max(el.position.x - pt.x, 0, pt.x - (el.position.x + el.size.width))
+      const dy = Math.max(el.position.y - pt.y, 0, pt.y - (el.position.y + el.size.height))
+      return Math.hypot(dx, dy)
+    }
+
+    const assertAllLinesAligned = (elements: typeof initialSlide.elements) => {
+      const byId = new Map(elements.map(el => [el.id, el]))
+      for (const el of elements.filter(item => item.type === 'line')) {
+        const line = el.content as any
+        const src = byId.get(line.startConnection.elementId)!
+        const dst = byId.get(line.endConnection.elementId)!
+        const pts = line.routedPoints as Array<{ x: number; y: number }>
+        expect(pts.length).toBeGreaterThanOrEqual(2)
+        expect(distanceToRect(pts[0], src), `${line.label} start`).toBeLessThanOrEqual(4)
+        expect(distanceToRect(pts.at(-1)!, dst), `${line.label} end`).toBeLessThanOrEqual(4)
+      }
+    }
+
+    assertAllLinesAligned(initialSlide.elements)
+
+    const patchRes = await executeAgentTool('patchDiagram', {
+      addNodes: [
+        { id: 'fraud-svc', shapeType: 'server', label: 'Fraud Detection', layer: 'AWS / Private Subnet' },
+      ],
+      addEdges: [
+        { from: 'pay-svc', to: 'fraud-svc', label: 'Score payment' },
+      ],
+    })
+    expect(patchRes.success).toBe(true)
+
+    const patchedSlide = useEditorStore.getState().activeSlide()!
+    const patchedAuthLine = patchedSlide.elements.find(
+      el => el.type === 'line' && (el.content as any).label === 'Authenticate',
+    )!
+    const patchedHttpsLine = patchedSlide.elements.find(
+      el => el.type === 'line' && (el.content as any).label === 'HTTPS',
+    )!
+    expect(patchedAuthLine.id).toBe(initialAuthLine.id)
+    expect(patchedHttpsLine.id).toBe(initialHttpsLine.id)
+
+    const sections = patchedSlide.elements.filter(el => el.type === 'section')
+    expect(sections.find(s => s.id === 'clients-section')?.content).toMatchObject({
+      label: 'Client Applications',
+      layer: 'Clients',
+      backgroundColor: 'rgba(59,130,246,0.08)',
+      borderColor: '#3b82f6',
+    })
+    expect(sections.find(s => s.id === 'aws-section')?.content).toMatchObject({
+      label: 'AWS Production Environment',
+      layer: 'AWS',
+      backgroundColor: 'rgba(245,158,11,0.06)',
+      borderColor: '#f59e0b',
+    })
+    expect(sections.find(s => s.id === 'private-section')?.content).toMatchObject({
+      label: 'Private Services',
+      layer: 'AWS / Private Subnet',
+      backgroundColor: 'rgba(16,185,129,0.08)',
+      borderColor: '#10b981',
+    })
+
+    assertAllLinesAligned(patchedSlide.elements)
+  })
+
   it('should execute deleteElement to remove an element by ID', async () => {
     const addRes = await executeAgentTool('addShapeElement', { id: 'node-to-delete', shapeType: 'database', label: 'DB' })
     expect(addRes.success).toBe(true)

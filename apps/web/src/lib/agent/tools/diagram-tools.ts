@@ -82,11 +82,12 @@ async function buildElkDiagramElements(input: {
         animationDelay: 0,
         content: {
           label: container.label,
+          layer: container.layer,
           backgroundColor: container.backgroundColor ?? 'rgba(255,255,255,0.03)',
           borderColor: container.borderColor ?? 'rgba(255,255,255,0.12)',
-          borderStyle: 'dashed',
-          borderWidth: 1,
-          cornerRadius: 14,
+          borderStyle: container.borderStyle ?? 'dashed',
+          borderWidth: container.borderWidth ?? 1,
+          cornerRadius: container.cornerRadius ?? 14,
         } satisfies SectionContent,
       })
     })
@@ -126,6 +127,17 @@ async function buildElkDiagramElements(input: {
     })
   })
 
+  const startHandle: ConnectionHandleId =
+    input.direction === 'TB' ? 'bottom'
+      : input.direction === 'BT' ? 'top'
+        : input.direction === 'RL' ? 'left'
+          : 'right'
+  const endHandle: ConnectionHandleId =
+    input.direction === 'TB' ? 'top'
+      : input.direction === 'BT' ? 'bottom'
+        : input.direction === 'RL' ? 'right'
+          : 'left'
+
   layout.edges.forEach(({ input: edge, points }, index) => {
     if (points.length < 2) return
     const minX = Math.min(...points.map(point => point.x))
@@ -133,7 +145,7 @@ async function buildElkDiagramElements(input: {
     const maxX = Math.max(...points.map(point => point.x))
     const maxY = Math.max(...points.map(point => point.y))
     elements.push({
-      id: `line-${uuid().slice(0, 8)}`,
+      id: edge.id ?? `line-${uuid().slice(0, 8)}`,
       type: 'line',
       diagramGroupId: input.diagramGroupId,
       position: { x: minX, y: minY },
@@ -150,14 +162,14 @@ async function buildElkDiagramElements(input: {
         x2: (points.at(-1)!.x - minX) / Math.max(1, maxX - minX),
         y2: (points.at(-1)!.y - minY) / Math.max(1, maxY - minY),
         style: edge.style ?? 'solid',
-        arrow: 'end',
-        color: '#93c5fd',
-        strokeWidth: 1.5,
+        arrow: edge.arrow ?? 'end',
+        color: edge.color ?? '#93c5fd',
+        strokeWidth: edge.strokeWidth ?? 1.5,
         label: edge.label,
         flowAnimation: edge.flowAnimation,
         flowSpeed: edge.flowSpeed,
-        startConnection: { elementId: edge.from, handleId: input.direction === 'TB' ? 'bottom' : 'right' },
-        endConnection: { elementId: edge.to, handleId: input.direction === 'TB' ? 'top' : 'left' },
+        startConnection: { elementId: edge.from, handleId: startHandle },
+        endConnection: { elementId: edge.to, handleId: endHandle },
         routedPoints: points,
       } satisfies LineContent,
     })
@@ -299,6 +311,7 @@ export const diagramToolSchemas = {
         from: z.string(),
         to: z.string(),
       })).optional().default([]).describe('Connections to remove'),
+      direction: z.enum(['LR', 'TB', 'RL', 'BT']).optional().describe('Optional layout direction override. Defaults to the existing diagram direction.'),
     }),
   }),
 }
@@ -623,6 +636,7 @@ export async function executeDiagramTool(ctx: ToolContext, toolName: string, arg
         removeNodeIds = [],
         addEdges = [],
         removeEdges = [],
+        direction,
       } = args as {
         diagramGroupId?: string
         slideIndex?: number
@@ -630,6 +644,7 @@ export async function executeDiagramTool(ctx: ToolContext, toolName: string, arg
         removeNodeIds?: string[]
         addEdges?: Array<{ from: string; to: string; label?: string; style?: 'solid' | 'dashed' | 'dotted'; flowAnimation?: LineFlowAnimation; flowSpeed?: LineFlowSpeed }>
         removeEdges?: Array<{ from: string; to: string }>
+        direction?: 'LR' | 'TB' | 'RL' | 'BT'
       }
 
       const slide = getTargetSlide(store, slideIndex)
@@ -689,13 +704,31 @@ export async function executeDiagramTool(ctx: ToolContext, toolName: string, arg
 
       {
         const elkEdges: ElkEdgeLayoutInput[] = []
+        let inferredDirection: 'LR' | 'TB' | 'RL' | 'BT' | undefined
         existingRemainingElements.forEach(element => {
           if (element.diagramGroupId !== diagramGroupId || element.type !== 'line') return
           const line = element.content as LineContent
+          if (!inferredDirection && line.startConnection?.handleId) {
+            if (line.startConnection.handleId === 'bottom') inferredDirection = 'TB'
+            else if (line.startConnection.handleId === 'top') inferredDirection = 'BT'
+            else if (line.startConnection.handleId === 'left') inferredDirection = 'RL'
+            else if (line.startConnection.handleId === 'right') inferredDirection = 'LR'
+          }
           const from = line.startConnection?.elementId
           const to = line.endConnection?.elementId
           if (from && to && existingIdSet.has(from) && existingIdSet.has(to)) {
-            elkEdges.push({ from, to, label: line.label, style: line.style, flowAnimation: line.flowAnimation, flowSpeed: line.flowSpeed })
+            elkEdges.push({
+              id: element.id,
+              from,
+              to,
+              label: line.label,
+              style: line.style,
+              color: line.color,
+              strokeWidth: line.strokeWidth,
+              arrow: line.arrow,
+              flowAnimation: line.flowAnimation,
+              flowSpeed: line.flowSpeed,
+            })
           }
         })
         addEdges.forEach(edge => {
@@ -708,16 +741,19 @@ export async function executeDiagramTool(ctx: ToolContext, toolName: string, arg
             return {
               id: element.id,
               label: section.label ?? 'Group',
-              layer: section.label,
+              layer: section.layer ?? section.label,
               backgroundColor: section.backgroundColor,
               borderColor: section.borderColor,
+              borderStyle: section.borderStyle,
+              borderWidth: section.borderWidth,
+              cornerRadius: section.cornerRadius,
             }
           })
         const nextElements = await buildElkDiagramElements({
           nodes: allActiveNodes as ElkNodeLayoutInput[],
           edges: elkEdges,
           sections: existingSections,
-          direction: 'LR',
+          direction: direction ?? inferredDirection ?? 'LR',
           diagramGroupId,
         })
         const activeProjectId = store.activeProjectId

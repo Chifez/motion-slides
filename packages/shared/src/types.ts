@@ -168,6 +168,7 @@ export interface ShapeContent {
  */
 export interface SectionContent {
   label?: string
+  layer?: string
   sectionRole?: 'layer-bg' | 'cluster-bg' | 'security-perimeter' | 'vpc-boundary'
   backgroundColor: string
   borderColor: string

@@ -1,5 +1,5 @@
 import type { ElkExtendedEdge, ElkNode, ElkPoint, ElkPort } from 'elkjs/lib/elk-api'
-import type { LineFlowAnimation, LineFlowSpeed, ShapeType } from '@motionslides/shared'
+import type { LineFlowAnimation, LineFlowSpeed, SectionContent, ShapeType } from '@motionslides/shared'
 import { getElkLayoutEngine } from './elk-runtime'
 
 export interface ElkNodeLayoutInput {
@@ -15,10 +15,14 @@ export interface ElkNodeLayoutInput {
 }
 
 export interface ElkEdgeLayoutInput {
+  id?: string
   from: string
   to: string
   label?: string
   style?: 'solid' | 'dashed' | 'dotted'
+  color?: string
+  strokeWidth?: number
+  arrow?: 'none' | 'end' | 'both'
   flowAnimation?: LineFlowAnimation
   flowSpeed?: LineFlowSpeed
 }
@@ -29,6 +33,9 @@ export interface DiagramSectionInput {
   layer?: string
   backgroundColor?: string
   borderColor?: string
+  borderStyle?: SectionContent['borderStyle']
+  borderWidth?: number
+  cornerRadius?: number
 }
 
 export interface DiagramLayoutRect {
@@ -40,7 +47,16 @@ export interface DiagramLayoutRect {
 
 export interface DiagramLayoutResult {
   nodes: Map<string, DiagramLayoutRect>
-  containers: Array<DiagramLayoutRect & { layer: string; label: string; id?: string; backgroundColor?: string; borderColor?: string }>
+  containers: Array<DiagramLayoutRect & {
+    layer: string
+    label: string
+    id?: string
+    backgroundColor?: string
+    borderColor?: string
+    borderStyle?: SectionContent['borderStyle']
+    borderWidth?: number
+    cornerRadius?: number
+  }>
   edges: Array<{ input: ElkEdgeLayoutInput; points: ElkPoint[] }>
   scale: number
 }
@@ -112,6 +128,33 @@ function ensureLayer(root: ElkNode, path: string[], layerByPath: Map<string, Elk
     parent = layerNode
   }
   return parent
+}
+
+function normalizeLayerPath(layer?: string): string | undefined {
+  if (!layer) return undefined
+  const parts = layer.split('/').map(value => value.trim()).filter(Boolean)
+  return parts.length > 0 ? parts.join(' / ') : undefined
+}
+
+function findMatchingSection(sections: DiagramSectionInput[] | undefined, layer: string): DiagramSectionInput | undefined {
+  if (!sections?.length) return undefined
+  const leaf = layer.split(' / ').at(-1) ?? layer
+  return (
+    sections.find(candidate => normalizeLayerPath(candidate.layer) === layer) ??
+    sections.find(candidate => candidate.layer?.trim() === leaf) ??
+    sections.find(candidate => normalizeLayerPath(candidate.label) === layer) ??
+    sections.find(candidate => candidate.label.trim() === leaf)
+  )
+}
+
+function collectLaidOutEdges(
+  node: ElkNode,
+  out: Map<string, { edge: ElkExtendedEdge & { container?: string }; ownerId: string }>,
+) {
+  node.edges?.forEach(edge => {
+    out.set(edge.id, { edge: edge as ElkExtendedEdge & { container?: string }, ownerId: node.id })
+  })
+  node.children?.forEach(child => collectLaidOutEdges(child, out))
 }
 
 function flattenNodes(node: ElkNode, parentX: number, parentY: number, callback: (node: ElkNode, x: number, y: number) => void) {
@@ -217,7 +260,9 @@ export async function layoutDiagramWithElk(input: {
   const laidOut = await elk.layout(root)
   const canvasWidth = input.canvasWidth ?? 1280
   const canvasHeight = input.canvasHeight ?? 720
-  const target = { x: 30, y: 30, width: canvasWidth - 60, height: canvasHeight - 60 }
+  const marginX = canvasWidth >= 400 ? 80 : 30
+  const marginY = canvasHeight >= 300 ? 80 : 30
+  const target = { x: marginX, y: marginY, width: canvasWidth - marginX * 2, height: canvasHeight - marginY * 2 }
   const graphWidth = Math.max(1, laidOut.width ?? canvasWidth)
   const graphHeight = Math.max(1, laidOut.height ?? canvasHeight)
   const scale = Math.min(1, target.width / graphWidth, target.height / graphHeight)
@@ -227,7 +272,9 @@ export async function layoutDiagramWithElk(input: {
 
   const nodes = new Map<string, DiagramLayoutRect>()
   const containers: DiagramLayoutResult['containers'] = []
+  const absoluteOrigins = new Map<string, ElkPoint>()
   flattenNodes(laidOut, 0, 0, (node, absoluteX, absoluteY) => {
+    absoluteOrigins.set(node.id, { x: absoluteX, y: absoluteY })
     if (node.id === 'root') return
     const rect = {
       x: absoluteX * scale + offsetX,
@@ -237,18 +284,39 @@ export async function layoutDiagramWithElk(input: {
     }
     if (node.id.startsWith(LAYER_PREFIX)) {
       const layer = node.id.slice(LAYER_PREFIX.length)
-      const section = input.sections?.find(candidate => candidate.layer === layer || candidate.layer === layer.split(' / ').at(-1) || candidate.label === layer)
-      containers.push({ ...rect, layer, label: section?.label ?? layer.split(' / ').at(-1) ?? layer, id: section?.id, backgroundColor: section?.backgroundColor, borderColor: section?.borderColor })
+      const section = findMatchingSection(input.sections, layer)
+      containers.push({
+        ...rect,
+        layer,
+        label: section?.label ?? layer.split(' / ').at(-1) ?? layer,
+        id: section?.id,
+        backgroundColor: section?.backgroundColor,
+        borderColor: section?.borderColor,
+        borderStyle: section?.borderStyle,
+        borderWidth: section?.borderWidth,
+        cornerRadius: section?.cornerRadius,
+      })
     } else {
       nodes.set(node.id, rect)
     }
   })
 
+  const laidOutEdges = new Map<string, { edge: ElkExtendedEdge & { container?: string }; ownerId: string }>()
+  collectLaidOutEdges(laidOut, laidOutEdges)
+
   const targetCursors = new Map<string, number>()
   const edges = validEdges.map((edge, index) => {
-    const layoutEdge = laidOut.edges?.find(candidate => candidate.id === `edge-${index}`)
-    const section = layoutEdge?.sections?.[0]
-    let points = section ? [section.startPoint, ...(section.bendPoints ?? []), section.endPoint].map(transformPoint) : []
+    const entry = laidOutEdges.get(`edge-${index}`)
+    const section = entry?.edge.sections?.[0]
+    // ELK stores every edge section in the coordinate space of its LCA `container`
+    // node (or owning node), so translate into root space before canvas scaling.
+    const containerId = entry?.edge.container ?? entry?.ownerId ?? 'root'
+    const containerOrigin = absoluteOrigins.get(containerId) ?? { x: 0, y: 0 }
+    let points = section
+      ? [section.startPoint, ...(section.bendPoints ?? []), section.endPoint].map(point =>
+          transformPoint({ x: point.x + containerOrigin.x, y: point.y + containerOrigin.y }),
+        )
+      : []
     if (points.length < 2) {
       const targetIndex = targetCursors.get(edge.to) ?? 0
       targetCursors.set(edge.to, targetIndex + 1)

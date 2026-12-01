@@ -5,6 +5,12 @@ function overlaps(a: { x: number; y: number; width: number; height: number }, b:
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
 }
 
+function distanceToRect(point: { x: number; y: number }, rect: { x: number; y: number; width: number; height: number }) {
+  const dx = Math.max(rect.x - point.x, 0, point.x - (rect.x + rect.width))
+  const dy = Math.max(rect.y - point.y, 0, point.y - (rect.y + rect.height))
+  return Math.hypot(dx, dy)
+}
+
 describe('ELK compound diagram layout', () => {
   it('lays out a 20-node, high-fan-in architecture inside the 1280x720 canvas', async () => {
     const nodes: ElkNodeLayoutInput[] = [
@@ -66,5 +72,22 @@ describe('ELK compound diagram layout', () => {
     const redisEdges = layout.edges.filter(edge => edge.input.to === 'redis')
     expect(new Set(redisEdges.map(edge => `${edge.points[0]?.x},${edge.points[0]?.y}:${edge.points.at(-1)?.x},${edge.points.at(-1)?.y}`)).size).toBe(redisEdges.length)
     expect(layout.edges.every(edge => edge.points.length >= 2)).toBe(true)
+
+    // Every connector (including intra-container edges inside nested layers)
+    // must start at its source node boundary and end at its target node boundary.
+    for (const edge of layout.edges) {
+      const sourceRect = layout.nodes.get(edge.input.from)!
+      const targetRect = layout.nodes.get(edge.input.to)!
+      expect(distanceToRect(edge.points[0], sourceRect), `${edge.input.from}->${edge.input.to} start`).toBeLessThanOrEqual(3)
+      expect(distanceToRect(edge.points.at(-1)!, targetRect), `${edge.input.from}->${edge.input.to} end`).toBeLessThanOrEqual(3)
+    }
+
+    // All nodes and containers stay inside the [80, 80]..[1200, 640] safe zone.
+    for (const [, rect] of rectangles) {
+      expect(rect.x).toBeGreaterThanOrEqual(79.9)
+      expect(rect.y).toBeGreaterThanOrEqual(79.9)
+      expect(rect.x + rect.width).toBeLessThanOrEqual(1200.1)
+      expect(rect.y + rect.height).toBeLessThanOrEqual(640.1)
+    }
   }, 20_000)
 })
