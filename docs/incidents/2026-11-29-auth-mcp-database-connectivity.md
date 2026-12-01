@@ -1,7 +1,7 @@
 # Authentication and MCP Database Connectivity Incident
 
 **Date:** 2026-11-29  
-**Status:** MCP incident resolved; application authentication recovered; transport monitoring and a longer-term connection-pooling improvement remain recommended  
+**Status:** MCP incident mitigated; application authentication recovered; Postgres.js connection-code coverage expanded after a 2026-12-01 recurrence; transport monitoring and a longer-term connection-pooling improvement remain recommended
 **Affected systems:** MotionSlides production authentication, project sync, and the Claude MCP connector
 
 ## Executive summary
@@ -13,7 +13,7 @@ Several failures appeared related because they all surfaced while authenticating
 3. Expired MCP access tokens did not return the OAuth signal Claude needs to refresh them.
 4. Most importantly, transient PostgreSQL connection failures were being reported as authentication or query failures. The retry helper existed, but Drizzle placed the real socket error inside `error.cause`, which the helper did not inspect. The MCP authentication and project-read paths also did not consistently use that helper.
 
-The deployed MCP fix is a root-cause fix for the application defect we observed: it recognizes the nested transport error, retries only known transient failures once, and applies that behavior at the MCP database boundaries. It is not a blanket retry of every error. Missing columns, invalid credentials, permission failures, and persistent database outages still fail normally.
+The deployed MCP fix is a root-cause fix for the application defect we observed: it recognizes nested transport errors, retries only known transient failures once, and applies that behavior at the MCP database boundaries. A 2026-12-01 recurrence exposed an incomplete driver-code allowlist: the application recognized `CONNECTION_CLOSED`, but Postgres.js can also emit `CONNECTION_ENDED`, `CONNECTION_DESTROYED`, and `CONNECT_TIMEOUT`. Those codes are now covered as well. This is not a blanket retry of every error. Missing columns, invalid credentials, permission failures, and persistent database outages still fail normally.
 
 The successful production smoke test after commit `bef5bdf` confirms the previously failing path now authenticates and lists the user's project. It does not prove that the database provider can never have another outage.
 
@@ -92,6 +92,19 @@ Commit `bef5bdf`:
 - Returns a safe, retryable MCP error for a temporary database disconnect and no longer exposes SQL text or parameters.
 
 The post-deployment `list_projects` smoke test then authenticated successfully and returned one project (`Untitled Deck`, revision 1, two slides).
+
+### 5. 2026-12-01 recurrence: incomplete Postgres.js connection-code coverage
+
+A later production verification stopped on its first `list_projects` call with the sanitized message `MotionSlides could not complete the database request.` The response proved the outer Drizzle error began with `Failed query:`, but the underlying code was not returned, so that individual request cannot be attributed to a specific driver code after the fact.
+
+Repository inspection found a concrete classifier gap capable of producing exactly that behavior. The installed Postgres.js driver emits four connection lifecycle codes: `CONNECTION_CLOSED`, `CONNECTION_DESTROYED`, `CONNECTION_ENDED`, and `CONNECT_TIMEOUT`. MotionSlides recognized only the first. When any of the other three was nested below Drizzle's query error, the bounded retry was skipped and the generic sanitizer ran instead.
+
+**Root fix**
+
+- Added all Postgres.js connection lifecycle codes to the narrow transient allowlist.
+- Added regression coverage for each code nested under a Drizzle error.
+- Kept schema, authorization, capacity, and query errors outside the retry allowlist.
+- Added a safe `database_code` (and Cloudflare Ray ID when available) to non-transient sanitized MCP errors, without exposing SQL or parameters.
 
 ## Why this is not a “belt and suspenders” patch
 

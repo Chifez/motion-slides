@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { PatAuthError, type PatScope } from '@/lib/auth-pat'
 import { ExternalAgentError } from '@/lib/agent/server-runner'
 import { buildMcpArtDirectionPrompt } from '@/lib/agent/prompts/art-direction'
-import { isTransientDatabaseError } from '@/lib/db/errors'
+import { getDatabaseErrorCode, isTransientDatabaseError } from '@/lib/db/errors'
 import { buildWwwAuthenticateHeader, resolvePublicOrigin, verifyMcpBearer } from '@/lib/mcp/oauth'
 import {
   jsonRpcError,
@@ -229,10 +229,18 @@ export async function handleMcpPost(request: Request): Promise<Response> {
       ), 200)
     }
     const message = error instanceof Error ? error.message : 'MCP request failed.'
-    const safeMessage = message.startsWith('Failed query:')
-      ? 'MotionSlides could not complete the database request.'
-      : message
-    return jsonResponse(jsonRpcError(rpcId, -32602, safeMessage), 200)
+    if (message.startsWith('Failed query:')) {
+      const databaseCode = getDatabaseErrorCode(error) ?? 'UNKNOWN_DATABASE_ERROR'
+      const cfRay = request.headers.get('cf-ray') ?? undefined
+      console.error('MCP database request failed.', { databaseCode, cfRay })
+      return jsonResponse(jsonRpcError(
+        rpcId,
+        -32602,
+        'MotionSlides could not complete the database request.',
+        { database_code: databaseCode, ...(cfRay ? { cf_ray: cfRay } : {}) },
+      ), 200)
+    }
+    return jsonResponse(jsonRpcError(rpcId, -32602, message), 200)
   }
 }
 

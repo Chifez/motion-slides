@@ -266,7 +266,7 @@ describe('MCP protocol registry and handler', () => {
 
   it('does not expose database queries or parameters in MCP errors', async () => {
     const queryError = new Error('Failed query: select accessTokenHash params: secret-hash') as Error & { cause?: unknown }
-    queryError.cause = { code: 'CONNECTION_CLOSED', message: 'write CONNECTION_CLOSED' }
+    queryError.cause = { code: 'CONNECTION_ENDED', message: 'write CONNECTION_ENDED' }
     mocks.findManyProjects.mockRejectedValueOnce(queryError)
 
     const response = await postMcp({
@@ -279,6 +279,28 @@ describe('MCP protocol registry and handler', () => {
 
     expect(body.error.code).toBe(-32000)
     expect(body.error.message).toContain('temporarily lost its database connection')
+    expect(JSON.stringify(body)).not.toContain('secret-hash')
+    expect(JSON.stringify(body)).not.toContain('select accessTokenHash')
+  })
+
+  it('returns a safe database code for non-transient query failures', async () => {
+    const queryError = new Error('Failed query: select accessTokenHash params: secret-hash') as Error & { cause?: unknown }
+    queryError.cause = { code: '53300', message: 'remaining connection slots are reserved' }
+    mocks.findManyProjects.mockRejectedValueOnce(queryError)
+
+    const response = await postMcp({
+      jsonrpc: '2.0',
+      id: 10,
+      method: 'tools/call',
+      params: { name: 'list_projects', arguments: {} },
+    })
+    const body = await response.json()
+
+    expect(body.error).toMatchObject({
+      code: -32602,
+      message: 'MotionSlides could not complete the database request.',
+      data: { database_code: '53300' },
+    })
     expect(JSON.stringify(body)).not.toContain('secret-hash')
     expect(JSON.stringify(body)).not.toContain('select accessTokenHash')
   })

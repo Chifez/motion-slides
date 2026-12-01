@@ -19,10 +19,17 @@ describe('database error helpers', () => {
   })
 
   it('finds transient connection failures nested under a Drizzle query error', () => {
-    const wrapped = new Error('Failed query') as Error & { cause?: unknown }
-    wrapped.cause = { code: 'CONNECTION_CLOSED', message: 'write CONNECTION_CLOSED' }
+    for (const code of [
+      'CONNECTION_CLOSED',
+      'CONNECTION_DESTROYED',
+      'CONNECTION_ENDED',
+      'CONNECT_TIMEOUT',
+    ]) {
+      const wrapped = new Error('Failed query') as Error & { cause?: unknown }
+      wrapped.cause = { code, message: `write ${code}` }
+      expect(isTransientDatabaseError(wrapped), code).toBe(true)
+    }
 
-    expect(isTransientDatabaseError(wrapped)).toBe(true)
     expect(isTransientDatabaseError({ cause: new Error('socket closed by peer') })).toBe(true)
     expect(isTransientDatabaseError({ code: '42703', message: 'column missing' })).toBe(false)
   })
