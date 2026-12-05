@@ -61,15 +61,35 @@ function countWords(str: string): number {
 
 // ── Evaluators ──────────────────────────────────────────────────────────────
 
+function containsElement(outer: SceneElement, inner: SceneElement): boolean {
+  return outer.position.x <= inner.position.x && outer.position.y <= inner.position.y &&
+    outer.position.x + outer.size.width >= inner.position.x + inner.size.width &&
+    outer.position.y + outer.size.height >= inner.position.y + inner.size.height
+}
+
+function isCompositionSurface(element: SceneElement): boolean {
+  return element.type === 'shape' && (element.designRole === 'background' || element.designRole === 'surface')
+}
+
+function textBackground(slide: Slide, text: SceneElement): string {
+  // Only resolve known opaque rectangular layers; this is not pixel-level contrast analysis.
+  const surfaces = slide.elements.filter(el => {
+    if (!isCompositionSurface(el) || el.opacity !== 1 || el.rotation !== 0 || el.zIndex >= text.zIndex || !containsElement(el, text)) return false
+    const content = el.content as ShapeContent
+    return ['rectangle', 'rounded-rectangle'].includes(content.shapeType) && /^#[0-9a-f]{6}$/i.test(content.fill)
+  }).sort((a, b) => a.zIndex - b.zIndex)
+  return surfaces.length ? (surfaces.at(-1)!.content as ShapeContent).fill : slide.background || '#0b0c16'
+}
+
 export function evaluateSlideAccessibility(slide: Slide, slideIndex: number): { score: number; issues: EvaluationIssue[]; minRatio: number } {
   const issues: EvaluationIssue[] = []
-  const bg = slide.background || '#0b0c16'
   let minRatio = 21
 
   for (const el of slide.elements) {
     if (el.type === 'text') {
       const tc = el.content as TextContent
       const color = tc.color || '#ffffff'
+      const bg = textBackground(slide, el)
       const ratio = getContrastRatio(color, bg)
       if (ratio < minRatio) minRatio = ratio
 
@@ -82,9 +102,9 @@ export function evaluateSlideAccessibility(slide: Slide, slideIndex: number): { 
           dimension: 'accessibility',
           severity: ratio < 3.0 ? 'critical' : 'warning',
           message: `Text "${textVal.slice(0, 30)}..." has insufficient contrast (${ratio.toFixed(2)}:1 against background, WCAG AA requires >= 4.5:1).`,
-          suggestedFix: 'Increase text brightness to #ffffff or light slate.',
+          suggestedFix: 'Use a text color with adequate contrast against its actual surface.',
           autoFixable: true,
-          fixPayload: { targetColor: '#ffffff' },
+          fixPayload: { targetColor: getContrastRatio('#ffffff', bg) >= getContrastRatio('#172338', bg) ? '#ffffff' : '#172338' },
         })
       }
     }
@@ -99,10 +119,13 @@ export function evaluateSlideGeometry(slide: Slide, slideIndex: number): { score
   let hasOverlap = false
   let hasOutOfBounds = false
 
-  const SAFE_MIN_X = 80
-  const SAFE_MAX_X = 1200
-  const SAFE_MIN_Y = 80
-  const SAFE_MAX_Y = 640
+  // Curated compositions intentionally use full-bleed fields and small footer captions.
+  // Keep the legacy safe-zone policy for decks without a composition contract.
+  const margin = slide.design?.version === 1 ? 0 : 80
+  const SAFE_MIN_X = margin
+  const SAFE_MAX_X = 1280 - margin
+  const SAFE_MIN_Y = margin
+  const SAFE_MAX_Y = 720 - margin
 
   const physicalElements = slide.elements.filter((e) => e.type !== 'section' && e.type !== 'line')
 
@@ -121,7 +144,7 @@ export function evaluateSlideGeometry(slide: Slide, slideIndex: number): { score
         elementId: el.id,
         dimension: 'visualDensity',
         severity: 'warning',
-        message: `Element "${el.id}" exceeds the safe 16:9 canvas margin (safe zone: [80, 80] to [1200, 640]).`,
+        message: `Element "${el.id}" exceeds the safe 16:9 canvas margin (safe zone: [${margin}, ${margin}] to [${SAFE_MAX_X}, ${SAFE_MAX_Y}]).`,
         suggestedFix: 'Reposition or scale element within the safe canvas padding.',
         autoFixable: true,
         fixPayload: {
@@ -137,6 +160,11 @@ export function evaluateSlideGeometry(slide: Slide, slideIndex: number): { score
     for (let j = i + 1; j < physicalElements.length; j++) {
       const a = physicalElements[i]
       const b = physicalElements[j]
+      // Only exempt explicit, lower layers that fully contain the other element.
+      // Partial collisions and overlapping text remain reportable.
+      if ((isCompositionSurface(a) && a.zIndex < b.zIndex && containsElement(a, b)) ||
+          (isCompositionSurface(b) && b.zIndex < a.zIndex && containsElement(b, a))) continue
+      if (isCompositionSurface(a) && isCompositionSurface(b) && (containsElement(a, b) || containsElement(b, a))) continue
 
       const overlapX = a.position.x < b.position.x + b.size.width && a.position.x + a.size.width > b.position.x
       const overlapY = a.position.y < b.position.y + b.size.height && a.position.y + a.size.height > b.position.y
@@ -195,7 +223,7 @@ export function evaluateSlideTopology(slide: Slide, slideIndex: number): { score
 
 export function evaluateSlideDensity(slide: Slide, slideIndex: number): { score: number; issues: EvaluationIssue[]; nodeCount: number; wordCount: number } {
   const issues: EvaluationIssue[] = []
-  const shapes = slide.elements.filter((e) => e.type === 'shape')
+  const shapes = slide.elements.filter((e) => e.type === 'shape' && !isCompositionSurface(e))
   const nodeCount = shapes.length
 
   let wordCount = 0

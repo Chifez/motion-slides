@@ -99,7 +99,7 @@ export const SectionElement = memo(function SectionElement({ element, content }:
               }}
             />
           ) : (
-            <span className="text-[10px] font-bold tracking-tight whitespace-nowrap">
+            <span className="text-[10px] font-bold tracking-tight whitespace-nowrap" style={{ fontSize: content.labelFontSize }}>
               {label || 'Section'}
             </span>
           )}

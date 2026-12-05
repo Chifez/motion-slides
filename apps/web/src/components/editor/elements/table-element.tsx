@@ -403,7 +403,7 @@ export function TableElement({ element, content, isSelected }: Props) {
                 } ${isColFocused ? 'bg-blue-500/15 text-blue-300' : 'text-slate-400'} ${
                   isColDimmed ? 'opacity-30' : 'opacity-100'
                 } ${canEdit ? 'hover:bg-white/[0.04]' : ''}`}
-                style={{ flex: col.widthWeight ?? 1, minWidth: 0 }}
+                style={{ flex: col.widthWeight ?? 1, minWidth: 0, fontSize: content.headerFontSize }}
               >
                 {isEditingHeader ? (
                   <InlineTableInput

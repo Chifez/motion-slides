@@ -11,12 +11,12 @@ interface Props {
   content: ChartContent
 }
 
-const AXIS_TICK = { fill: '#94a3b8', fontSize: 12 }
-const LEGEND_STYLE = { fontSize: 12, color: '#cbd5e1' }
-
 const DEFAULT_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899']
 
 export function ChartElement({ content }: Props) {
+  const AXIS_TICK = { fill: content.textColor ?? '#94a3b8', fontSize: content.textColor ? 16 : 12 }
+  const LEGEND_STYLE = { fontSize: content.textColor ? 16 : 12, color: content.textColor ?? '#cbd5e1' }
+  const gridColor = content.gridColor ?? '#333'
   const { isTransitioning, durationSec } = useMotionContext()
 
   const data = useMemo(() => content.data || [], [content.data])
@@ -35,7 +35,7 @@ export function ChartElement({ content }: Props) {
         if (series) {
           return (
             <BarChart data={seriesData}>
-              {content.showGrid && <CartesianGrid strokeDasharray="3 3" stroke="#333" vertical={false} />}
+              {content.showGrid && <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />}
               <XAxis dataKey="label" axisLine={false} tickLine={false} tick={AXIS_TICK} hide={!content.showLabels} />
               <YAxis axisLine={false} tickLine={false} tick={AXIS_TICK} hide={!content.showLabels} />
               <Tooltip
@@ -75,7 +75,7 @@ export function ChartElement({ content }: Props) {
 
         return (
           <BarChart data={barData}>
-            {content.showGrid && <CartesianGrid strokeDasharray="3 3" stroke="#333" vertical={false} />}
+            {content.showGrid && <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />}
             <XAxis
               dataKey="label"
               axisLine={false}
@@ -124,7 +124,7 @@ export function ChartElement({ content }: Props) {
         if (series) {
           return (
             <LineChart data={seriesData}>
-              {content.showGrid && <CartesianGrid strokeDasharray="3 3" stroke="#333" />}
+              {content.showGrid && <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />}
               <XAxis dataKey="label" hide={!content.showLabels} tick={AXIS_TICK} />
               <YAxis hide={!content.showLabels} tick={AXIS_TICK} />
               <Tooltip
@@ -151,7 +151,7 @@ export function ChartElement({ content }: Props) {
         }
         return (
           <LineChart data={data}>
-            {content.showGrid && <CartesianGrid strokeDasharray="3 3" stroke="#333" />}
+            {content.showGrid && <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />}
             <XAxis dataKey="label" hide={!content.showLabels} tick={AXIS_TICK} />
             <YAxis hide={!content.showLabels} tick={AXIS_TICK} />
             <Tooltip
@@ -192,7 +192,7 @@ export function ChartElement({ content }: Props) {
       case 'area':
         return (
           <AreaChart data={data}>
-            {content.showGrid && <CartesianGrid strokeDasharray="3 3" stroke="#333" />}
+            {content.showGrid && <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />}
             <XAxis dataKey="label" hide={!content.showLabels} tick={AXIS_TICK} />
             <YAxis hide={!content.showLabels} tick={AXIS_TICK} />
             <Tooltip
@@ -214,7 +214,7 @@ export function ChartElement({ content }: Props) {
   }
 
   return (
-    <div className="w-full h-full p-2 bg-[#121212]/50 rounded-lg border border-white/5 overflow-hidden">
+    <div className="w-full h-full p-2 bg-[#121212]/50 rounded-lg border border-white/5 overflow-hidden" style={content.backgroundColor ? { backgroundColor: content.backgroundColor, borderColor: content.gridColor } : undefined}>
       <ResponsiveContainer width="100%" height="100%">
         {renderChart()}
       </ResponsiveContainer>

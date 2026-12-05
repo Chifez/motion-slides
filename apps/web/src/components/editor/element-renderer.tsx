@@ -26,7 +26,7 @@ export const ElementRenderer = memo(function ElementRenderer({ element, isSelect
   switch (element.type) {
     case 'text': return <TextElement element={element} />
     case 'code': return <CodeElement content={element.content as CodeContent} elementId={element.id} />
-    case 'shape': return <ShapeElement content={element.content as ShapeContent} elementId={element.id} />
+    case 'shape': return <ShapeElement content={element.content as ShapeContent} elementId={element.id} isSurface={element.designRole === 'surface' || element.designRole === 'background'} />
     case 'line': return <LineElement element={element} isSelected={isSelected} />
     case 'chart': return <ChartElement content={element.content as ChartContent} />
     case 'section': return <SectionElement element={element} content={element.content as SectionContent} />

@@ -90,7 +90,9 @@ describe('Presentation Quality Audit Agent Tools', () => {
     const auditData = res.data as any
     expect(auditData.contrastViolations).toBeGreaterThan(0)
     expect(auditData.orphanedLines).toBeGreaterThan(0)
-    expect(auditData.reportMarkdown).toContain('Quality Score')
+    expect(auditData.reportMarkdown).toContain('Structural Heuristic Score')
+    expect(auditData.evaluationKind).toBe('structural-heuristic')
+    expect(auditData.reportMarkdown).toContain('not rendered screenshots')
   })
 
   it('should auto-fix contrast violations and remove orphaned connector lines when autoFix is true', async () => {

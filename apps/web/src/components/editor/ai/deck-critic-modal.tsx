@@ -161,7 +161,7 @@ export function DeckCriticModal({ report: initialReport, onClose }: Props) {
                     </div>
                     <div>
                       <h2 className="text-sm font-semibold text-(--ms-text-primary) tracking-tight">
-                        Deck Quality & Health Report
+                        Deck Structure & Readability
                       </h2>
                       <p className="text-[11px] text-(--ms-text-muted) mt-0.5">
                         {project?.name || 'Presentation Deck'} • {project?.slides.length ?? 0} slide(s) evaluated
@@ -195,7 +195,7 @@ export function DeckCriticModal({ report: initialReport, onClose }: Props) {
                                 className="absolute inset-0 rounded-md bg-(--ms-bg-surface) shadow-xs border border-(--ms-border-strong)"
                               />
                             )}
-                            <span className="relative z-10">Quality Scorecard</span>
+                            <span className="relative z-10">Structural Scorecard</span>
                           </button>
 
                         <button

@@ -1,10 +1,10 @@
 import { useRef, useEffect } from 'react'
-import { motion } from 'framer-motion'
+import { motion, type Transition } from 'framer-motion'
 import type { ShapeContent } from '@motionslides/shared'
 import { useMotionContext } from '@/context/motion-context'
 import { useEditorStore } from '@/store/editor-store'
 
-interface Props { content: ShapeContent; elementId: string }
+interface Props { content: ShapeContent; elementId: string; isSurface?: boolean }
 
 interface ShapeProps {
   fill: string
@@ -200,9 +200,9 @@ const shapeMap: Record<string, React.ComponentType<ShapeProps>> = {
   icon: AwsIconShape,
 }
 
-export function ShapeElement({ content, elementId }: Props) {
+export function ShapeElement({ content, elementId, isSurface = false }: Props) {
   const { isTransitioning, durationSec } = useMotionContext()
-  const colorTransition = isTransitioning ? { duration: durationSec, ease: [0.37, 0, 0.63, 1] } : { duration: 0 }
+  const colorTransition: Transition = isTransitioning ? { duration: durationSec, ease: [0.37, 0, 0.63, 1] } : { duration: 0 }
   const ShapeSVG = shapeMap[content.shapeType] || RectangleShape
 
   const isEditingId = useEditorStore(state => state.isEditingId)
@@ -248,6 +248,13 @@ export function ShapeElement({ content, elementId }: Props) {
     glow: `0 0 34px ${content.accentColor ?? shapeStroke}38`,
   }
   const accentColor = content.accentColor ?? shapeStroke
+
+  // Composition surfaces fill their exact bounds, with radii in canvas pixels.
+  // Diagram symbols retain their existing SVG aspect ratio and anchored geometry.
+  if (isSurface && !content.label && ['rectangle', 'rounded-rectangle'].includes(content.shapeType)) {
+    return <motion.div initial={false} animate={{ backgroundColor: shapeFill, borderColor: shapeStroke }} transition={colorTransition}
+      style={{ width: '100%', height: '100%', borderRadius: content.cornerRadius ?? 0, borderStyle: 'solid', borderWidth: content.strokeWidth ?? 0, boxSizing: 'border-box' }} />
+  }
 
   return (
     <div style={{
@@ -303,8 +310,9 @@ export function ShapeElement({ content, elementId }: Props) {
         />
       ) : (
         content.label && (
-          <span style={{ fontSize: 11, color: '#ffffff', fontWeight: 600, textAlign: 'center', userSelect: 'none' }}>
+          <span style={{ fontSize: content.labelFontSize ?? 11, color: content.textColor ?? '#ffffff', fontWeight: 600, textAlign: 'center', userSelect: 'none', lineHeight: 1.25 }}>
             {content.label}
+            {content.sublabel && <span style={{ display: 'block', fontSize: Math.max(11, (content.labelFontSize ?? 13) - 2), fontWeight: 400, opacity: 0.8 }}>{content.sublabel}</span>}
           </span>
         )
       )}

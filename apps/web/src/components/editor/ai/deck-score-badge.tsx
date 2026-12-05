@@ -54,7 +54,7 @@ export function DeckScoreBadge() {
     <>
       <button
         onClick={openCriticModal}
-        title={`AI Deck Quality Report: ${score}/100 (${report.grade})`}
+        title={`Deck Structural Checks: ${score}/100 (${report.grade}). This score does not judge visual design.`}
         className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer shadow-xs active:scale-[0.97] shrink-0 ${getScoreStyle()}`}
       >
         <Sparkles size={11} className="opacity-80 shrink-0" />
