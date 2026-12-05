@@ -8,6 +8,7 @@ import { motionToolSchemas, executeMotionTool } from './tools/motion-tools'
 import { gitToolSchemas, executeGitTool } from './tools/git-tools'
 import { auditToolSchemas, executeAuditTool } from './tools/audit-tools'
 import { presenterToolSchemas, executePresenterTool } from './tools/presenter-tools'
+import { designToolSchemas, executeDesignTool } from './tools/design-tools'
 import { createToolSession } from './engine/session'
 import type { ToolContext, ToolInput, ToolOutcome, ToolResult } from './engine/types'
 
@@ -26,6 +27,7 @@ export const agentToolSchemas = {
   ...gitToolSchemas,
   ...auditToolSchemas,
   ...presenterToolSchemas,
+  ...designToolSchemas,
 }
 
 export type AgentToolName = keyof typeof agentToolSchemas
@@ -47,6 +49,7 @@ async function dispatch(ctx: ToolContext, toolName: AgentToolName, args: Record<
   if (toolName in gitToolSchemas) return executeGitTool(ctx, toolName as any, args)
   if (toolName in auditToolSchemas) return executeAuditTool(ctx, toolName as any, args)
   if (toolName in presenterToolSchemas) return executePresenterTool(ctx, toolName as any, args)
+  if (toolName in designToolSchemas) return executeDesignTool(ctx, toolName as keyof typeof designToolSchemas, args)
   return { success: false, error: `Unknown tool: ${toolName}` }
 }
 

@@ -106,6 +106,7 @@ export interface TableContent {
   highlightColumnIds?: string[]
   dimUnfocused?: boolean
   fontSize?: number
+  headerFontSize?: number
   accentColor?: string
 }
 
@@ -136,6 +137,9 @@ export interface ChartContent {
   colors?: string[]
   barSize?: number
   isStacked?: boolean
+  textColor?: string
+  gridColor?: string
+  backgroundColor?: string
 }
 
 export interface ShapeContent {
@@ -143,6 +147,7 @@ export interface ShapeContent {
   fill: string
   stroke: string
   textColor?: string
+  labelFontSize?: number
   label?: string
   iconPath?:     string
   iconCategory?: string
@@ -168,6 +173,7 @@ export interface ShapeContent {
  */
 export interface SectionContent {
   label?: string
+  labelFontSize?: number
   layer?: string
   sectionRole?: 'layer-bg' | 'cluster-bg' | 'security-perimeter' | 'vpc-boundary'
   backgroundColor: string
@@ -251,6 +257,8 @@ export interface SceneElement {
   groupId?: string
   /** Identifies elements belonging to one agent-generated diagram for atomic patching. */
   diagramGroupId?: string
+  /** Intentional composition layers; surfaces may contain text without being collisions. */
+  designRole?: 'background' | 'surface' | 'heading' | 'body' | 'caption'
   layer?: string // For architectural diagrams auto-grouping
   animation?: AnimationType
   animationDelay?: number
@@ -287,6 +295,18 @@ export interface Slide {
   customWidth?: number
   customHeight?: number
   script?: string | null
+  /** Generation intent, kept with slide JSON through saving, history and collaboration. */
+  design?: {
+    version: 1
+    direction: string
+    layout: string
+    audience: string
+    purpose: string
+    tone: string
+    rationale: string
+    assumptions: string[]
+    source?: string
+  }
 }
 
 // ── AI Chat ───────────────────────────────────────────────────────────────────

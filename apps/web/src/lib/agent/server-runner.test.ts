@@ -72,6 +72,14 @@ function mutatedProject(): Project {
 }
 
 describe('external agent server runner', () => {
+  it('does not combine a clarification with mutations', async () => {
+    await expect(applyExternalAgentOperations({ projectId: row.id, userId: row.ownerId, actorName: 'Agent', mode: 'write', operations: [
+      { tool: 'requestDesignInput', args: { question: 'Direction?', options: ['Light', 'Dark'] } },
+      { tool: 'addSlide', args: { name: 'Premature' } },
+    ] })).rejects.toMatchObject({ code: 'TOOL_FAILED' })
+    expect(mocks.applyAgentTool).not.toHaveBeenCalled()
+    expect(mocks.transaction).not.toHaveBeenCalled()
+  })
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.findFirst.mockResolvedValue({ ...row })

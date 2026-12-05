@@ -1,0 +1,88 @@
+/** Runtime design knowledge shared by Copilot and MCP. No browser dependencies. */
+export const DESIGN_DIRECTION_IDS = ['editorial', 'vibrant', 'studio', 'botanical', 'technical', 'minimal'] as const
+export type DesignDirectionId = typeof DESIGN_DIRECTION_IDS[number]
+
+export interface DesignDirection {
+  name: string
+  suitableFor: string
+  composition: string
+  avoid: string
+  canvas: string
+  surface: string
+  ink: string
+  muted: string
+  accent: string
+  accentInk: string
+  secondary: string
+  border: string
+  headingFont: string
+  bodyFont: string
+}
+
+export const DESIGN_DIRECTIONS: Record<DesignDirectionId, DesignDirection> = {
+  editorial: {
+    name: 'Editorial paper', suitableFor: 'Strategy, thought leadership, research, investor narratives',
+    composition: 'Warm paper, serif display headlines, asymmetric columns, fine rules and generous margins.',
+    avoid: 'Glass cards, neon glows, decorative dashboard widgets.',
+    canvas: '#F6F1E8', surface: '#EAE2D6', ink: '#24231F', muted: '#625B52',
+    accent: '#A43D2D', accentInk: '#FFFFFF', secondary: '#315C51', border: '#C7BBAA',
+    headingFont: 'Playfair Display', bodyFont: 'Inter',
+  },
+  vibrant: {
+    name: 'Vibrant launch', suitableFor: 'Creative launches, consumer products, education, energetic storytelling',
+    composition: 'Cream canvas with large violet and citrus color fields; oversized type and alternating quiet slides.',
+    avoid: 'Using every color on every slide, gradients behind small text, repeated identical cards.',
+    canvas: '#FFF9ED', surface: '#EEE5FF', ink: '#271341', muted: '#695578',
+    accent: '#6836CC', accentInk: '#FFFFFF', secondary: '#E7FA77', border: '#C9B5E4',
+    headingFont: 'Outfit', bodyFont: 'Inter',
+  },
+  studio: {
+    name: 'Midnight studio', suitableFor: 'Cinematic product stories, events, bold executive presentations',
+    composition: 'Ink canvas, coral emphasis, restrained lavender surfaces, one dominant statement per slide.',
+    avoid: 'Low-contrast gray copy, indiscriminate glowing outlines, small paragraphs.',
+    canvas: '#171522', surface: '#292538', ink: '#FAF7FF', muted: '#C4BACC',
+    accent: '#FFB19A', accentInk: '#291810', secondary: '#C7B9FF', border: '#665B78',
+    headingFont: 'Outfit', bodyFont: 'Inter',
+  },
+  botanical: {
+    name: 'Botanical fieldnotes', suitableFor: 'Sustainability, culture, healthcare, human-centered stories',
+    composition: 'Sage surfaces, forest typography, serif statements, measured rhythm and open space.',
+    avoid: 'Invented organic imagery, unnecessary diagrams, pale green body text.',
+    canvas: '#F0F3E8', surface: '#DDE7D1', ink: '#203A30', muted: '#506451',
+    accent: '#295C43', accentInk: '#FFFFFF', secondary: '#D9A867', border: '#A8B9A1',
+    headingFont: 'Playfair Display', bodyFont: 'Inter',
+  },
+  technical: {
+    name: 'Technical blueprint', suitableFor: 'Architecture, engineering walkthroughs, developer education',
+    composition: 'Deep navy, crisp cyan focus, native diagrams and code; color expresses roles, never new connections.',
+    avoid: 'Decorative connectors, changing topology for symmetry, styling every node as primary.',
+    canvas: '#101B2C', surface: '#1C2D43', ink: '#F1F7FF', muted: '#B0C2DA',
+    accent: '#7DDCE8', accentInk: '#122B35', secondary: '#FFC989', border: '#60738D',
+    headingFont: 'Space Grotesk', bodyFont: 'Inter',
+  },
+  minimal: {
+    name: 'Precise minimal', suitableFor: 'Enterprise reports, analytical comparisons, formal briefings',
+    composition: 'White canvas, charcoal type, cobalt emphasis, aligned grids and ample space.',
+    avoid: 'Filler graphics, ornamental backgrounds, unnecessary boxed content.',
+    canvas: '#FFFFFF', surface: '#EEF2F7', ink: '#172338', muted: '#556279',
+    accent: '#254FC5', accentInk: '#FFFFFF', secondary: '#C9D8FF', border: '#B9C5D6',
+    headingFont: 'Inter', bodyFont: 'Inter',
+  },
+}
+
+export const COMPOSITION_GUIDANCE = {
+  hero: 'Opening claim: title, optional subtitle and kicker. Large type beside a bold color field.',
+  section: 'A short chapter transition. Large type on the accent color; no body blocks.',
+  statement: 'One decisive idea or quote, optional supporting subtitle. Never invent an attribution.',
+  split: 'Two arguments or perspectives. Exactly two content items, each with a heading and short body.',
+  bento: 'Three pillars with one dominant card. Exactly three items; the first carries the main idea.',
+  roadmap: 'Two to four phases. Use only supplied phase names and descriptions; no fabricated completion status.',
+  metric: 'One sourced metric. Exactly one item with value, heading, body and source. No invented evidence.',
+  closing: 'A clear recommendation and next action. Title and subtitle; no generic thank-you filler.',
+  architecture: 'Native graph with explicit nodes and directed edges; existing graph layout engine retains topology.',
+  chart: 'Native chart with supplied data and a takeaway title, never decorative bars standing in for data.',
+  table: 'Native comparison table with stable row IDs; keep dense detail in notes or additional slides.',
+  code: 'Native syntax-highlighted code. Stable IDs and line highlights for walkthroughs, exact source code.',
+} as const
+
+export const COMPOSITION_IDS = Object.keys(COMPOSITION_GUIDANCE) as Array<keyof typeof COMPOSITION_GUIDANCE>

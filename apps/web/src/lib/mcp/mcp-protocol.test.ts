@@ -63,7 +63,7 @@ vi.mock('@/lib/mcp/resources', async (importOriginal) => {
 
 import { handleMcpDelete, handleMcpGet, handleMcpOptions, handleMcpPost } from './handler'
 import { jsonRpcRequestSchema, negotiateProtocolVersion } from './protocol'
-import { listMcpTools } from './tool-registry'
+import { listMcpTools, requiredScopeForToolCall } from './tool-registry'
 
 function postMcp(body: unknown, headers: Record<string, string> = {}) {
   const rawBody = typeof body === 'string' ? body : JSON.stringify(body)
@@ -127,6 +127,15 @@ describe('MCP protocol registry and handler', () => {
     expect(names).toContain('batch_operations')
     expect(names).toContain('getProjectContext')
     expect(names).not.toContain('startPresentationMode')
+    expect(names).toContain('composeDeck')
+    for (const name of ['getDesignGuidance', 'requestDesignInput']) {
+      expect(names).toContain(name)
+      const schema = tools.find(tool => tool.name === name)!.inputSchema as { properties: Record<string, unknown> }
+      expect(schema.properties).not.toHaveProperty('deliveryMode')
+      expect(requiredScopeForToolCall(name, {})).toBe('read')
+    }
+    expect(requiredScopeForToolCall('composeDeck', { deliveryMode: 'write' })).toBe('write')
+    expect(requiredScopeForToolCall('composeDeck', { deliveryMode: 'propose' })).toBe('propose')
 
     const readTool = tools.find(tool => tool.name === 'getProjectContext')
     const writeTool = tools.find(tool => tool.name === 'addSlide')

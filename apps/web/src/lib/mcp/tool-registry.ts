@@ -27,6 +27,8 @@ const batchOperationsSchema = deliverySchema.extend({
 })
 
 const readOnlyTools = new Set<AgentToolName>([
+  'getDesignGuidance',
+  'requestDesignInput',
   'getProjectContext',
   'getSlideContext',
   'listBranches',

@@ -186,6 +186,7 @@ export async function executeSlideTool(ctx: ToolContext, toolName: string, args:
             index: i,
             id: s.id,
             name: s.name,
+            design: s.design,
             elementCount: s.elements.length,
             firstTextSnippet: snippet,
             hasTable: s.elements.some((el) => el.type === 'table'),

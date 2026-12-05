@@ -1,0 +1,39 @@
+import type { DesignDirectionId } from './directions'
+
+/** A fixed, explicitly illustrative corpus for structural tests and rendered review. */
+export function designFixture(direction: DesignDirectionId) {
+  return {
+    documentTitle: 'A more thoughtful product',
+    brief: { audience: 'Product and engineering teams', purpose: 'Explain a proposed direction', tone: 'Clear and confident', direction, rationale: 'Evaluation fixture for this visual direction.', assumptions: [] },
+    slides: [
+      { id: 'opening', layout: 'hero', title: 'Make room for better ideas', kicker: 'A product perspective', subtitle: 'Less friction. More time for the work that matters.' },
+      { id: 'chapter', layout: 'section', title: 'Start with the people', kicker: '01 / Understand', subtitle: 'Build from the needs we can observe.' },
+      { id: 'principle', layout: 'statement', title: 'Clarity is a product feature', subtitle: 'Every decision should help someone take their next step.' },
+      { id: 'perspectives', layout: 'split', title: 'Connect ambition to execution', items: [
+        { heading: 'The promise', body: 'Help teams communicate an idea clearly and move forward together.' },
+        { heading: 'The practice', body: 'Keep the content editable, the evidence visible, and the next action specific.' },
+      ] },
+      { id: 'pillars', layout: 'bento', title: 'Three principles guide the work', items: [
+        { heading: 'Purpose before decoration', body: 'Choose one idea per slide and give it enough space to be understood.' },
+        { heading: 'Keep the evidence', body: 'Show the source behind the claim.' },
+        { heading: 'Design for change', body: 'Leave every element editable.' },
+      ] },
+      { id: 'steps', layout: 'roadmap', title: 'A deliberate path to delivery', items: [
+        { heading: 'Discover', body: 'Understand the audience and the decision.' },
+        { heading: 'Compose', body: 'Build a narrative with a coherent visual direction.' },
+        { heading: 'Review', body: 'Check the content and the rendered result.' },
+      ] },
+      { id: 'evidence', layout: 'metric', title: 'Make the evidence visible', items: [{ value: '42%', heading: 'Illustrative result', body: 'A demonstration value for layout review, not a measured product outcome.' }], source: 'Source: synthetic evaluation fixture; illustrative data only.' },
+      { id: 'architecture', layout: 'architecture', title: 'Keep the request path explicit', nodes: [
+        { id: 'client', shapeType: 'client', label: 'Client', layer: 'Experience' },
+        { id: 'api', shapeType: 'server', label: 'API', layer: 'Services' },
+        { id: 'store', shapeType: 'database', label: 'Storage', layer: 'Services' },
+      ], edges: [{ from: 'client', to: 'api', label: 'Request' }, { from: 'api', to: 'store', label: 'Read' }], sections: [{ layer: 'Experience', label: 'Experience' }, { layer: 'Services', label: 'Services' }] },
+      { id: 'chart', layout: 'chart', title: 'Compare the same measure', charts: [{ id: 'illustrative-chart', title: 'Illustrative completion time', unit: 'min', chartType: 'bar', data: [{ label: 'Before', value: 12 }, { label: 'After', value: 8 }] }], source: 'Source: synthetic evaluation fixture; illustrative data only.' },
+      { id: 'comparison', layout: 'table', title: 'Make the trade-offs readable', tables: [{ id: 'options', title: 'Approaches', columns: [{ id: 'option', header: 'Option' }, { id: 'benefit', header: 'Benefit' }], rows: [{ id: 'a', cells: ['Template', 'Consistency'] }, { id: 'b', cells: ['Composition', 'Flexibility'] }] }] },
+      { id: 'implementation', layout: 'code', title: 'Keep the implementation editable', codeBlocks: [{ id: 'example-code', title: 'example.ts', language: 'typescript', value: 'const brief = await understand(request)\nconst deck = compose(brief)\nawait review(deck)', highlightLines: [2] }] },
+      { id: 'next', layout: 'closing', title: 'Choose the next useful step', subtitle: 'Agree on the brief, build a small example, and review it together.' },
+    ],
+    transitions: 'fade',
+  }
+}

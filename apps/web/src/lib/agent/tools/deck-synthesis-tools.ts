@@ -142,7 +142,7 @@ const TableSchema = z.object({
   dimUnfocused: z.boolean().optional().default(true),
 })
 
-const DeckSlideSchema = z.object({
+export const DeckSlideSchema = z.object({
   name: z.string().trim().min(1).max(100).describe('Name/title of this slide'),
   intent: z.enum(['title', 'architecture', 'comparison', 'metrics', 'code', 'summary']).optional().describe('The communication job of this slide. Keep architecture diagrams and metric charts on separate slides unless explicitly requested otherwise.'),
   blueprint: z.enum([

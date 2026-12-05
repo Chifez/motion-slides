@@ -55,6 +55,9 @@ function rowToProject(row: typeof projects.$inferSelect): Project {
 }
 
 export async function applyExternalAgentOperations(input: RunExternalAgentInput) {
+  if (input.operations.length > 1 && input.operations.some(operation => operation.tool === 'requestDesignInput')) {
+    throw new ExternalAgentError('TOOL_FAILED', 'Ask the design question in a separate call and wait for the user before submitting other operations.')
+  }
   const projectRow = await withDbRetry(() => db.query.projects.findFirst({
     where: and(eq(projects.id, input.projectId), eq(projects.ownerId, input.userId)),
   }))
