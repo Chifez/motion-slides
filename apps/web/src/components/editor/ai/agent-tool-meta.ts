@@ -10,6 +10,9 @@ export interface ToolMeta {
 }
 
 export const TOOL_META: Record<string, ToolMeta> = {
+  getDesignGuidance: { activeLabel: 'Choosing a visual direction', completedLabel: 'Design guidance read' },
+  requestDesignInput: { activeLabel: 'Clarifying your direction', completedLabel: 'Your direction received' },
+  composeDeck: { activeLabel: 'Composing your presentation', completedLabel: 'Presentation composed' },
   addSlide: { activeLabel: 'Adding slide', completedLabel: 'Slide added' },
   addTextElement: { activeLabel: 'Adding text element', completedLabel: 'Text element added' },
   updateElementText: { activeLabel: 'Updating text', completedLabel: 'Text updated' },
@@ -35,7 +38,7 @@ export const TOOL_META: Record<string, ToolMeta> = {
   switchBranch: { activeLabel: 'Switching Git branch', completedLabel: 'Switched Git branch' },
   listBranches: { activeLabel: 'Listing Git branches', completedLabel: 'Git branches listed' },
   agenticMergeReview: { activeLabel: 'Reviewing branch diff', completedLabel: 'Merge review completed' },
-  auditPresentationQuality: { activeLabel: 'Auditing presentation quality', completedLabel: 'Quality audit completed' },
+  auditPresentationQuality: { activeLabel: 'Checking presentation structure', completedLabel: 'Structural checks completed' },
   generateSpeakerNotes: { activeLabel: 'Writing speaker notes', completedLabel: 'Speaker notes generated' },
   startPresentationMode: { activeLabel: 'Launching presentation mode', completedLabel: 'Presentation mode launched' },
   exportPresentation: { activeLabel: 'Preparing deck export', completedLabel: 'Deck export prepared' },
@@ -58,6 +61,15 @@ export function getSubOperations(toolName: string, input: any, output: any): str
   const res = output || {}
 
   switch (toolName) {
+    case 'requestDesignInput':
+      if (args.question) ops.push(args.question)
+      if (res.answer) ops.push(`Your answer: ${res.answer}`)
+      break
+    case 'composeDeck':
+      if (args.brief?.direction) ops.push(`Visual direction: ${args.brief.direction}`)
+      if (args.brief?.rationale) ops.push(args.brief.rationale)
+      if (Array.isArray(args.slides)) args.slides.forEach((slide: { title: string; layout: string }, i: number) => ops.push(`Slide ${i + 1}: ${slide.title} (${slide.layout})`))
+      break
     case 'generateDiagram': {
       if (Array.isArray(args.sections) && args.sections.length > 0) {
         args.sections.forEach((sec: any) => {

@@ -44,6 +44,8 @@ const REPORT_TOOLS = ['synthesizeDeckFromDocument', 'generateDiagram', 'auditPre
 function getToolStatus(toolPart: Record<string, unknown>, isAwaiting: boolean, isStreaming: boolean): StepStatus {
   if (isAwaiting) return 'awaiting'
   const state = String(toolPart.state ?? '')
+  const name = toolPart.toolName ?? String(toolPart.type ?? '').replace(/^tool-/, '')
+  if (name === 'requestDesignInput' && state === 'input-available') return 'awaiting'
   if (state === 'output-error') return 'error'
   if (state === 'output-available') {
     const output = toolPart.output as Record<string, unknown> | undefined
@@ -139,7 +141,7 @@ export function AgentActivity({
 
         <span className="min-w-0 truncate">
           {phase === 'running' && <span className="ms-shimmer-text">{runningLabel}</span>}
-          {phase === 'awaiting' && <span className="text-(--ms-text-primary)">Waiting for your approval</span>}
+          {phase === 'awaiting' && <span className="text-(--ms-text-primary)">Waiting for your response</span>}
           {phase === 'stopped' && <span>Stopped</span>}
           {phase === 'done' && (
             <span>

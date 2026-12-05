@@ -49,7 +49,8 @@ const config = defineConfig({
         },
       },
     })] : []),
-    tanstackStart(),
+    // Start's SSR transforms inline React; DOM tests need the same React instance as react-dom.
+    ...(!isTest ? [tanstackStart()] : []),
     viteReact(),
     VitePWA({
       registerType: 'autoUpdate',

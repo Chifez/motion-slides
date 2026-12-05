@@ -13,6 +13,10 @@ import { AgentInput } from './ai/agent-input'
 import { AgentMessage } from './ai/agent-message'
 import { AgentWelcome } from './ai/agent-welcome'
 import { AgentThinking } from './ai/agent-thinking'
+import { DesignQuestion } from './ai/design-question'
+import { DesignQuestionSchema } from '@/lib/agent/design/brief'
+import { pendingDesignQuestions } from '@/lib/agent/design/pending-question'
+import { createAgentChatTransport } from '@/lib/agent/chat-transport'
 import { useIsMobile } from '@/hooks/use-media-query'
 import { CHAT_PANEL_DEFAULT_WIDTH, CHAT_PANEL_MAX_WIDTH, CHAT_PANEL_MIN_WIDTH } from '@/store/slices/ai-slice'
 import {
@@ -46,13 +50,21 @@ export function AIChat() {
   // Thread management state
   const [threads, setThreads] = useState<ChatThread[]>([])
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null)
+  const [transport] = useState(() => createAgentChatTransport(() => useEditorStore.getState().selectedModel))
 
-  const { messages, setMessages, sendMessage, regenerate, status, stop, addToolOutput, error } = useChat({
+  const { messages, setMessages, sendMessage, status, stop, addToolOutput, error } = useChat({
+    transport,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
     onToolCall: async ({ toolCall }) => {
       const tc = toolCall as unknown as { toolCallId: string; toolName: string; args?: any; input?: any }
       const toolName = tc.toolName
       const toolArgs = tc.input ?? tc.args ?? {}
+      if (toolName === 'requestDesignInput') {
+        const parsed = DesignQuestionSchema.safeParse(toolArgs)
+        if (!parsed.success) addToolOutput({ toolCallId: tc.toolCallId, tool: toolName, state: 'output-error', errorText: 'Provide one question and 2–3 distinct options.' })
+        // Valid questions remain input-available until the user explicitly responds.
+        return
+      }
       
       if (['deleteSlide', 'deleteElement'].includes(toolName)) {
         setPendingApprovals((prev) => ({ ...prev, [tc.toolCallId]: { toolName, args: toolArgs } }))
@@ -67,6 +79,7 @@ export function AIChat() {
         // When AI generates or modifies slides/elements/diagrams, activate Deck Report
         if ([
           'synthesizeDeckFromDocument',
+          'composeDeck',
           'generateDiagram',
           'patchDiagram',
           'addSlide',
@@ -101,10 +114,9 @@ export function AIChat() {
     },
     onError: (err) => {
       console.error('[MotionSlide Copilot] Chat error:', err)
-      if (currentSnapshotRef.current) {
-        useEditorStore.getState().restoreSnapshot(currentSnapshotRef.current)
-        currentSnapshotRef.current = null
-      }
+      // Completed tool changes and subsequent user edits remain intact on stream failure.
+      // The message's explicit Undo action still owns its saved snapshot.
+      currentSnapshotRef.current = null
     },
   })
 
@@ -200,7 +212,13 @@ export function AIChat() {
     status === 'streaming' ||
     status === 'submitted' ||
     activeToolCalls > 0 ||
-    lastAssistantMessageIsCompleteWithToolCalls({ messages })
+    (status !== 'error' && lastAssistantMessageIsCompleteWithToolCalls({ messages }))
+  const designQuestions = pendingDesignQuestions(messages)
+
+  function answerDesignQuestion(toolCallId: string, answer: string) {
+    turnStartedAtRef.current = Date.now()
+    addToolOutput({ toolCallId, tool: 'requestDesignInput', output: { success: true, status: 'answered', answer } })
+  }
 
   // Thread Switcher Handlers
   const handleSelectThread = useCallback(async (threadId: string) => {
@@ -248,6 +266,11 @@ export function AIChat() {
 
   const handleSendMessage = async (text: string) => {
     if (!text.trim() || isLoading) return
+    if (designQuestions.length) {
+      setInput('')
+      answerDesignQuestion(designQuestions[0].toolCallId, text.trim())
+      return
+    }
     const content = text
     setInput('')
     turnStartedAtRef.current = Date.now()
@@ -423,6 +446,11 @@ export function AIChat() {
             </div>
           )}
 
+          {designQuestions.map(question => (
+            <DesignQuestion key={question.toolCallId} question={question} disabled={isLoading}
+              onAnswer={answer => answerDesignQuestion(question.toolCallId, answer)} />
+          ))}
+
           {error && (
             <div
               role="alert"
@@ -434,13 +462,15 @@ export function AIChat() {
                 <p className="mt-0.5 text-xs leading-4 wrap-break-word text-(--ms-text-secondary)">
                   {error.message || 'An error occurred during generation.'}
                 </p>
+                <p className="mt-1 text-xs text-(--ms-text-secondary)">Completed changes remain in the current deck. Continue to review the current state and finish the remaining work.</p>
               </div>
               <button
                 type="button"
-                onClick={() => regenerate()}
+                disabled={isLoading || designQuestions.length > 0}
+                onClick={() => handleSendMessage('Continue the interrupted request. First read the current project state and completed tool results. Preserve completed changes and my edits; finish only the remaining work. If completion is uncertain, explain it before repeating an operation.')}
                 className="ms-focus-ring h-6 shrink-0 cursor-pointer rounded-md border border-(--ms-border-strong) bg-transparent px-2 text-xs font-medium text-(--ms-text-primary) transition-[transform,background-color] duration-150 hover:bg-(--ms-bg-surface) active:scale-[0.97]"
               >
-                Retry
+                Continue
               </button>
             </div>
           )}

@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { streamText, convertToModelMessages, stepCountIs, NoSuchToolError, InvalidToolInputError } from 'ai'
+import { streamText, stepCountIs, NoSuchToolError, InvalidToolInputError } from 'ai'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { db } from '@/lib/db'
@@ -10,6 +10,7 @@ import { decrypt } from '@/lib/encryption'
 import { agentToolSchemas } from '@/lib/agent/tools'
 import { isDevelopmentQuotaBypass } from '@/lib/development-quota'
 import { MOTION_SLIDES_ART_DIRECTION_PROMPT } from '@/lib/agent/prompts/art-direction'
+import { prepareChatMessages } from '@/lib/agent/chat-messages'
 
 // Model IDs served locally by Ollama or accelerated in production via Groq
 const OPEN_SOURCE_MODELS = new Set([
@@ -162,7 +163,7 @@ export const Route = createFileRoute('/api/chat')({
         }
 
         // ── Convert Messages & Resolve Provider ───────────────────────
-        const modelMessages = await convertToModelMessages(rawMessages)
+        const modelMessages = await prepareChatMessages(rawMessages)
         const { model: providerModel, provider: providerName } = resolveProvider(
           model,
           openaiApiKey,
@@ -176,6 +177,11 @@ export const Route = createFileRoute('/api/chat')({
           system: MOTION_SLIDES_ART_DIRECTION_PROMPT,
           messages: modelMessages,
           tools: agentToolSchemas,
+          // Clarification and dependent mutations must occupy separate tool steps.
+          providerOptions: {
+            openai: { parallelToolCalls: false },
+            anthropic: { disableParallelToolUse: true },
+          },
           stopWhen: stepCountIs(5),
           onFinish: async ({ usage }) => {
             // Only deduct from balance if user is logged in and NOT using their own BYOK key
