@@ -11,6 +11,7 @@ interface Props {
   isSelected: boolean
   isReadOnly: boolean
   isContinuing: boolean
+  hasFocalElements?: boolean
   children: React.ReactNode
   onPointerDown: (e: React.PointerEvent) => void
   onDoubleClick: (e: React.MouseEvent) => void
@@ -19,16 +20,16 @@ interface Props {
 }
 
 export const MotionWrapper = memo(function MotionWrapper({
-  element, isSelected, isReadOnly, isContinuing, children,
+  element, isSelected, isReadOnly, isContinuing, hasFocalElements: propHasFocalElements, children,
   onPointerDown, onDoubleClick, onClick, ref
 }: Props) {
   const isPresent = useIsPresent()
   const { isTransitioning, durationSec, ease, transitionAnimation, newElementIds, matchingIdMap } = useMotionContext()
-  const selectedElementIds = useEditorStore(s => s.selectedElementIds)
-  const isMultiSelected = isSelected && selectedElementIds.length > 1
+  const selectedCount = useEditorStore(s => (isReadOnly || !isSelected ? 0 : s.selectedElementIds.length))
+  const isMultiSelected = isSelected && selectedCount > 1
 
-  const slide = useEditorStore(s => s.activeSlide())
-  const hasFocalElements = slide?.elements.some(el => el.isFocal || el.isHotspot) ?? false
+  const slide = useEditorStore(s => (propHasFocalElements !== undefined ? null : s.activeSlide()))
+  const hasFocalElements = propHasFocalElements ?? (slide?.elements.some(el => el.isFocal || el.isHotspot) ?? false)
   const isFocal = element.isFocal || element.isHotspot
 
   let targetZIndex = element.zIndex ?? 0

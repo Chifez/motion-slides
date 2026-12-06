@@ -8,6 +8,7 @@ import { getRequest } from '@tanstack/react-start/server'
 import { uuid } from '../uuid'
 import type { Project } from '@motionslides/shared'
 import { getDatabaseErrorMessage, isDatabaseSchemaError } from '../db/errors'
+import { toPublicEmbedProject } from '../embed-dto'
 
 
 const projectSchema = z.object({
@@ -255,6 +256,37 @@ export const getRemoteProjectAction = createServerFn({ method: 'GET' })
       throw new Error('Access Denied: This project is private.')
     }
     throw new Error('Access Denied: Invalid or expired share key.')
+  })
+
+export const getEmbedProjectAction = createServerFn({ method: 'GET' })
+  .inputValidator(z.object({ projectId: z.string(), shareKey: z.string().optional() }))
+  .handler(async ({ data: { projectId, shareKey } }) => {
+    const request = getRequest()
+
+    const result = await withDbRetry(() => db.query.projects.findFirst({
+      where: eq(projects.id, projectId),
+    }))
+
+    if (!result) {
+      return { status: 'not_found' as const, project: null }
+    }
+
+    if (result.visibility === 'public') {
+      return { status: 'ok' as const, project: toPublicEmbedProject(result as unknown as Project) }
+    }
+
+    const session = await auth.api.getSession({ headers: request.headers })
+    const isOwner = Boolean(session && session.user.id === result.ownerId)
+    if (isOwner) {
+      return { status: 'ok' as const, project: toPublicEmbedProject(result as unknown as Project) }
+    }
+
+    const isLegacyShared = result.visibility === 'link-shared' || result.visibility === 'collaborative'
+    if (isLegacyShared && shareKey && shareKey === result.shareKey) {
+      return { status: 'ok' as const, project: toPublicEmbedProject(result as unknown as Project) }
+    }
+
+    return { status: 'access_denied' as const, project: null }
   })
 
 export const getProjectSyncHeadAction = createServerFn({ method: 'GET' })

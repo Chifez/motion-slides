@@ -24,7 +24,8 @@ interface Props {
 }
 
 function CanvasElementStatic({ 
-  element, 
+  element,
+  hasFocal,
 }: { 
   element: SceneElement
   hasFocal?: boolean 
@@ -41,6 +42,7 @@ function CanvasElementStatic({
       isSelected={false}
       isReadOnly={true}
       isContinuing={isContinuing}
+      hasFocalElements={Boolean(hasFocal)}
       onPointerDown={() => {}}
       onDoubleClick={() => {}}
       onClick={() => {}}
@@ -115,10 +117,10 @@ function getSlideTransitionVariants(animationType: string, w: number, h: number)
 
 export function MotionStage({ slide, previousSlide, settings, activeTransition, mode }: Props) {
   const stageId = useId()
-  const reviewingSuggestionId = useEditorStore(state => state.reviewingSuggestionId)
-  const reviewMode = useEditorStore(state => state.reviewMode)
-  const activeSlideIndex = useEditorStore(state => state.activeSlideIndex)
-  const originalProjectBackup = useEditorStore(state => state.originalProjectBackup)
+  const reviewingSuggestionId = useEditorStore(state => mode === 'editor' ? state.reviewingSuggestionId : null)
+  const reviewMode = useEditorStore(state => mode === 'editor' ? state.reviewMode : 'current')
+  const activeSlideIndex = useEditorStore(state => mode === 'editor' ? state.activeSlideIndex : 0)
+  const originalProjectBackup = useEditorStore(state => mode === 'editor' ? state.originalProjectBackup : null)
 
   if (!slide) return null
 
@@ -205,7 +207,7 @@ export function MotionStage({ slide, previousSlide, settings, activeTransition, 
     )
   }
 
-  const deletedElements = (reviewingSuggestionId && reviewMode === 'suggested' && originalProjectBackup)
+  const deletedElements = (mode === 'editor' && reviewingSuggestionId && reviewMode === 'suggested' && originalProjectBackup)
     ? (originalProjectBackup.slides[activeSlideIndex]?.elements.filter(
       (originalElement) => !slide.elements.some((element) => element.id === originalElement.id)
     ) ?? [])

@@ -1,35 +1,78 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
-import { storeHydrationPromise } from '@/store/editor-store'
-import { HydrationGuard } from '@/components/editor/hydration-guard'
+import type { Project } from '@motionslides/shared'
+import { useEditorStore } from '@/store/editor-store'
 import { PermissionProvider } from '@/context/permission-context'
 import { LoadingPage } from '@/components/ui/loading-page'
-import { loadProjectForRoute } from '@/lib/loaders/project-loader'
-import { EmbedContainer } from '@/components/editor/embed/embed-container'
+import { getEmbedProjectAction } from '@/lib/actions/project'
+import { toPublicEmbedProject } from '@/lib/embed-dto'
+import { EmbedContainer, type EmbedSettings } from '@/components/editor/embed/embed-container'
+
+const booleanQueryParam = z
+  .union([z.boolean(), z.enum(['true', 'false'])])
+  .optional()
+  .catch(undefined)
 
 const embedSearchSchema = z.object({
   theme: z.enum(['dark', 'light']).optional().catch('dark'),
-  autoplay: z.string().optional().catch('false'),
-  loop: z.string().optional().catch('true'),
-  controls: z.string().optional().catch('true'),
+  autoplay: booleanQueryParam,
+  loop: booleanQueryParam,
+  controls: booleanQueryParam,
   key: z.string().optional(),
 })
+
+function resolveBoolParam(val: boolean | 'true' | 'false' | undefined, fallback: boolean): boolean {
+  if (val === undefined) return fallback
+  if (typeof val === 'boolean') return val
+  return val === 'true'
+}
+
+interface EmbedLoaderData {
+  project: Project | null
+  accessDenied: boolean
+}
 
 export const Route = createFileRoute('/embed/$projectId')({
   validateSearch: (search) => embedSearchSchema.parse(search),
   loaderDeps: ({ search: { key } }) => ({ key }),
-  loader: async ({ params, deps }) => {
-    await storeHydrationPromise
-    return loadProjectForRoute(params.projectId, deps.key)
+  loader: async ({ params, deps }): Promise<EmbedLoaderData> => {
+    try {
+      const response = await getEmbedProjectAction({
+        data: { projectId: params.projectId, shareKey: deps.key },
+      })
+
+      if (response.status === 'ok' && response.project) {
+        return { project: response.project, accessDenied: false }
+      }
+      if (response.status === 'access_denied') {
+        return { project: null, accessDenied: true }
+      }
+    } catch {
+      // Network offline or transient server error: allow read-only local fallback only on same-origin client
+    }
+
+    if (typeof window !== 'undefined') {
+      const store = useEditorStore.getState()
+      const localProject = store.projects.find((p) => p.id === params.projectId)
+      const isLocalOwner =
+        localProject &&
+        ((store.user && localProject.ownerId === store.user.id) ||
+          (store.localAuthorId && localProject.localAuthorId === store.localAuthorId))
+      if (localProject && isLocalOwner) {
+        return { project: toPublicEmbedProject(localProject), accessDenied: false }
+      }
+    }
+
+    return { project: null, accessDenied: false }
   },
   head: ({ loaderData }) => {
-    const data = loaderData as { project?: any | null }
+    const data = loaderData as EmbedLoaderData | undefined
     const project = data?.project
     const title = project ? `Embed: ${project.name} - MotionSlides` : 'Embed - MotionSlides'
-    const desc = project 
-      ? `Embedded presentation player for "${project.name}" on MotionSlides.` 
+    const desc = project
+      ? `Embedded presentation player for "${project.name}" on MotionSlides.`
       : 'Embedded presentation player on MotionSlides.'
-      
+
     return {
       meta: [
         { title },
@@ -40,35 +83,50 @@ export const Route = createFileRoute('/embed/$projectId')({
         { name: 'twitter:title', content: title },
         { name: 'twitter:description', content: desc },
         { name: 'twitter:image', content: '/og-image.png' },
-      ]
+      ],
     }
   },
   pendingComponent: LoadingPage,
   component: EmbedPage,
 })
 
-// Specific read-only permissions for embeds
 const EMBED_ACCESS = {
   mode: 'present' as const,
   canEdit: false,
   isReadOnly: true,
-  autoplay: false, // Driven internally by autoplay settings
-  isAuthenticated: true,
+  autoplay: false,
+  isAuthenticated: false,
   isDenied: false,
   isPending: false,
 }
 
 function EmbedPage() {
-  const loaderData = Route.useLoaderData() as unknown as { project?: any | null }
-  const project = loaderData?.project
-  const title = project ? `Embed: ${project.name} - MotionSlides` : 'Embed - MotionSlides'
+  const loaderData = Route.useLoaderData() as EmbedLoaderData
+  const search = Route.useSearch()
+  const { projectId } = Route.useParams()
+
+  const settings: EmbedSettings = {
+    theme: search.theme === 'light' ? 'light' : 'dark',
+    autoplay: resolveBoolParam(search.autoplay, false),
+    loop: resolveBoolParam(search.loop, true),
+    controls: resolveBoolParam(search.controls, true),
+  }
+
+  const title = loaderData.project
+    ? `Embed: ${loaderData.project.name} - MotionSlides`
+    : 'Embed - MotionSlides'
 
   return (
-    <HydrationGuard>
+    <>
       <title>{title}</title>
       <PermissionProvider value={EMBED_ACCESS}>
-        <EmbedContainer />
+        <EmbedContainer
+          projectId={projectId}
+          loaderProject={loaderData.project}
+          accessDenied={loaderData.accessDenied}
+          previewSettings={settings}
+        />
       </PermissionProvider>
-    </HydrationGuard>
+    </>
   )
 }

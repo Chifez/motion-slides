@@ -7,7 +7,7 @@ interface UseEmbedCanvasScaleParams {
 
 export function useEmbedCanvasScale({
   canvasW,
-  canvasH
+  canvasH,
 }: UseEmbedCanvasScaleParams) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(1)
@@ -18,10 +18,13 @@ export function useEmbedCanvasScale({
 
     const resize = () => {
       const { clientWidth: w, clientHeight: h } = el
-      setScale(Math.min(w / canvasW, h / canvasH) * 0.98)
+      if (w > 0 && h > 0) {
+        setScale(Math.min(w / canvasW, h / canvasH) * 0.98)
+      }
     }
 
     resize()
+    if (typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(resize)
     ro.observe(el)
     return () => ro.disconnect()
@@ -29,6 +32,6 @@ export function useEmbedCanvasScale({
 
   return {
     scale,
-    containerRef
+    containerRef,
   }
 }

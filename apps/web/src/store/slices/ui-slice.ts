@@ -42,7 +42,7 @@ export interface UISlice {
 const getInitialTheme = (): 'dark' | 'light' => {
   const saved = getStorageItem('ms-theme') as 'dark' | 'light' | null
   if (saved) return saved
-  if (typeof window === 'undefined') return 'dark'
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 'dark'
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 

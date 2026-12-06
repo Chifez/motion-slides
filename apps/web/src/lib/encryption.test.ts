@@ -25,7 +25,8 @@ describe('API key encryption', () => {
     process.env.ENCRYPTION_KEY = TEST_KEY
     const encrypted = encrypt('sk-secret-value')
     const parts = encrypted.split(':')
-    parts[3] = `${parts[3].slice(0, -1)}x`
+    const replacementChar = parts[3].endsWith('x') ? 'y' : 'x'
+    parts[3] = `${parts[3].slice(0, -1)}${replacementChar}`
 
     expect(() => decrypt(parts.join(':'))).toThrow()
   })

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Project } from '@motionslides/shared'
+import { escapeHtmlAttr, escapeMarkdownLabel } from '@/lib/embed-dto'
 
 interface UseEmbedCodeParams {
   project: Project
@@ -9,27 +10,46 @@ interface UseEmbedCodeParams {
   controls: boolean
 }
 
+const EMBED_FOOTER_HEIGHT_PX = 44
+
 export function useEmbedCode({
   project,
   embedTheme,
   autoplay,
   loop,
-  controls
+  controls,
 }: UseEmbedCodeParams) {
   const [activeTab, setActiveTab] = useState<'iframe' | 'markdown'>('iframe')
   const [copied, setCopied] = useState(false)
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000'
-  const embedUrl = `${origin}/embed/${project.id}?theme=${embedTheme}&autoplay=${autoplay}&loop=${loop}&controls=${controls}`
-  const gifUrl = `${origin}/api/preview/${project.id}.gif`
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://motionslides.app'
+  const query = new URLSearchParams({
+    theme: embedTheme,
+    autoplay: String(autoplay),
+    loop: String(loop),
+    controls: String(controls),
+  })
+  const embedUrl = `${origin}/embed/${encodeURIComponent(project.id)}?${query.toString()}`
 
-  const iframeCode = `<iframe src="${embedUrl}" width="800" height="450" style="border: 1px solid ${
-    embedTheme === 'light' ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.08)'
-  }; border-radius: 12px; background: ${embedTheme === 'light' ? '#f4f4f5' : '#000000'};" allowfullscreen></iframe>`
+  const rawTitle = (project.name || 'Presentation').trim()
+  const escapedTitle = escapeHtmlAttr(`${rawTitle} — MotionSlides`)
+  const escapedUrl = escapeHtmlAttr(embedUrl)
+  const borderTone = embedTheme === 'light' ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.08)'
+  const surfaceBg = embedTheme === 'light' ? '#f4f4f5' : '#000000'
+  const aspectPadding = controls
+    ? `calc(56.25% + ${EMBED_FOOTER_HEIGHT_PX}px)`
+    : '56.25%'
 
-  const markdownCode = `[![MotionSlides](${gifUrl})](${embedUrl})`
+  const iframeCode = [
+    `<div style="position: relative; width: 100%; padding-top: ${aspectPadding}; overflow: hidden; border-radius: 12px; border: 1px solid ${borderTone}; background: ${surfaceBg};">`,
+    `  <iframe src="${escapedUrl}" title="${escapedTitle}" loading="lazy" allow="fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="position: absolute; inset: 0; width: 100%; height: 100%; border: 0;"></iframe>`,
+    `</div>`,
+  ].join('\n')
 
-  const handleCopy = async () => {
+  const markdownLabel = escapeMarkdownLabel(rawTitle)
+  const markdownCode = `[View "${markdownLabel}" — Interactive Presentation on MotionSlides](${embedUrl})`
+
+  async function handleCopy() {
     const textToCopy = activeTab === 'iframe' ? iframeCode : markdownCode
     try {
       await navigator.clipboard.writeText(textToCopy)
@@ -47,6 +67,6 @@ export function useEmbedCode({
     handleCopy,
     iframeCode,
     markdownCode,
-    embedUrl
+    embedUrl,
   }
 }

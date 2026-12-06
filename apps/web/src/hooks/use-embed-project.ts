@@ -1,52 +1,92 @@
-import { useEffect, useRef } from 'react'
+import { useState } from 'react'
 import { useEditorStore } from '@/store/editor-store'
-import type { Project } from '@motionslides/shared'
+import { DEFAULT_PLAYBACK_SETTINGS } from '@/constants/export'
+import type { PlaybackSettings, Project } from '@motionslides/shared'
 
 interface UseEmbedProjectParams {
   projectId?: string
-  propProject?: Project
+  propProject?: Project | null
   loaderProject?: Project | null
 }
 
+interface EmbedSlideState {
+  projectId: string | undefined
+  activeSlideIndex: number
+  previousSlideIndex: number | null
+}
+
+/**
+ * Instance-local state hook for embedded presentation players.
+ * Never mutates global `useEditorStore` (`importProject`, `loadProject`, `setActiveSlide`),
+ * ensuring previews and multiple simultaneous embeds remain completely isolated.
+ */
 export function useEmbedProject({
   projectId,
   propProject,
-  loaderProject
+  loaderProject,
 }: UseEmbedProjectParams) {
-  const storeProject = useEditorStore(state => state.projects.find(p => p.id === projectId))
-  const project = propProject ?? storeProject
-  const importProject = useEditorStore(state => state.importProject)
-  const loadProject = useEditorStore(state => state.loadProject)
+  const hasExplicitSource = propProject !== undefined || loaderProject !== undefined
+  const storeProject = useEditorStore((state) =>
+    hasExplicitSource || !projectId
+      ? undefined
+      : state.projects.find((p) => p.id === projectId),
+  )
 
-  const activeSlideIndex = useEditorStore(s => s.activeSlideIndex)
-  const previousSlideIndex = useEditorStore(s => s.previousSlideIndex)
-  const playbackSettings = useEditorStore(s => s.playbackSettings)
-  const setActiveSlide = useEditorStore(s => s.setActiveSlide)
+  const project: Project | null =
+    propProject !== undefined
+      ? propProject
+      : loaderProject !== undefined
+        ? loaderProject
+        : (storeProject ?? null)
 
-  const initializedProjectIdRef = useRef<string | null>(null)
+  const [slideState, setSlideState] = useState<EmbedSlideState>(() => ({
+    projectId: project?.id,
+    activeSlideIndex: 0,
+    previousSlideIndex: null,
+  }))
 
-  useEffect(() => {
-    if (propProject) return
-    if (projectId && initializedProjectIdRef.current === projectId) return
+  const isSameProject = slideState.projectId === project?.id
+  const slideCount = project?.slides.length ?? 0
+  const rawActiveIndex = isSameProject ? slideState.activeSlideIndex : 0
+  const activeSlideIndex = slideCount > 0 ? Math.min(rawActiveIndex, slideCount - 1) : 0
+  const previousSlideIndex =
+    isSameProject && slideState.previousSlideIndex !== null && slideState.previousSlideIndex < slideCount
+      ? slideState.previousSlideIndex
+      : null
 
-    if (loaderProject) {
-      importProject(loaderProject)
-    }
-    if (projectId) {
-      loadProject(projectId)
-      initializedProjectIdRef.current = projectId
-    }
-  }, [projectId, loaderProject, importProject, loadProject, propProject])
+  const playbackSettings: PlaybackSettings = project?.playbackSettings ?? DEFAULT_PLAYBACK_SETTINGS
 
-  useEffect(() => {
-    setActiveSlide(0)
-  }, [setActiveSlide])
+  function setActiveSlide(nextIndex: number) {
+    if (!project || project.slides.length === 0) return
+    const clamped = Math.max(0, Math.min(project.slides.length - 1, nextIndex))
+    setSlideState((prev) => {
+      const currentIdx =
+        prev.projectId === project.id
+          ? Math.min(prev.activeSlideIndex, project.slides.length - 1)
+          : 0
+      if (prev.projectId === project.id && clamped === currentIdx) {
+        return prev
+      }
+      return {
+        projectId: project.id,
+        activeSlideIndex: clamped,
+        previousSlideIndex: currentIdx,
+      }
+    })
+  }
+
+  function clearPreviousSlide() {
+    setSlideState((prev) =>
+      prev.previousSlideIndex === null ? prev : { ...prev, previousSlideIndex: null },
+    )
+  }
 
   return {
     project,
     activeSlideIndex,
     previousSlideIndex,
     playbackSettings,
-    setActiveSlide
+    setActiveSlide,
+    clearPreviousSlide,
   }
 }
