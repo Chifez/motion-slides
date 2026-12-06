@@ -220,3 +220,55 @@ export const DEFAULT_TABLE_ELEMENT = {
     ],
   },
 }
+
+export const CURATED_IMAGE_PRESETS = [
+  {
+    id: 'editorial-studio',
+    label: 'Architectural Light',
+    src: 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1200&q=80',
+    alt: 'Minimalist sunlit studio workspace with glass partitions',
+    attribution: 'Photo via Unsplash',
+  },
+  {
+    id: 'product-material',
+    label: 'Warm Geometry',
+    src: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=1200&q=80',
+    alt: 'Warm architectural interior with natural wood and clean daylight',
+    attribution: 'Photo via Unsplash',
+  },
+  {
+    id: 'botanical-leaf',
+    label: 'Botanical Study',
+    src: 'https://images.unsplash.com/photo-1466692476868-aef1dfb1e735?auto=format&fit=crop&w=1200&q=80',
+    alt: 'Close-up green botanical foliage in soft daylight',
+    attribution: 'Photo via Unsplash',
+  },
+  {
+    id: 'abstract-flow',
+    label: 'Vibrant Gradient',
+    src: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1200&q=80',
+    alt: 'Abstract fluid 3D ribbon waves in violet and coral tones',
+    attribution: 'Photo via Unsplash',
+  },
+] as const
+
+export const DEFAULT_IMAGE_ELEMENT = {
+  type: 'image' as const,
+  position: { x: 680, y: 120 },
+  size: { width: 520, height: 480 },
+  rotation: 0,
+  opacity: 1,
+  zIndex: 5,
+  animation: 'fade-in' as const,
+  animationDelay: 0,
+  content: {
+    src: CURATED_IMAGE_PRESETS[0].src,
+    alt: CURATED_IMAGE_PRESETS[0].alt,
+    decorative: false,
+    objectFit: 'cover' as const,
+    focalPoint: { x: 0.5, y: 0.5 },
+    cornerRadius: 20,
+    mask: 'rounded' as const,
+    attribution: CURATED_IMAGE_PRESETS[0].attribution,
+  },
+}

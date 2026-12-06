@@ -77,7 +77,7 @@ function InlineTableInput({
   )
 }
 
-const TONE_BADGE_CLASSES: Record<TableCellTone, string> = {
+const DARK_TONE_BADGE_CLASSES: Record<TableCellTone, string> = {
   default: 'bg-white/10 text-slate-200 border-white/15',
   success: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30',
   warning: 'bg-amber-500/15 text-amber-300 border-amber-400/30',
@@ -86,13 +86,46 @@ const TONE_BADGE_CLASSES: Record<TableCellTone, string> = {
   muted: 'bg-slate-500/15 text-slate-300 border-slate-400/25',
 }
 
-const TONE_TEXT_CLASSES: Record<TableCellTone, string> = {
-  default: 'text-slate-100',
+const LIGHT_TONE_BADGE_CLASSES: Record<TableCellTone, string> = {
+  default: 'bg-slate-900/[0.06] text-slate-800 border-slate-900/15',
+  success: 'bg-emerald-600/12 text-emerald-800 border-emerald-600/25',
+  warning: 'bg-amber-500/15 text-amber-900 border-amber-600/25',
+  danger: 'bg-rose-600/12 text-rose-800 border-rose-600/25',
+  info: 'bg-blue-600/12 text-blue-800 border-blue-600/25',
+  muted: 'bg-slate-500/12 text-slate-700 border-slate-500/20',
+}
+
+const DARK_TONE_TEXT_CLASSES: Record<TableCellTone, string> = {
+  default: '',
   success: 'text-emerald-300',
   warning: 'text-amber-300',
   danger: 'text-rose-300',
   info: 'text-blue-300',
-  muted: 'text-slate-400',
+  muted: '',
+}
+
+const LIGHT_TONE_TEXT_CLASSES: Record<TableCellTone, string> = {
+  default: '',
+  success: 'text-emerald-700',
+  warning: 'text-amber-800',
+  danger: 'text-rose-700',
+  info: 'text-blue-700',
+  muted: '',
+}
+
+function isLightHexColor(color?: string): boolean {
+  if (!color) return false
+  const clean = color.replace('#', '').trim()
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return false
+  const r = parseInt(full.slice(0, 2), 16) / 255
+  const g = parseInt(full.slice(2, 4), 16) / 255
+  const b = parseInt(full.slice(4, 6), 16) / 255
+  const lum =
+    0.2126 * (r <= 0.03928 ? r / 12.92 : Math.pow((r + 0.055) / 1.055, 2.4)) +
+    0.7152 * (g <= 0.03928 ? g / 12.92 : Math.pow((g + 0.055) / 1.055, 2.4)) +
+    0.0722 * (b <= 0.03928 ? b / 12.92 : Math.pow((b + 0.055) / 1.055, 2.4))
+  return lum > 0.42
 }
 
 function isMetricLike(text: string): boolean {
@@ -148,6 +181,13 @@ export function TableElement({ element, content, isSelected }: Props) {
   const shouldDimUnfocused = content.dimUnfocused !== false && (hasRowFocus || hasColFocus)
 
   const accentColor = content.accentColor || '#3b82f6'
+  const isLightSurface = isLightHexColor(content.backgroundColor)
+  const surfaceBg = content.backgroundColor ?? 'rgba(15, 18, 29, 0.95)'
+  const primaryTextColor = content.textColor ?? (isLightSurface ? '#172338' : '#f8fafc')
+  const mutedTextColor = content.mutedTextColor ?? (isLightSurface ? '#556279' : '#94a3b8')
+  const gridBorderColor = content.borderColor ?? (isLightSurface ? 'rgba(15, 23, 42, 0.12)' : 'rgba(255, 255, 255, 0.1)')
+  const toneBadgeClasses = isLightSurface ? LIGHT_TONE_BADGE_CLASSES : DARK_TONE_BADGE_CLASSES
+  const toneTextClasses = isLightSurface ? LIGHT_TONE_TEXT_CLASSES : DARK_TONE_TEXT_CLASSES
 
   const rowTransition = isTransitioning
     ? { layout: { duration: durationSec, ease }, opacity: { duration: durationSec * 0.45 } }
@@ -320,11 +360,23 @@ export function TableElement({ element, content, isSelected }: Props) {
 
   return (
     <div className="relative w-full h-full">
-      <div className="w-full h-full rounded-xl overflow-hidden flex flex-col select-none border border-white/10 bg-[#0f121d]/95 text-white shadow-[0_14px_36px_rgba(0,0,0,0.42)]">
+      <div
+        className="w-full h-full rounded-xl overflow-hidden flex flex-col select-none border"
+        style={{
+          backgroundColor: surfaceBg,
+          color: primaryTextColor,
+          borderColor: gridBorderColor,
+          boxShadow: isLightSurface
+            ? '0 10px 28px rgba(15, 23, 42, 0.08)'
+            : '0 14px 36px rgba(0, 0, 0, 0.42)',
+        }}
+      >
         {showTitleBar && (
           <div
-            className="flex items-center justify-between px-4 border-b border-white/10 bg-white/[0.025] shrink-0"
-            style={{ height: TABLE_TITLE_BAR_HEIGHT }}
+            className={`flex items-center justify-between px-4 border-b shrink-0 ${
+              isLightSurface ? 'bg-black/[0.025]' : 'bg-white/[0.025]'
+            }`}
+            style={{ height: TABLE_TITLE_BAR_HEIGHT, borderColor: gridBorderColor }}
           >
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <span
@@ -344,8 +396,9 @@ export function TableElement({ element, content, isSelected }: Props) {
                 <span
                   onDoubleClick={(e) => beginEdit({ kind: 'title' }, content.title ?? '', e)}
                   title={editTooltip}
-                  className={`text-[13px] font-semibold tracking-tight text-white truncate rounded px-1 -mx-1 transition-colors ${
-                    canEdit ? 'hover:bg-white/[0.05]' : ''
+                  style={{ color: primaryTextColor }}
+                  className={`text-[13px] font-semibold tracking-tight truncate rounded px-1 -mx-1 transition-colors ${
+                    canEdit ? (isLightSurface ? 'hover:bg-black/[0.04]' : 'hover:bg-white/[0.05]') : ''
                   }`}
                 >
                   {content.title || 'Table'}
@@ -367,8 +420,9 @@ export function TableElement({ element, content, isSelected }: Props) {
                 <span
                   onDoubleClick={(e) => beginEdit({ kind: 'subtitle' }, content.subtitle ?? '', e)}
                   title={editTooltip}
-                  className={`text-[10px] font-mono text-slate-400 tracking-wide shrink-0 ml-3 rounded px-1 -mx-1 transition-colors ${
-                    canEdit ? 'hover:bg-white/[0.05]' : ''
+                  style={{ color: mutedTextColor }}
+                  className={`text-[10px] font-mono tracking-wide shrink-0 ml-3 rounded px-1 -mx-1 transition-colors ${
+                    canEdit ? (isLightSurface ? 'hover:bg-black/[0.04]' : 'hover:bg-white/[0.05]') : ''
                   }`}
                 >
                   {content.subtitle}
@@ -380,8 +434,10 @@ export function TableElement({ element, content, isSelected }: Props) {
 
         {/* Column Header Row */}
         <div
-          className="flex items-stretch border-b border-white/15 bg-white/[0.04] shrink-0"
-          style={{ height: TABLE_COL_HEADER_HEIGHT }}
+          className={`flex items-stretch border-b shrink-0 ${
+            isLightSurface ? 'bg-black/[0.035]' : 'bg-white/[0.04]'
+          }`}
+          style={{ height: TABLE_COL_HEADER_HEIGHT, borderColor: gridBorderColor }}
         >
           {columns.map((col, colIdx) => {
             const isColFocused = highlightedCols.has(col.id)
@@ -397,13 +453,17 @@ export function TableElement({ element, content, isSelected }: Props) {
                 className={`flex items-center px-3.5 text-[10px] font-semibold uppercase tracking-[0.07em] transition-opacity ${justifyClass(
                   col.align,
                 )} ${
-                  variant === 'bordered' && colIdx < columns.length - 1
-                    ? 'border-r border-white/[0.07]'
-                    : ''
-                } ${isColFocused ? 'bg-blue-500/15 text-blue-300' : 'text-slate-400'} ${
+                  variant === 'bordered' && colIdx < columns.length - 1 ? 'border-r' : ''
+                } ${isColFocused ? 'bg-blue-500/15 text-blue-500' : ''} ${
                   isColDimmed ? 'opacity-30' : 'opacity-100'
-                } ${canEdit ? 'hover:bg-white/[0.04]' : ''}`}
-                style={{ flex: col.widthWeight ?? 1, minWidth: 0, fontSize: content.headerFontSize }}
+                } ${canEdit ? (isLightSurface ? 'hover:bg-black/[0.03]' : 'hover:bg-white/[0.04]') : ''}`}
+                style={{
+                  flex: col.widthWeight ?? 1,
+                  minWidth: 0,
+                  fontSize: content.headerFontSize,
+                  borderColor: gridBorderColor,
+                  ...(isColFocused ? {} : { color: mutedTextColor }),
+                }}
               >
                 {isEditingHeader ? (
                   <InlineTableInput
@@ -426,7 +486,7 @@ export function TableElement({ element, content, isSelected }: Props) {
         {/* Table Body Rows */}
         <div className="flex-1 flex flex-col min-h-0">
           {rows.length === 0 ? (
-            <div className="flex-1 flex items-center justify-center text-xs text-slate-500">
+            <div className="flex-1 flex items-center justify-center text-xs" style={{ color: mutedTextColor }}>
               Empty table
             </div>
           ) : (
@@ -434,13 +494,12 @@ export function TableElement({ element, content, isSelected }: Props) {
               const isRowFocused = highlightedRows.has(row.id)
               const isRowDimmed = shouldDimUnfocused && hasRowFocus && !hasColFocus && !isRowFocused
               const stripeClass =
-                variant === 'striped' && rowIdx % 2 === 1 ? 'bg-white/[0.025]' : ''
-              const borderBottomClass =
-                rowIdx < rows.length - 1
-                  ? variant === 'minimal'
-                    ? 'border-b border-white/[0.05]'
-                    : 'border-b border-white/[0.08]'
+                variant === 'striped' && rowIdx % 2 === 1
+                  ? isLightSurface
+                    ? 'bg-black/[0.025]'
+                    : 'bg-white/[0.025]'
                   : ''
+              const borderBottomClass = rowIdx < rows.length - 1 ? 'border-b' : ''
 
               return (
                 <motion.div
@@ -453,7 +512,7 @@ export function TableElement({ element, content, isSelected }: Props) {
                       ? 'bg-blue-500/[0.11] shadow-[inset_0_0_0_1px_rgba(59,130,246,0.32)]'
                       : ''
                   }`}
-                  style={{ height: `${100 / rows.length}%` }}
+                  style={{ height: `${100 / rows.length}%`, borderColor: gridBorderColor }}
                 >
                   {columns.map((col, colIdx) => {
                     const cell = normalizeTableCell(row.cells?.[col.id])
@@ -489,16 +548,15 @@ export function TableElement({ element, content, isSelected }: Props) {
                         className={`flex items-center px-3.5 transition-opacity ${justifyClass(
                           col.align,
                         )} ${
-                          variant === 'bordered' && colIdx < columns.length - 1
-                            ? 'border-r border-white/[0.06]'
-                            : ''
+                          variant === 'bordered' && colIdx < columns.length - 1 ? 'border-r' : ''
                         } ${isColFocused ? 'bg-blue-500/[0.08]' : ''} ${
                           isCellDimmed ? 'opacity-30' : 'opacity-100'
-                        } ${canEdit ? 'hover:bg-white/[0.04]' : ''}`}
+                        } ${canEdit ? (isLightSurface ? 'hover:bg-black/[0.03]' : 'hover:bg-white/[0.04]') : ''}`}
                         style={{
                           flex: col.widthWeight ?? 1,
                           minWidth: 0,
                           fontSize,
+                          borderColor: gridBorderColor,
                         }}
                       >
                         {isEditingCellText ? (
@@ -513,17 +571,24 @@ export function TableElement({ element, content, isSelected }: Props) {
                           />
                         ) : cell.badge ? (
                           <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border whitespace-nowrap ${TONE_BADGE_CLASSES[tone]}`}
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border whitespace-nowrap ${toneBadgeClasses[tone]}`}
                           >
                             {cell.badge}
                           </span>
                         ) : (
                           <div className="min-w-0 flex flex-col w-full">
                             <span
+                              style={
+                                tone === 'default'
+                                  ? { color: primaryTextColor }
+                                  : tone === 'muted'
+                                    ? { color: mutedTextColor }
+                                    : undefined
+                              }
                               className={`truncate ${
                                 colIdx === 0 && tone === 'default'
-                                  ? 'font-medium text-white'
-                                  : TONE_TEXT_CLASSES[tone]
+                                  ? 'font-medium'
+                                  : toneTextClasses[tone]
                               } ${mono ? 'font-mono tabular-nums text-[0.94em]' : ''}`}
                             >
                               {cell.text}
@@ -548,7 +613,10 @@ export function TableElement({ element, content, isSelected }: Props) {
                                       e,
                                     )
                                   }
-                                  className="text-[10px] text-slate-400 truncate leading-tight rounded px-0.5 -mx-0.5 hover:bg-white/[0.05]"
+                                  style={{ color: mutedTextColor }}
+                                  className={`text-[10px] truncate leading-tight rounded px-0.5 -mx-0.5 ${
+                                    isLightSurface ? 'hover:bg-black/[0.04]' : 'hover:bg-white/[0.05]'
+                                  }`}
                                 >
                                   {cell.subtext}
                                 </span>

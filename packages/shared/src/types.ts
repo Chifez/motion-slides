@@ -108,6 +108,10 @@ export interface TableContent {
   fontSize?: number
   headerFontSize?: number
   accentColor?: string
+  backgroundColor?: string
+  textColor?: string
+  mutedTextColor?: string
+  borderColor?: string
 }
 
 export type ChartType = 'bar' | 'line' | 'pie' | 'area'
@@ -245,6 +249,21 @@ export interface HotspotContent {
   color: string
 }
 
+export type ImageMask = 'none' | 'rounded' | 'circle' | 'pill' | 'arch'
+
+export interface ImageContent {
+  src: string
+  assetId?: string
+  alt: string
+  decorative?: boolean
+  objectFit?: 'cover' | 'contain'
+  focalPoint?: { x: number; y: number }
+  cornerRadius?: number
+  mask?: ImageMask
+  caption?: string
+  attribution?: string
+}
+
 export interface SceneElement {
   id: string
   type: ElementType
@@ -271,7 +290,7 @@ export interface SceneElement {
   hotspotBody?: string
   hotspotIconType?: 'info' | 'question' | 'warning' | 'star'
   hotspotColor?: string
-  content: TextContent | CodeContent | ShapeContent | LineContent | ChartContent | SectionContent | HotspotContent | TableContent
+  content: TextContent | CodeContent | ShapeContent | LineContent | ChartContent | SectionContent | HotspotContent | TableContent | ImageContent
 }
 
 export interface SlideAudio {

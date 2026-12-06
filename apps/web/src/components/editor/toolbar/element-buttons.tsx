@@ -1,11 +1,11 @@
 import { useState, useRef } from 'react'
-import { Type, Code2, Shapes, Minus, ChevronDown, BarChart3, Layout, Table2 } from 'lucide-react'
+import { Type, Code2, Shapes, Minus, ChevronDown, BarChart3, Layout, Table2, ImagePlus } from 'lucide-react'
 import { useEditorStore } from '@/store/editor-store'
 import { uuid } from '@/lib/uuid'
-import { 
-  DEFAULT_TEXT_ELEMENT, DEFAULT_CODE_ELEMENT, DEFAULT_SHAPE_ELEMENT, 
+import {
+  DEFAULT_TEXT_ELEMENT, DEFAULT_CODE_ELEMENT, DEFAULT_SHAPE_ELEMENT,
   DEFAULT_LINE_ELEMENT, DEFAULT_CHART_ELEMENT, DEFAULT_TABLE_ELEMENT,
-  LINE_TYPE_OPTIONS, SHAPE_OPTIONS, CHART_TYPE_OPTIONS 
+  DEFAULT_IMAGE_ELEMENT, LINE_TYPE_OPTIONS, SHAPE_OPTIONS, CHART_TYPE_OPTIONS,
 } from '@/constants/editor'
 import { useClickOutside } from '@/hooks/use-click-outside'
 import type { LineType, ShapeType, ChartType } from '@motionslides/shared'
@@ -13,7 +13,8 @@ import type { LineType, ShapeType, ChartType } from '@motionslides/shared'
 const btnBase = "inline-flex items-center gap-1 text-xs font-medium p-1.5 rounded-md transition-colors cursor-pointer border border-(--ms-border) bg-(--ms-bg-elevated) text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) shrink-0"
 
 export function ElementButtons() {
-  const { addElement, addSection } = useEditorStore()
+  const addElement = useEditorStore((s) => s.addElement)
+  const addSection = useEditorStore((s) => s.addSection)
   
   const [showLineMenu, setShowLineMenu] = useState(false)
   const lineRef = useRef<HTMLDivElement>(null)
@@ -30,6 +31,7 @@ export function ElementButtons() {
   const addText = () => addElement({ ...DEFAULT_TEXT_ELEMENT, id: uuid() })
   const addCode = () => addElement({ ...DEFAULT_CODE_ELEMENT, id: uuid() })
   const addTable = () => addElement({ ...DEFAULT_TABLE_ELEMENT, id: uuid() })
+  const addImage = () => addElement({ ...DEFAULT_IMAGE_ELEMENT, id: uuid() })
 
   const addShape = (shapeType: ShapeType = 'rectangle') => {
     const isAws = shapeType === 'aws-icon'
@@ -97,6 +99,9 @@ export function ElementButtons() {
       </button>
       <button className={btnBase} onClick={addTable} title="Add Table">
         <Table2 size={14} />
+      </button>
+      <button className={btnBase} onClick={addImage} title="Add Image">
+        <ImagePlus size={14} />
       </button>
 
       <div className="relative" ref={shapeRef}>

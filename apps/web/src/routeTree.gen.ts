@@ -24,6 +24,7 @@ import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as DotwellKnownOauthProtectedResourceRouteImport } from './routes/[.]well-known.oauth-protected-resource'
 import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known.oauth-authorization-server'
 import { Route as ApiUploadsFilenameRouteImport } from './routes/api/uploads/$filename'
+import { Route as ApiUploadImageRouteImport } from './routes/api/upload/image'
 import { Route as ApiUploadAudioRouteImport } from './routes/api/upload/audio'
 import { Route as ApiOauthTokenRouteImport } from './routes/api/oauth/token'
 import { Route as ApiOauthRevokeRouteImport } from './routes/api/oauth/revoke'
@@ -108,6 +109,11 @@ const ApiUploadsFilenameRoute = ApiUploadsFilenameRouteImport.update({
   path: '/api/uploads/$filename',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiUploadImageRoute = ApiUploadImageRouteImport.update({
+  id: '/api/upload/image',
+  path: '/api/upload/image',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiUploadAudioRoute = ApiUploadAudioRouteImport.update({
   id: '/api/upload/audio',
   path: '/api/upload/audio',
@@ -160,6 +166,7 @@ export interface FileRoutesByFullPath {
   '/api/oauth/revoke': typeof ApiOauthRevokeRoute
   '/api/oauth/token': typeof ApiOauthTokenRoute
   '/api/upload/audio': typeof ApiUploadAudioRoute
+  '/api/upload/image': typeof ApiUploadImageRoute
   '/api/uploads/$filename': typeof ApiUploadsFilenameRoute
   '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
 }
@@ -183,6 +190,7 @@ export interface FileRoutesByTo {
   '/api/oauth/revoke': typeof ApiOauthRevokeRoute
   '/api/oauth/token': typeof ApiOauthTokenRoute
   '/api/upload/audio': typeof ApiUploadAudioRoute
+  '/api/upload/image': typeof ApiUploadImageRoute
   '/api/uploads/$filename': typeof ApiUploadsFilenameRoute
   '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
 }
@@ -207,6 +215,7 @@ export interface FileRoutesById {
   '/api/oauth/revoke': typeof ApiOauthRevokeRoute
   '/api/oauth/token': typeof ApiOauthTokenRoute
   '/api/upload/audio': typeof ApiUploadAudioRoute
+  '/api/upload/image': typeof ApiUploadImageRoute
   '/api/uploads/$filename': typeof ApiUploadsFilenameRoute
   '/.well-known/oauth-protected-resource_/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
 }
@@ -232,6 +241,7 @@ export interface FileRouteTypes {
     | '/api/oauth/revoke'
     | '/api/oauth/token'
     | '/api/upload/audio'
+    | '/api/upload/image'
     | '/api/uploads/$filename'
     | '/.well-known/oauth-protected-resource/api/mcp'
   fileRoutesByTo: FileRoutesByTo
@@ -255,6 +265,7 @@ export interface FileRouteTypes {
     | '/api/oauth/revoke'
     | '/api/oauth/token'
     | '/api/upload/audio'
+    | '/api/upload/image'
     | '/api/uploads/$filename'
     | '/.well-known/oauth-protected-resource/api/mcp'
   id:
@@ -278,6 +289,7 @@ export interface FileRouteTypes {
     | '/api/oauth/revoke'
     | '/api/oauth/token'
     | '/api/upload/audio'
+    | '/api/upload/image'
     | '/api/uploads/$filename'
     | '/.well-known/oauth-protected-resource_/api/mcp'
   fileRoutesById: FileRoutesById
@@ -302,6 +314,7 @@ export interface RootRouteChildren {
   ApiOauthRevokeRoute: typeof ApiOauthRevokeRoute
   ApiOauthTokenRoute: typeof ApiOauthTokenRoute
   ApiUploadAudioRoute: typeof ApiUploadAudioRoute
+  ApiUploadImageRoute: typeof ApiUploadImageRoute
   ApiUploadsFilenameRoute: typeof ApiUploadsFilenameRoute
   DotwellKnownOauthProtectedResourceApiMcpRoute: typeof DotwellKnownOauthProtectedResourceApiMcpRoute
 }
@@ -413,6 +426,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiUploadsFilenameRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/upload/image': {
+      id: '/api/upload/image'
+      path: '/api/upload/image'
+      fullPath: '/api/upload/image'
+      preLoaderRoute: typeof ApiUploadImageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/upload/audio': {
       id: '/api/upload/audio'
       path: '/api/upload/audio'
@@ -480,6 +500,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiOauthRevokeRoute: ApiOauthRevokeRoute,
   ApiOauthTokenRoute: ApiOauthTokenRoute,
   ApiUploadAudioRoute: ApiUploadAudioRoute,
+  ApiUploadImageRoute: ApiUploadImageRoute,
   ApiUploadsFilenameRoute: ApiUploadsFilenameRoute,
   DotwellKnownOauthProtectedResourceApiMcpRoute:
     DotwellKnownOauthProtectedResourceApiMcpRoute,
