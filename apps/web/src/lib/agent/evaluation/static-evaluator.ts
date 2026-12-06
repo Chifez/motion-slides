@@ -1,5 +1,6 @@
-import type { Project, Slide, SceneElement, TextContent, ShapeContent, LineContent, SectionContent } from '@motionslides/shared'
+import type { Project, Slide, SceneElement, TextContent, ShapeContent, LineContent, ImageContent } from '@motionslides/shared'
 import type { DeckEvaluationReport, SlideEvaluationReport, DimensionScore, EvaluationIssue, DimensionKey } from './evaluation-types'
+import { validateImageSrc } from '../../image-validation'
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -105,6 +106,33 @@ export function evaluateSlideAccessibility(slide: Slide, slideIndex: number): { 
           suggestedFix: 'Use a text color with adequate contrast against its actual surface.',
           autoFixable: true,
           fixPayload: { targetColor: getContrastRatio('#ffffff', bg) >= getContrastRatio('#172338', bg) ? '#ffffff' : '#172338' },
+        })
+      }
+    } else if (el.type === 'image') {
+      const ic = el.content as ImageContent
+      const srcCheck = validateImageSrc(ic.src ?? '')
+      if (!srcCheck.valid) {
+        issues.push({
+          id: `image-src-issue-${el.id}`,
+          slideIndex,
+          elementId: el.id,
+          dimension: 'accessibility',
+          severity: 'critical',
+          message: `Image "${el.id}" has an invalid or unsafe source: ${srcCheck.reason}`,
+          suggestedFix: 'Replace image src with a valid HTTPS URL, /api/uploads/... path, or raster data URI.',
+          autoFixable: false,
+        })
+      }
+      if (!ic.decorative && !ic.alt?.trim()) {
+        issues.push({
+          id: `image-alt-issue-${el.id}`,
+          slideIndex,
+          elementId: el.id,
+          dimension: 'accessibility',
+          severity: 'warning',
+          message: `Non-decorative image "${el.id}" is missing descriptive alt text.`,
+          suggestedFix: 'Add concise alt text describing the image or mark decorative: true.',
+          autoFixable: false,
         })
       }
     }
@@ -235,6 +263,9 @@ export function evaluateSlideDensity(slide: Slide, slideIndex: number): { score:
       const sc = el.content as ShapeContent
       if (sc.label) wordCount += countWords(sc.label)
       if (sc.sublabel) wordCount += countWords(sc.sublabel)
+    } else if (el.type === 'image') {
+      const ic = el.content as ImageContent
+      if (ic.caption) wordCount += countWords(ic.caption)
     }
   }
 

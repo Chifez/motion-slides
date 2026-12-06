@@ -13,6 +13,8 @@ export const TOOL_META: Record<string, ToolMeta> = {
   getDesignGuidance: { activeLabel: 'Choosing a visual direction', completedLabel: 'Design guidance read' },
   requestDesignInput: { activeLabel: 'Clarifying your direction', completedLabel: 'Your direction received' },
   composeDeck: { activeLabel: 'Composing your presentation', completedLabel: 'Presentation composed' },
+  recomposeSlide: { activeLabel: 'Recomposing slide', completedLabel: 'Slide recomposed' },
+  updateDesignSystem: { activeLabel: 'Updating design system', completedLabel: 'Design system updated' },
   addSlide: { activeLabel: 'Adding slide', completedLabel: 'Slide added' },
   addTextElement: { activeLabel: 'Adding text element', completedLabel: 'Text element added' },
   updateElementText: { activeLabel: 'Updating text', completedLabel: 'Text updated' },
@@ -24,6 +26,8 @@ export const TOOL_META: Record<string, ToolMeta> = {
   createCodeWalkthrough: { activeLabel: 'Building code walkthrough', completedLabel: 'Code walkthrough built' },
   addTableElement: { activeLabel: 'Adding table', completedLabel: 'Table added' },
   updateTableElement: { activeLabel: 'Updating table', completedLabel: 'Table updated' },
+  addImageElement: { activeLabel: 'Adding image', completedLabel: 'Image added' },
+  updateImageElement: { activeLabel: 'Updating image', completedLabel: 'Image updated' },
   addShapeElement: { activeLabel: 'Adding shape', completedLabel: 'Shape added' },
   generateDiagram: { activeLabel: 'Generating architecture diagram', completedLabel: 'Architecture diagram generated' },
   patchDiagram: { activeLabel: 'Patching diagram layout', completedLabel: 'Diagram layout patched' },
@@ -69,6 +73,22 @@ export function getSubOperations(toolName: string, input: any, output: any): str
       if (args.brief?.direction) ops.push(`Visual direction: ${args.brief.direction}`)
       if (args.brief?.rationale) ops.push(args.brief.rationale)
       if (Array.isArray(args.slides)) args.slides.forEach((slide: { title: string; layout: string }, i: number) => ops.push(`Slide ${i + 1}: ${slide.title} (${slide.layout})`))
+      break
+    case 'recomposeSlide':
+      if (args.slideIndex !== undefined && args.slide?.title) {
+        ops.push(`Slide ${Number(args.slideIndex) + 1}: ${args.slide.title} (${args.slide.layout})`)
+      }
+      if (args.direction || res.direction) ops.push(`Direction: ${args.direction || res.direction}`)
+      break
+    case 'updateDesignSystem':
+      if (args.direction) ops.push(`Visual direction: ${args.direction}`)
+      if (args.rationale) ops.push(args.rationale)
+      if (res.slidesUpdated !== undefined) ops.push(`Restyled ${res.slidesUpdated} slides`)
+      break
+    case 'addImageElement':
+    case 'updateImageElement':
+      if (args.mask) ops.push(`Mask: ${args.mask}`)
+      if (args.caption || args.alt) ops.push(`"${args.caption || args.alt}"`)
       break
     case 'generateDiagram': {
       if (Array.isArray(args.sections) && args.sections.length > 0) {

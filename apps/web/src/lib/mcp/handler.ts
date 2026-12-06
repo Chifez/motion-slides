@@ -19,7 +19,15 @@ import {
 import { callMcpTool, listMcpTools, requiredScopeForToolCall } from '@/lib/mcp/tool-registry'
 
 const MCP_PROMPT_NAMES = new Set(['motionslides-art-direction', 'motionslides_art_direction'])
-const MCP_PROJECT_LINK_TOOLS = new Set(['create_project', 'batch_operations', 'addSlide', 'synthesizeDeckFromDocument'])
+const MCP_PROJECT_LINK_TOOLS = new Set([
+  'create_project',
+  'batch_operations',
+  'addSlide',
+  'synthesizeDeckFromDocument',
+  'composeDeck',
+  'recomposeSlide',
+  'updateDesignSystem',
+])
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',

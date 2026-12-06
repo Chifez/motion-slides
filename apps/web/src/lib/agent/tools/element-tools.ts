@@ -11,6 +11,8 @@ import type {
   ChartSeries,
   CodeContent,
   CodeLineTone,
+  ImageContent,
+  ImageMask,
   TableCell,
   TableColumn,
   TableContent,
@@ -19,6 +21,7 @@ import type {
   TextContent,
 } from '@motionslides/shared'
 import { TABLE_COL_HEADER_HEIGHT, TABLE_TITLE_BAR_HEIGHT } from '@/lib/table-geometry'
+import { validateImageSrc } from '../../image-validation'
 
 const CHART_COLORS = ['#38bdf8', '#34d399', '#fbbf24', '#fb7185', '#a78bfa', '#f472b6']
 
@@ -406,6 +409,52 @@ export const elementToolSchemas = {
       highlightRowIds: z.array(z.string()).optional().describe('Updated spotlighted row IDs (pass [] to clear)'),
       highlightColumnIds: z.array(z.string()).optional().describe('Updated spotlighted column IDs (pass [] to clear)'),
       dimUnfocused: z.boolean().optional(),
+    }),
+  }),
+  addImageElement: tool({
+    description: 'Add a native raster image element to a slide with non-destructive crop (objectFit + focalPoint), editorial masks (none, rounded, circle, pill, arch), caption, attribution, and accessibility alt text.',
+    inputSchema: z.object({
+      slideIndex: z.number().int().min(0).optional().describe('Optional 0-based slide index target. Defaults to active slide.'),
+      id: z.string().optional().describe('Optional stable element ID for Magic Move morphing across slides.'),
+      src: z.string().trim().min(1).max(262144).describe('HTTPS URL, /api/uploads/... path, or compact raster data:image/*;base64 URI.'),
+      alt: z.string().trim().max(240).optional().describe('Accessible description of the image (required unless decorative is true).'),
+      decorative: z.boolean().optional().default(false).describe('Set true only for purely decorative background/accent imagery.'),
+      objectFit: z.enum(['cover', 'contain']).optional().default('cover'),
+      focalPoint: z.object({
+        x: z.number().min(0).max(1),
+        y: z.number().min(0).max(1),
+      }).optional().describe('Normalized crop focal point (0..1 for x and y) when objectFit is cover.'),
+      mask: z.enum(['none', 'rounded', 'circle', 'pill', 'arch']).optional().default('rounded'),
+      cornerRadius: z.number().min(0).max(240).optional().describe('Corner radius in pixels when mask is rounded.'),
+      caption: z.string().trim().max(160).optional(),
+      attribution: z.string().trim().max(160).optional(),
+      x: z.number().optional().describe('X position (0–1280)'),
+      y: z.number().optional().describe('Y position (0–720)'),
+      width: z.number().optional().describe('Width in pixels (default 520)'),
+      height: z.number().optional().describe('Height in pixels (default 340)'),
+    }),
+  }),
+  updateImageElement: tool({
+    description: 'Update an existing native image element in place — swap src, adjust focalPoint or objectFit, change editorial mask, or edit alt/caption/attribution.',
+    inputSchema: z.object({
+      slideIndex: z.number().int().min(0).optional().describe('Optional 0-based slide index target. Defaults to active slide.'),
+      elementId: z.string().optional().describe('ID of the image element to update. If omitted, targets the first image on the slide.'),
+      src: z.string().trim().min(1).max(262144).optional(),
+      alt: z.string().trim().max(240).optional(),
+      decorative: z.boolean().optional(),
+      objectFit: z.enum(['cover', 'contain']).optional(),
+      focalPoint: z.object({
+        x: z.number().min(0).max(1),
+        y: z.number().min(0).max(1),
+      }).optional(),
+      mask: z.enum(['none', 'rounded', 'circle', 'pill', 'arch']).optional(),
+      cornerRadius: z.number().min(0).max(240).optional(),
+      caption: z.string().trim().max(160).optional(),
+      attribution: z.string().trim().max(160).optional(),
+      x: z.number().optional(),
+      y: z.number().optional(),
+      width: z.number().optional(),
+      height: z.number().optional(),
     }),
   }),
 }
@@ -1355,6 +1404,248 @@ export async function executeElementTool(ctx: ToolContext, toolName: string, arg
         rowIds: updatedContent.rows.map((r) => r.id),
         slideName: slide.name,
         preview: `Updated table "${updatedContent.title || 'Table'}".`,
+      }
+    }
+
+    case 'addImageElement': {
+      const {
+        slideIndex,
+        id: requestedId,
+        src: rawSrc,
+        alt,
+        decorative = false,
+        objectFit = 'cover',
+        focalPoint,
+        mask = 'rounded',
+        cornerRadius,
+        caption,
+        attribution,
+        x,
+        y,
+        width,
+        height,
+      } = args as {
+        slideIndex?: number
+        id?: string
+        src?: string
+        alt?: string
+        decorative?: boolean
+        objectFit?: 'cover' | 'contain'
+        focalPoint?: { x: number; y: number }
+        mask?: ImageMask
+        cornerRadius?: number
+        caption?: string
+        attribution?: string
+        x?: number
+        y?: number
+        width?: number
+        height?: number
+      }
+
+      if (!rawSrc || typeof rawSrc !== 'string') {
+        return { success: false, error: "Missing required argument: 'src'." }
+      }
+      const srcCheck = validateImageSrc(rawSrc)
+      if (!srcCheck.valid) {
+        return { success: false, error: srcCheck.reason }
+      }
+      const trimmedAlt = typeof alt === 'string' ? alt.trim() : ''
+      if (!decorative && !trimmedAlt) {
+        return {
+          success: false,
+          error: "Non-decorative images require a meaningful 'alt' description (or set decorative: true).",
+        }
+      }
+
+      const slide = getTargetSlide(store, slideIndex)
+      if (!slide) {
+        return { success: false, error: 'Target slide not found.' }
+      }
+
+      const elementId = requestedId?.trim() || uuid()
+      if (slide.elements.some((el) => el.id === elementId)) {
+        return { success: false, error: `An element with id "${elementId}" already exists on ${slide.name}.` }
+      }
+
+      const w = Math.max(48, Math.min(1280, Math.round(width ?? 520)))
+      const h = Math.max(48, Math.min(720, Math.round(height ?? 340)))
+      const posX = Math.max(0, Math.min(1280 - w, Math.round(x ?? (1280 - w) / 2)))
+      const posY = Math.max(0, Math.min(720 - h, Math.round(y ?? (720 - h) / 2)))
+
+      const content: ImageContent = {
+        src: srcCheck.src,
+        alt: decorative ? '' : trimmedAlt,
+        decorative,
+        objectFit,
+        focalPoint: focalPoint ?? { x: 0.5, y: 0.5 },
+        mask,
+        cornerRadius: cornerRadius ?? (mask === 'rounded' ? 20 : 0),
+        ...(caption ? { caption } : {}),
+        ...(attribution ? { attribution } : {}),
+      }
+
+      const newElement: SceneElement = {
+        id: elementId,
+        type: 'image',
+        position: { x: posX, y: posY },
+        size: { width: w, height: h },
+        rotation: 0,
+        opacity: 1,
+        zIndex: slide.elements.length + 1,
+        content,
+      }
+
+      const activeProjectId = store.activeProjectId
+      store.pushSnapshot()
+      ctx.setState((s) => ({
+        projects: s.projects.map((p) =>
+          p.id !== activeProjectId
+            ? p
+            : {
+                ...p,
+                slides: p.slides.map((sl) =>
+                  sl.id !== slide.id
+                    ? sl
+                    : { ...sl, elements: [...sl.elements, newElement] },
+                ),
+                updatedAt: Date.now(),
+              },
+        ),
+      }))
+
+      return {
+        success: true,
+        elementId,
+        slideName: slide.name,
+        preview: `Added image (${mask}) to ${slide.name}.`,
+      }
+    }
+
+    case 'updateImageElement': {
+      const {
+        slideIndex,
+        elementId,
+        src: rawSrc,
+        alt,
+        decorative,
+        objectFit,
+        focalPoint,
+        mask,
+        cornerRadius,
+        caption,
+        attribution,
+        x,
+        y,
+        width,
+        height,
+      } = args as {
+        slideIndex?: number
+        elementId?: string
+        src?: string
+        alt?: string
+        decorative?: boolean
+        objectFit?: 'cover' | 'contain'
+        focalPoint?: { x: number; y: number }
+        mask?: ImageMask
+        cornerRadius?: number
+        caption?: string
+        attribution?: string
+        x?: number
+        y?: number
+        width?: number
+        height?: number
+      }
+
+      const slide = getTargetSlide(store, slideIndex)
+      if (!slide) {
+        return { success: false, error: 'Target slide not found.' }
+      }
+
+      const target = elementId
+        ? slide.elements.find((el) => el.id === elementId && el.type === 'image')
+        : slide.elements.find((el) => el.type === 'image')
+
+      if (!target || target.type !== 'image') {
+        return {
+          success: false,
+          error: elementId
+            ? `Image element "${elementId}" was not found on ${slide.name}.`
+            : `No image element found on ${slide.name}.`,
+        }
+      }
+
+      const current = target.content as ImageContent
+      let nextSrc = current.src
+      if (rawSrc !== undefined) {
+        const srcCheck = validateImageSrc(rawSrc)
+        if (!srcCheck.valid) {
+          return { success: false, error: srcCheck.reason }
+        }
+        nextSrc = srcCheck.src
+      }
+
+      const nextDecorative = decorative ?? Boolean(current.decorative)
+      const nextAlt = alt !== undefined ? alt.trim() : current.alt
+      if (!nextDecorative && !nextAlt) {
+        return {
+          success: false,
+          error: "Non-decorative images require a meaningful 'alt' description (or set decorative: true).",
+        }
+      }
+
+      const nextWidth = width !== undefined ? Math.max(48, Math.min(1280, Math.round(width))) : target.size.width
+      const nextHeight = height !== undefined ? Math.max(48, Math.min(720, Math.round(height))) : target.size.height
+      const nextX = x !== undefined ? Math.max(0, Math.min(1280 - nextWidth, Math.round(x))) : target.position.x
+      const nextY = y !== undefined ? Math.max(0, Math.min(720 - nextHeight, Math.round(y))) : target.position.y
+
+      const updatedContent: ImageContent = {
+        ...current,
+        src: nextSrc,
+        alt: nextDecorative ? '' : nextAlt,
+        decorative: nextDecorative,
+        objectFit: objectFit ?? current.objectFit,
+        focalPoint: focalPoint ?? current.focalPoint,
+        mask: mask ?? current.mask,
+        cornerRadius: cornerRadius ?? current.cornerRadius,
+        caption: caption !== undefined ? (caption || undefined) : current.caption,
+        attribution: attribution !== undefined ? (attribution || undefined) : current.attribution,
+      }
+
+      const activeProjectId = store.activeProjectId
+      store.pushSnapshot()
+      ctx.setState((s) => ({
+        projects: s.projects.map((p) =>
+          p.id !== activeProjectId
+            ? p
+            : {
+                ...p,
+                slides: p.slides.map((sl) =>
+                  sl.id !== slide.id
+                    ? sl
+                    : {
+                        ...sl,
+                        elements: sl.elements.map((el) =>
+                          el.id !== target.id
+                            ? el
+                            : {
+                                ...el,
+                                position: { x: nextX, y: nextY },
+                                size: { width: nextWidth, height: nextHeight },
+                                content: updatedContent,
+                              },
+                        ),
+                      },
+                ),
+                updatedAt: Date.now(),
+              },
+        ),
+      }))
+
+      return {
+        success: true,
+        elementId: target.id,
+        slideName: slide.name,
+        preview: `Updated image on ${slide.name}.`,
       }
     }
 

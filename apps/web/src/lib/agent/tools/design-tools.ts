@@ -1,23 +1,79 @@
 import { z } from 'zod'
-import type { ChartContent, CodeContent, LineContent, SceneElement, SectionContent, ShapeContent, Slide, TableContent, TextContent } from '@motionslides/shared'
+import type {
+  ChartContent,
+  CodeContent,
+  ImageContent,
+  LineContent,
+  Project,
+  SceneElement,
+  SectionContent,
+  ShapeContent,
+  Slide,
+  TableContent,
+  TextContent,
+} from '@motionslides/shared'
 import type { ToolContext, ToolResult } from '../engine/types'
 import { createToolSession } from '../engine/session'
 import { DesignBriefSchema, DesignQuestionSchema } from '../design/brief'
-import { COMPOSITION_GUIDANCE, DESIGN_DIRECTIONS, DESIGN_DIRECTION_IDS, type DesignDirection } from '../design/directions'
+import {
+  COMPOSITION_GUIDANCE,
+  DESIGN_DIRECTIONS,
+  DESIGN_DIRECTION_IDS,
+  type DesignDirection,
+  type DesignDirectionId,
+} from '../design/directions'
+import { validateImageSrc } from '../../image-validation'
 import { DeckSlideSchema, executeDeckSynthesisTool } from './deck-synthesis-tools'
 
 const StableId = z.string().trim().min(1).max(60).regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/)
 const Copy = (max: number) => z.string().trim().min(1).max(max)
 
-export const ComposedSlideSchema = DeckSlideSchema.pick({ nodes: true, edges: true, sections: true, charts: true, tables: true, codeBlocks: true }).extend({
+export const ComposedImageSchema = z.object({
+  src: z.string().trim().min(1).max(262144).describe('HTTPS URL, /api/uploads/... path, or compact raster data:image/*;base64 URI.'),
+  alt: z.string().trim().max(240).optional().describe('Accessible description of the image, required unless decorative is true.'),
+  decorative: z.boolean().optional().default(false),
+  objectFit: z.enum(['cover', 'contain']).optional().default('cover'),
+  focalPoint: z.object({
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+  }).optional(),
+  mask: z.enum(['none', 'rounded', 'circle', 'pill', 'arch']).optional().default('rounded'),
+  caption: Copy(160).optional(),
+  attribution: Copy(160).optional(),
+})
+
+export const ComposedSlideSchema = DeckSlideSchema.pick({
+  nodes: true,
+  edges: true,
+  sections: true,
+  charts: true,
+  tables: true,
+  codeBlocks: true,
+}).extend({
   id: StableId.describe('Stable slide identity, reused when revising this composition.'),
   title: Copy(120),
-  layout: z.enum(['hero', 'section', 'statement', 'split', 'bento', 'roadmap', 'metric', 'closing', 'architecture', 'chart', 'table', 'code']),
+  layout: z.enum([
+    'hero',
+    'section',
+    'statement',
+    'split',
+    'bento',
+    'roadmap',
+    'metric',
+    'closing',
+    'architecture',
+    'chart',
+    'table',
+    'code',
+  ]),
   kicker: Copy(48).optional(),
   subtitle: Copy(200).optional(),
   items: z.array(z.object({
-    heading: Copy(64), body: Copy(260).optional(), value: Copy(16).optional(),
+    heading: Copy(64),
+    body: Copy(260).optional(),
+    value: Copy(16).optional(),
   })).max(4).default([]),
+  image: ComposedImageSchema.optional().describe('Optional image asset for hero, closing, statement, split, or metric slides.'),
   source: Copy(160).optional().describe('Source attribution, required for a metric. Never invent a source.'),
   speakerNotes: Copy(4000).optional(),
 })
@@ -27,6 +83,17 @@ export const ComposeDeckSchema = z.object({
   brief: DesignBriefSchema,
   slides: z.array(ComposedSlideSchema).min(1).max(20),
   transitions: z.enum(['fade', 'magic-move', 'none']).default('fade'),
+})
+
+export const RecomposeSlideSchema = z.object({
+  slideIndex: z.number().int().min(0).describe('0-based index of the slide to recompose in place.'),
+  direction: z.enum(DESIGN_DIRECTION_IDS).optional().describe('Optional direction override; defaults to the slide or deck direction.'),
+  slide: ComposedSlideSchema,
+})
+
+export const UpdateDesignSystemSchema = z.object({
+  direction: z.enum(DESIGN_DIRECTION_IDS).describe('Target design direction to apply coherently across all slides.'),
+  rationale: Copy(300).optional().describe('Why this updated direction fits the presentation.'),
 })
 
 export const designToolSchemas = {
@@ -39,14 +106,23 @@ export const designToolSchemas = {
     inputSchema: DesignQuestionSchema,
   },
   composeDeck: {
-    description: 'Create or replace a complete editable deck from a design brief and 12 curated layouts. Prefer for new decks. Uses expressive light/dark/colorful directions, native technical content, source-only copy, and preflight validation. Invalid or overflowing candidates leave the current deck untouched. Read project context and design guidance first. For edits to individual existing slides use targeted tools instead.',
+    description: 'Create or replace a complete editable deck from a design brief and 12 curated layouts (including image-led hero/split variants). Prefer for new decks. Invalid or overflowing candidates leave the current deck untouched. For edits to individual existing slides use recomposeSlide or targeted element tools instead.',
     inputSchema: ComposeDeckSchema,
+  },
+  recomposeSlide: {
+    description: 'Recompose a single slide in place using one of the 12 curated layouts while preserving the rest of the deck, the slide ID, and transitions. Validates text budgets, image sources, and architecture topology atomically before updating.',
+    inputSchema: RecomposeSlideSchema,
+  },
+  updateDesignSystem: {
+    description: 'Switch an entire deck coherently to one of the 6 curated design directions (editorial, vibrant, studio, botanical, technical, minimal), updating canvas, surfaces, typography, charts, tables, sections, and connectors while preserving content and diagram topology.',
+    inputSchema: UpdateDesignSystemSchema,
   },
 }
 
 type ComposedSlide = z.infer<typeof ComposedSlideSchema>
 type Box = [x: number, y: number, width: number, height: number]
 const TECHNICAL = new Set(['architecture', 'chart', 'table', 'code'])
+const IMAGE_COMPATIBLE_LAYOUTS = new Set(['hero', 'closing', 'statement', 'split', 'metric'])
 
 /** Conservative preflight estimate, not a browser font measurement or visual-quality score. */
 export function estimateTextLines(value: string, width: number, fontSize: number): number {
@@ -88,16 +164,40 @@ function composer(slide: ComposedSlide, direction: DesignDirection) {
     elements.push({ ...base(`ms-compose-${slide.id}-${role}`, 'shape', box, {
       shapeType: rounded ? 'rounded-rectangle' : 'rectangle', fill, stroke: 'transparent', strokeWidth: 0,
       cornerRadius: rounded ? 20 : 0,
-    } satisfies ShapeContent, 0), designRole: role === 'color-field' || role === 'inset' || role === 'rule' ? 'background' : 'surface' })
+    } satisfies ShapeContent, 0), designRole: role === 'color-field' || role === 'inset' || role === 'rule' || role === 'accent-band' ? 'background' : 'surface' })
   }
-  return { elements, text, field }
+  function picture(role: string, img: z.infer<typeof ComposedImageSchema>, box: Box, defaultMask: ImageContent['mask'] = 'rounded') {
+    elements.push(base(`ms-compose-${slide.id}-${role}`, 'image', box, {
+      src: img.src.trim(),
+      alt: img.decorative ? '' : (img.alt ?? '').trim(),
+      decorative: Boolean(img.decorative),
+      objectFit: img.objectFit ?? 'cover',
+      focalPoint: img.focalPoint ?? { x: 0.5, y: 0.5 },
+      mask: img.mask ?? defaultMask,
+      cornerRadius: 20,
+      ...(img.caption ? { caption: img.caption } : {}),
+      ...(img.attribution ? { attribution: img.attribution } : {}),
+    } satisfies ImageContent, 3))
+  }
+  return { elements, text, field, picture }
 }
 
 function validateContent(slide: ComposedSlide) {
   if (TECHNICAL.has(slide.layout) && slide.kicker) throw new Error(`Slide "${slide.title}": technical layouts use a title and subtitle; move the kicker into one of those fields.`)
   if (slide.charts.length > 1 || slide.tables.length > 1 || slide.codeBlocks.length > 1) throw new Error(`Slide "${slide.title}": keep one native artifact per slide for legibility.`)
   if (slide.charts.some(chart => chart.series?.length && !['bar', 'line'].includes(chart.chartType))) throw new Error(`Slide "${slide.title}": multi-series data requires a bar or line chart in the current renderer.`)
-  const sizes: Record<string, [number, number]> = { split: [2, 2], bento: [3, 3], roadmap: [2, 4], metric: [1, 1] }
+  if (slide.image) {
+    if (!IMAGE_COMPATIBLE_LAYOUTS.has(slide.layout)) {
+      throw new Error(`Slide "${slide.title}": images are supported on hero, closing, statement, split, and metric layouts.`)
+    }
+    const check = validateImageSrc(slide.image.src)
+    if (!check.valid) throw new Error(`Slide "${slide.title}": ${check.reason}`)
+    if (!slide.image.decorative && !(slide.image.alt ?? '').trim()) {
+      throw new Error(`Slide "${slide.title}": non-decorative images require an alt description.`)
+    }
+  }
+  const splitBounds: [number, number] = slide.image ? [1, 2] : [2, 2]
+  const sizes: Record<string, [number, number]> = { split: splitBounds, bento: [3, 3], roadmap: [2, 4], metric: [1, 1] }
   const [min, max] = sizes[slide.layout] ?? [0, 0]
   if (slide.items.length < min || slide.items.length > max) throw new Error(`Slide "${slide.title}": ${slide.layout} requires ${min === max ? min : `${min}–${max}`} items.`)
   if (slide.layout === 'metric' && (!slide.items[0].value || !slide.source)) throw new Error(`Slide "${slide.title}": a metric needs a value and a source attribution.`)
@@ -113,32 +213,76 @@ function validateContent(slide: ComposedSlide) {
 }
 
 function composeEditorial(slide: ComposedSlide, d: DesignDirection): Pick<Slide, 'elements' | 'background'> {
-  const { elements, text, field } = composer(slide, d)
+  const { elements, text, field, picture } = composer(slide, d)
   let background = d.canvas
   const { layout } = slide
+  let sourceWidth = 1120
+
   if (layout === 'hero' || layout === 'closing') {
-    field('color-field', [960, 0, 320, 720], d.accent)
-    field('inset', [1008, 80, 224, 560], d.secondary, true)
-    text('kicker', slide.kicker, [80, 80, 790, 32], 18, d.muted)
-    text('title', slide.title, [80, 160, 790, 280], 72, d.ink, true)
-    text('subtitle', slide.subtitle, [80, 470, 760, 152], 28, d.muted)
+    if (slide.image) {
+      field('color-field', [780, 0, 500, 720], d.accent)
+      picture('hero-image', slide.image, [820, 64, 420, 592], slide.image.mask ?? 'arch')
+      field('rule', [80, 124, 88, 5], d.accent)
+      text('kicker', slide.kicker, [80, 76, 660, 32], 18, d.muted)
+      text('title', slide.title, [80, 160, 660, 280], 64, d.ink, true)
+      text('subtitle', slide.subtitle, [80, 468, 640, 152], 26, d.muted)
+      sourceWidth = 660
+    } else {
+      field('accent-band', [956, 0, 24, 720], d.secondary)
+      field('color-field', [980, 0, 300, 720], d.accent)
+      field('rule', [80, 124, 88, 5], d.accent)
+      text('kicker', slide.kicker, [80, 76, 790, 32], 18, d.muted)
+      text('title', slide.title, [80, 160, 790, 280], 72, d.ink, true)
+      text('subtitle', slide.subtitle, [80, 470, 760, 152], 28, d.muted)
+      sourceWidth = 840
+    }
   } else if (layout === 'section' || layout === 'statement') {
     background = layout === 'section' ? d.accent : d.canvas
     const ink = layout === 'section' ? d.accentInk : d.ink
     field('rule', [80, 176, 100, 6], layout === 'section' ? d.accentInk : d.accent)
-    text('kicker', slide.kicker, [80, 88, 1120, 32], 18, ink)
-    text('title', slide.title, [80, 220, 1080, 250], 64, ink, true)
-    text('subtitle', slide.subtitle, [80, 520, 1000, 114], 26, ink)
+    if (layout === 'statement' && slide.image) {
+      text('kicker', slide.kicker, [80, 88, 640, 32], 18, ink)
+      text('title', slide.title, [80, 210, 640, 260], 54, ink, true)
+      text('subtitle', slide.subtitle, [80, 500, 620, 120], 24, d.muted)
+      picture('statement-image', slide.image, [760, 88, 440, 544])
+      sourceWidth = 640
+    } else {
+      text('kicker', slide.kicker, [80, 88, 1120, 32], 18, ink)
+      text('title', slide.title, [80, 220, 1080, 250], 64, ink, true)
+      text('subtitle', slide.subtitle, [80, 520, 1000, 114], 26, ink)
+    }
   } else {
     text('kicker', slide.kicker, [80, 32, 1120, 28], 16, d.muted)
     text('title', slide.title, [80, 76, 1120, 112], 44, d.ink, true)
     text('subtitle', slide.subtitle, [80, 190, 1120, 60], 20, d.muted)
     if (layout === 'metric') {
       const item = slide.items[0]
-      field('metric-field', [80, 280, 520, 350], d.accent, true)
-      text('value', item.value, [112, 340, 456, 180], 72, d.accentInk, true)
-      text('item-0-heading', item.heading, [656, 296, 520, 110], 36, d.ink, true)
-      text('item-0-body', item.body, [656, 430, 520, 192], 24, d.muted)
+      field('metric-field', [80, 280, 480, 350], d.accent, true)
+      text('value', item.value, [112, 340, 416, 180], 72, d.accentInk, true)
+      if (slide.image) {
+        text('item-0-heading', item.heading, [600, 288, 330, 110], 32, d.ink, true)
+        text('item-0-body', item.body, [600, 416, 330, 200], 21, d.muted)
+        picture('metric-image', slide.image, [960, 280, 240, 350])
+      } else {
+        text('item-0-heading', item.heading, [616, 296, 560, 110], 36, d.ink, true)
+        text('item-0-body', item.body, [616, 430, 560, 192], 24, d.muted)
+      }
+    } else if (layout === 'split' && slide.image) {
+      if (slide.items.length === 1) {
+        const item = slide.items[0]
+        field('card-0', [80, 280, 536, 360], d.surface, true)
+        text('item-0-heading', item.heading, [108, 308, 480, 112], 30, d.ink, true)
+        text('item-0-body', item.body, [108, 436, 480, 180], 22, d.muted)
+      } else {
+        slide.items.forEach((item, i) => {
+          const y = 280 + i * 192
+          field(`card-${i}`, [80, y, 536, 168], i === 0 ? d.accent : d.surface, true)
+          const ink = i === 0 ? d.accentInk : d.ink
+          text(`item-${i}-heading`, item.heading, [108, y + 22, 480, 56], 24, ink, true)
+          text(`item-${i}-body`, item.body, [108, y + 84, 480, 64], 19, i === 0 ? d.accentInk : d.muted)
+        })
+      }
+      picture('split-image', slide.image, [648, 280, 552, 360])
     } else {
       const boxes: Box[] = layout === 'split' ? [[80, 280, 536, 360], [640, 280, 560, 360]]
         : layout === 'bento' ? [[80, 280, 544, 360], [648, 280, 552, 168], [648, 472, 552, 168]]
@@ -149,12 +293,18 @@ function composeEditorial(slide: ComposedSlide, d: DesignDirection): Pick<Slide,
         const compact = h < 200
         field(`card-${i}`, boxes[i], featured ? d.accent : d.surface, true)
         const ink = featured ? d.accentInk : d.ink
-        text(`item-${i}-heading`, item.heading, [x + 28, y + 24, w - 56, compact ? 60 : 112], compact ? 24 : 30, ink, true)
-        text(`item-${i}-body`, item.body, [x + 28, y + (compact ? 88 : 152), w - 56, compact ? 60 : 180], compact ? 20 : 22, featured ? d.accentInk : d.muted)
+        if (layout === 'roadmap') {
+          text(`item-${i}-index`, String(i + 1).padStart(2, '0'), [x + 28, y + 22, w - 56, 26], 16, d.muted, true)
+          text(`item-${i}-heading`, item.heading, [x + 28, y + 56, w - 56, 96], 28, ink, true)
+          text(`item-${i}-body`, item.body, [x + 28, y + 164, w - 56, 168], 21, d.muted)
+        } else {
+          text(`item-${i}-heading`, item.heading, [x + 28, y + 24, w - 56, compact ? 60 : 112], compact ? 24 : 30, ink, true)
+          text(`item-${i}-body`, item.body, [x + 28, y + (compact ? 88 : 152), w - 56, compact ? 60 : 180], compact ? 20 : 22, featured ? d.accentInk : d.muted)
+        }
       })
     }
   }
-  text('source', slide.source, [80, 670, 1120, 36], 14, layout === 'section' ? d.accentInk : d.muted)
+  text('source', slide.source, [80, 670, sourceWidth, 36], 14, layout === 'section' ? d.accentInk : d.muted)
   return { elements, background }
 }
 
@@ -193,7 +343,19 @@ function styleTechnical(slide: Slide, input: ComposedSlide, d: DesignDirection):
         })]
         if (values.some(({ value, size }) => estimateTextLines(value, width, size) > 1)) throw new Error(`Slide "${input.title}": table column "${column.header}" would truncate. Shorten the cells or increase its width weight.`)
       }
-      return { ...el, content: { ...table, fontSize: 20, headerFontSize: 16, accentColor: d.accent } }
+      return {
+        ...el,
+        content: {
+          ...table,
+          fontSize: 20,
+          headerFontSize: 16,
+          accentColor: d.accent,
+          backgroundColor: d.surface,
+          textColor: d.ink,
+          mutedTextColor: d.muted,
+          borderColor: d.border,
+        },
+      }
     }
     return el
   })
@@ -218,73 +380,386 @@ function verifyArchitecture(input: ComposedSlide, slide: Slide) {
   }
 }
 
+async function compileSlidesForBrief(
+  project: Project,
+  documentTitle: string,
+  brief: z.infer<typeof DesignBriefSchema>,
+  rawSlides: ComposedSlide[],
+  preserveSlideIds?: string[],
+): Promise<Slide[]> {
+  if (new Set(rawSlides.map(slide => slide.id)).size !== rawSlides.length) {
+    throw new Error('Slide IDs must be unique.')
+  }
+  rawSlides.forEach(validateContent)
+  const technical = rawSlides.filter(slide => TECHNICAL.has(slide.layout))
+  const direction = DESIGN_DIRECTIONS[brief.direction]
+  let technicalSlides: Slide[] = []
+  if (technical.length) {
+    // Compile in an isolated session. No undo point, project mutation or host effects escape on failure.
+    const candidate = createToolSession({ project, activeSlideIndex: 0 })
+    const result = await executeDeckSynthesisTool(candidate.ctx, 'synthesizeDeckFromDocument', {
+      documentTitle,
+      theme: 'editorial-ivory',
+      setMagicMoveTransitions: false,
+      slides: technical.map(slide => ({
+        ...slide,
+        name: slide.title,
+        title: slide.title,
+        intent: slide.layout === 'architecture' ? 'architecture' : slide.layout === 'code' ? 'code' : 'comparison',
+        blueprint: slide.layout === 'architecture' ? 'architecture-diagram' : slide.layout === 'code' ? 'code-deepdive' : 'data-comparison',
+      })),
+    })
+    if (!result.success) {
+      throw new Error(typeof result.error === 'string' ? result.error : 'Technical slide compilation failed.')
+    }
+    technicalSlides = candidate.finish(result).project.slides
+  }
+
+  let technicalIndex = 0
+  return rawSlides.map((raw, idx) => {
+    const compiled = TECHNICAL.has(raw.layout)
+      ? styleTechnical(technicalSlides[technicalIndex++], raw, direction)
+      : composeEditorial(raw, direction)
+    const slideId = preserveSlideIds?.[idx] ?? `ms-compose-${raw.id}`
+    const slide: Slide = {
+      ...compiled,
+      id: slideId,
+      name: raw.title,
+      customWidth: 1280,
+      customHeight: 720,
+      script: raw.speakerNotes ?? null,
+      design: { version: 1, ...brief, layout: raw.layout, source: raw.source },
+    }
+    // IDs of native entities survive across walkthrough slides. Connections receive deterministic IDs too.
+    slide.elements = slide.elements.map(el => {
+      if (el.type !== 'line') return el
+      const c = el.content as LineContent
+      const from = c.startConnection?.elementId ?? ''
+      const to = c.endConnection?.elementId ?? ''
+      return { ...el, id: `ms-compose-edge-${from.length}-${from}-${to.length}-${to}` }
+    })
+    if (new Set(slide.elements.map(el => el.id)).size !== slide.elements.length) {
+      throw new Error(`Slide "${raw.title}" has duplicate element IDs.`)
+    }
+    for (const el of slide.elements) {
+      const { x, y } = el.position
+      const { width, height } = el.size
+      if (![x, y, width, height].every(Number.isFinite) || x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > 1281 || y + height > 721) {
+        throw new Error(`Slide "${raw.title}" exceeds the canvas. Split dense content across slides before retrying.`)
+      }
+    }
+    verifyArchitecture(raw, slide)
+    return slide
+  })
+}
+
+function restyleSlideToDirection(slide: Slide, directionId: DesignDirectionId, rationale?: string): Slide {
+  const d = DESIGN_DIRECTIONS[directionId]
+  const prevDirection = slide.design?.direction && slide.design.direction in DESIGN_DIRECTIONS
+    ? DESIGN_DIRECTIONS[slide.design.direction as DesignDirectionId]
+    : undefined
+  const isSectionLayout = slide.design?.layout === 'section'
+  const keepPhotoBg = slide.background?.trim().startsWith('url(')
+  const nextBackground = keepPhotoBg ? slide.background : (isSectionLayout ? d.accent : d.canvas)
+
+  // Map surface elements first so text sitting on featured accent cards gets accentInk.
+  const accentSurfaces: SceneElement[] = []
+  const elementsPass1 = slide.elements.map((el) => {
+    if (el.type === 'shape' && (el.designRole === 'background' || el.designRole === 'surface')) {
+      const c = el.content as ShapeContent
+      const id = el.id
+      let fill = d.surface
+      if (id.endsWith('-accent-band') || id.endsWith('-inset')) {
+        fill = d.secondary
+      } else if (id.endsWith('-rule')) {
+        fill = isSectionLayout ? d.accentInk : d.accent
+      } else if (
+        id.endsWith('-color-field') ||
+        id.endsWith('-metric-field') ||
+        (id.endsWith('-card-0') && slide.design?.layout !== 'roadmap' && (prevDirection ? c.fill === prevDirection.accent : false))
+      ) {
+        fill = d.accent
+      } else if (prevDirection && c.fill.toLowerCase() === prevDirection.accent.toLowerCase()) {
+        fill = d.accent
+      }
+      const updated: SceneElement = { ...el, content: { ...c, fill } }
+      if (fill === d.accent && (id.includes('-card-') || id.endsWith('-metric-field'))) {
+        accentSurfaces.push(updated)
+      }
+      return updated
+    }
+    return el
+  })
+
+  const contains = (outer: SceneElement, inner: SceneElement) =>
+    outer.position.x <= inner.position.x &&
+    outer.position.y <= inner.position.y &&
+    outer.position.x + outer.size.width >= inner.position.x + inner.size.width &&
+    outer.position.y + outer.size.height >= inner.position.y + inner.size.height
+
+  const nextElements = elementsPass1.map((el) => {
+    if (el.type === 'text') {
+      const tc = el.content as TextContent
+      const onAccentCard = accentSurfaces.some(surface => surface.zIndex < el.zIndex && contains(surface, el))
+      const isHeading = el.designRole === 'heading' || (!el.designRole && tc.fontSize >= 28)
+      const isMutedRole =
+        el.designRole === 'caption' ||
+        (prevDirection ? tc.color.toLowerCase() === prevDirection.muted.toLowerCase() : (!isHeading && tc.fontSize <= 22))
+      const color = isSectionLayout || onAccentCard
+        ? d.accentInk
+        : isMutedRole
+          ? d.muted
+          : d.ink
+      return {
+        ...el,
+        content: {
+          ...tc,
+          fontFamily: isHeading ? d.headingFont : d.bodyFont,
+          color,
+        },
+      }
+    }
+    if (el.type === 'shape' && el.designRole !== 'background' && el.designRole !== 'surface') {
+      const sc = el.content as ShapeContent
+      const isIcon = sc.shapeType === 'aws-icon' || sc.shapeType === 'gcp-icon' || sc.shapeType === 'icon'
+      return {
+        ...el,
+        content: {
+          ...sc,
+          textColor: d.ink,
+          fill: isIcon || sc.fill === 'transparent' ? sc.fill : d.surface,
+          stroke: isIcon || sc.stroke === 'transparent' ? sc.stroke : d.accent,
+        },
+      }
+    }
+    if (el.type === 'line') {
+      const lc = el.content as LineContent
+      return { ...el, content: { ...lc, color: d.accent } }
+    }
+    if (el.type === 'section') {
+      const sec = el.content as SectionContent
+      return { ...el, content: { ...sec, backgroundColor: d.surface, borderColor: d.border } }
+    }
+    if (el.type === 'chart') {
+      const cc = el.content as ChartContent
+      return {
+        ...el,
+        content: {
+          ...cc,
+          colors: [d.accent, d.ink, d.muted],
+          textColor: d.ink,
+          gridColor: d.border,
+          backgroundColor: d.canvas,
+        },
+      }
+    }
+    if (el.type === 'table') {
+      const tc = el.content as TableContent
+      return {
+        ...el,
+        content: {
+          ...tc,
+          accentColor: d.accent,
+          backgroundColor: d.surface,
+          textColor: d.ink,
+          mutedTextColor: d.muted,
+          borderColor: d.border,
+        },
+      }
+    }
+    return el
+  })
+
+  return {
+    ...slide,
+    background: nextBackground,
+    elements: nextElements,
+    design: slide.design
+      ? {
+          ...slide.design,
+          direction: directionId,
+          ...(rationale ? { rationale } : {}),
+        }
+      : {
+          version: 1,
+          direction: directionId,
+          layout: 'custom',
+          audience: 'General audience',
+          purpose: 'Presentation',
+          tone: d.name,
+          rationale: rationale ?? `Updated deck direction to ${d.name}.`,
+          assumptions: [],
+        },
+  }
+}
+
 export async function executeDesignTool(ctx: ToolContext, name: keyof typeof designToolSchemas, args: Record<string, unknown>): Promise<ToolResult> {
   if (name === 'getDesignGuidance') {
     const parsed = designToolSchemas.getDesignGuidance.inputSchema.safeParse(args)
     if (!parsed.success) return { success: false, error: parsed.error.message }
-    return { success: true, version: 1, directions: parsed.data.direction ? { [parsed.data.direction]: DESIGN_DIRECTIONS[parsed.data.direction] } : DESIGN_DIRECTIONS, layouts: COMPOSITION_GUIDANCE,
-      rules: ['Honor explicit user style; infer and record assumptions when sufficient context exists.', 'Ask at most one consequential question at a time, only when needed.', 'Use one direction per deck, vary layout with narrative purpose.', 'Only supplied facts and data; never fabricate metrics, quotes, statuses or sources.', 'Text budgets are estimated, not screenshot-verified. Review the rendered deck.', 'Architecture styling preserves supplied connectivity; it does not verify real-world system correctness.'] }
+    return {
+      success: true,
+      version: 1,
+      directions: parsed.data.direction ? { [parsed.data.direction]: DESIGN_DIRECTIONS[parsed.data.direction] } : DESIGN_DIRECTIONS,
+      layouts: COMPOSITION_GUIDANCE,
+      rules: [
+        'Honor explicit user style; infer and record assumptions when sufficient context exists.',
+        'Ask at most one consequential question at a time, only when needed.',
+        'Use one direction per deck, vary layout with narrative purpose.',
+        'Only supplied facts and data; never fabricate metrics, quotes, statuses or sources.',
+        'Text budgets are estimated, not screenshot-verified. Review the rendered deck.',
+        'Architecture styling preserves supplied connectivity; it does not verify real-world system correctness.',
+      ],
+    }
   }
+
   if (name === 'requestDesignInput') {
     const parsed = DesignQuestionSchema.safeParse(args)
-    return parsed.success ? { success: true, status: 'needs_input', ...parsed.data, instruction: 'Present this question to the user and wait. Do not infer an answer or compose a deck until they reply.' } : { success: false, error: parsed.error.message }
+    return parsed.success
+      ? {
+          success: true,
+          status: 'needs_input',
+          ...parsed.data,
+          instruction: 'Present this question to the user and wait. Do not infer an answer or compose a deck until they reply.',
+        }
+      : { success: false, error: parsed.error.message }
   }
+
+  if (name === 'recomposeSlide') {
+    const parsed = RecomposeSlideSchema.safeParse(args)
+    if (!parsed.success) return { success: false, error: parsed.error.message }
+    const project = ctx.store.activeProject()
+    if (!project) return { success: false, error: 'No active project.' }
+    const existingSlide = project.slides[parsed.data.slideIndex]
+    if (!existingSlide) {
+      return { success: false, error: `Slide index ${parsed.data.slideIndex} does not exist (deck has ${project.slides.length} slides).` }
+    }
+    const inheritedDesign = existingSlide.design ?? project.slides.find(s => s.design)?.design
+    const resolvedDirection: DesignDirectionId =
+      parsed.data.direction ??
+      (inheritedDesign?.direction && inheritedDesign.direction in DESIGN_DIRECTIONS
+        ? (inheritedDesign.direction as DesignDirectionId)
+        : 'editorial')
+
+    const brief: z.infer<typeof DesignBriefSchema> = {
+      audience: inheritedDesign?.audience ?? 'Presentation audience',
+      purpose: inheritedDesign?.purpose ?? (project.name || 'Communicate slide takeaway'),
+      tone: inheritedDesign?.tone ?? DESIGN_DIRECTIONS[resolvedDirection].name,
+      direction: resolvedDirection,
+      rationale: inheritedDesign?.rationale ?? `Recomposed slide in ${DESIGN_DIRECTIONS[resolvedDirection].name}.`,
+      assumptions: inheritedDesign?.assumptions ?? [],
+    }
+
+    try {
+      const [recomposed] = await compileSlidesForBrief(
+        project,
+        project.name || parsed.data.slide.title,
+        brief,
+        [parsed.data.slide],
+        [existingSlide.id],
+      )
+      ctx.store.pushSnapshot()
+      ctx.setState(state => ({
+        projects: state.projects.map(p =>
+          p.id !== project.id
+            ? p
+            : {
+                ...p,
+                slides: p.slides.map((sl, i) => (i === parsed.data.slideIndex ? recomposed : sl)),
+                updatedAt: Date.now(),
+                synced: false,
+              },
+        ),
+        activeSlideIndex: parsed.data.slideIndex,
+        selectedElementIds: [],
+        isEditingId: null,
+      }))
+      return {
+        success: true,
+        slideIndex: parsed.data.slideIndex,
+        slideId: recomposed.id,
+        layout: parsed.data.slide.layout,
+        direction: resolvedDirection,
+      }
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : String(error),
+        retryGuidance: 'Fix the identified content or choose a roomier layout. The slide is unchanged.',
+      }
+    }
+  }
+
+  if (name === 'updateDesignSystem') {
+    const parsed = UpdateDesignSystemSchema.safeParse(args)
+    if (!parsed.success) return { success: false, error: parsed.error.message }
+    const project = ctx.store.activeProject()
+    if (!project) return { success: false, error: 'No active project.' }
+    const { direction, rationale } = parsed.data
+    const updatedSlides = project.slides.map(slide => restyleSlideToDirection(slide, direction, rationale))
+    ctx.store.pushSnapshot()
+    ctx.setState(state => ({
+      projects: state.projects.map(p =>
+        p.id !== project.id
+          ? p
+          : {
+              ...p,
+              slides: updatedSlides,
+              updatedAt: Date.now(),
+              synced: false,
+            },
+      ),
+      selectedElementIds: [],
+      isEditingId: null,
+    }))
+    return {
+      success: true,
+      direction,
+      slidesUpdated: updatedSlides.length,
+      palette: DESIGN_DIRECTIONS[direction].name,
+    }
+  }
+
   const parsed = ComposeDeckSchema.safeParse(args)
   if (!parsed.success) return { success: false, error: parsed.error.message }
   const input = parsed.data
   const project = ctx.store.activeProject()
   if (!project) return { success: false, error: 'No active project.' }
   try {
-    if (new Set(input.slides.map(slide => slide.id)).size !== input.slides.length) throw new Error('Slide IDs must be unique.')
-    input.slides.forEach(validateContent)
-    const technical = input.slides.filter(slide => TECHNICAL.has(slide.layout))
-    const direction = DESIGN_DIRECTIONS[input.brief.direction]
-    let technicalSlides: Slide[] = []
-    if (technical.length) {
-      // Compile in an isolated session. No undo point, project mutation or host effects escape on failure.
-      const candidate = createToolSession({ project, activeSlideIndex: 0 })
-      const result = await executeDeckSynthesisTool(candidate.ctx, 'synthesizeDeckFromDocument', {
-        documentTitle: input.documentTitle, theme: 'editorial-ivory', setMagicMoveTransitions: false,
-        slides: technical.map(slide => ({ ...slide, name: slide.title, title: slide.title,
-          intent: slide.layout === 'architecture' ? 'architecture' : slide.layout === 'code' ? 'code' : 'comparison',
-          blueprint: slide.layout === 'architecture' ? 'architecture-diagram' : slide.layout === 'code' ? 'code-deepdive' : 'data-comparison',
-        })),
-      })
-      if (!result.success) return result
-      technicalSlides = candidate.finish(result).project.slides
-    }
-    let technicalIndex = 0
-    const slides: Slide[] = input.slides.map(raw => {
-      const compiled = TECHNICAL.has(raw.layout) ? styleTechnical(technicalSlides[technicalIndex++], raw, direction) : composeEditorial(raw, direction)
-      const slide: Slide = { ...compiled, id: `ms-compose-${raw.id}`, name: raw.title, customWidth: 1280, customHeight: 720, script: raw.speakerNotes ?? null,
-        design: { version: 1, ...input.brief, layout: raw.layout, source: raw.source } }
-      // IDs of native entities survive across walkthrough slides. Connections receive deterministic IDs too.
-      slide.elements = slide.elements.map(el => {
-        if (el.type !== 'line') return el
-        const c = el.content as LineContent
-        const from = c.startConnection?.elementId ?? '', to = c.endConnection?.elementId ?? ''
-        return { ...el, id: `ms-compose-edge-${from.length}-${from}-${to.length}-${to}` }
-      })
-      if (new Set(slide.elements.map(el => el.id)).size !== slide.elements.length) throw new Error(`Slide "${raw.title}" has duplicate element IDs.`)
-      for (const el of slide.elements) {
-        const { x, y } = el.position, { width, height } = el.size
-        if (![x, y, width, height].every(Number.isFinite) || x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > 1281 || y + height > 721) {
-          throw new Error(`Slide "${raw.title}" exceeds the canvas. Split dense content across slides before retrying.`)
-        }
-      }
-      verifyArchitecture(raw, slide)
-      return slide
-    })
+    const slides = await compileSlidesForBrief(project, input.documentTitle, input.brief, input.slides)
     const transitions = input.transitions === 'none' ? [] : slides.slice(0, -1).map((slide, i) => ({
-      id: `ms-compose-transition-${input.slides[i].id}`, fromSlideId: slide.id, toSlideId: slides[i + 1].id,
-      animation: input.transitions as 'fade' | 'magic-move', duration: 650,
-      ease: { x1: 0.22, y1: 1, x2: 0.36, y2: 1 }, trigger: 'click' as const,
+      id: `ms-compose-transition-${input.slides[i].id}`,
+      fromSlideId: slide.id,
+      toSlideId: slides[i + 1].id,
+      animation: input.transitions as 'fade' | 'magic-move',
+      duration: 650,
+      ease: { x1: 0.22, y1: 1, x2: 0.36, y2: 1 },
+      trigger: 'click' as const,
     }))
     ctx.store.pushSnapshot()
-    ctx.setState(state => ({ projects: state.projects.map(p => p.id === project.id ? { ...p, name: input.documentTitle, slides, transitions, prototypeLayout: {}, updatedAt: Date.now(), synced: false } : p), activeSlideIndex: 0, selectedElementIds: [], selectedTransitionId: null, isEditingId: null }))
-    return { success: true, slideCount: slides.length, direction: input.brief.direction, assumptions: input.brief.assumptions,
-      validation: 'Content, estimated editorial text fit, canvas bounds and supplied architecture connectivity checked. Rendered appearance and factual accuracy still require review.' }
+    ctx.setState(state => ({
+      projects: state.projects.map(p =>
+        p.id === project.id
+          ? { ...p, name: input.documentTitle, slides, transitions, prototypeLayout: {}, updatedAt: Date.now(), synced: false }
+          : p,
+      ),
+      activeSlideIndex: 0,
+      selectedElementIds: [],
+      selectedTransitionId: null,
+      isEditingId: null,
+    }))
+    return {
+      success: true,
+      slideCount: slides.length,
+      direction: input.brief.direction,
+      assumptions: input.brief.assumptions,
+      validation: 'Content, estimated editorial text fit, image contracts, canvas bounds and supplied architecture connectivity checked. Rendered appearance and factual accuracy still require review.',
+    }
   } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : String(error), retryGuidance: 'Fix the identified content or choose a roomier layout. The current project is unchanged.' }
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : String(error),
+      retryGuidance: 'Fix the identified content or choose a roomier layout. The current project is unchanged.',
+    }
   }
 }

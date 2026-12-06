@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import type { ChartContent, LineContent, Project, TextContent } from '@motionslides/shared'
+import type { ChartContent, ImageContent, LineContent, Project, TableContent, TextContent } from '@motionslides/shared'
 import { applyAgentTool, agentToolSchemas } from '../tools'
 import { DESIGN_DIRECTIONS, DESIGN_DIRECTION_IDS } from '../design/directions'
 import { designFixture } from '../design/fixtures'
@@ -38,6 +38,10 @@ describe('design-directed deck composition', () => {
     const chart = native.find(el => el.type === 'chart')!.content as ChartContent
     expect(chart.data.map(point => point.value)).toEqual([12, 8])
     expect(chart.textColor).toBe(DESIGN_DIRECTIONS[direction].ink)
+    const table = native.find(el => el.type === 'table')!.content as TableContent
+    expect(table.backgroundColor).toBe(DESIGN_DIRECTIONS[direction].surface)
+    expect(table.textColor).toBe(DESIGN_DIRECTIONS[direction].ink)
+    expect(table.accentColor).toBe(DESIGN_DIRECTIONS[direction].accent)
     for (const slide of outcome.project.slides.filter(s => !['architecture', 'chart', 'table', 'code'].includes(s.design!.layout))) {
       expect(evaluateSlideAccessibility(slide, 0).issues, slide.name).toEqual([])
       expect(evaluateSlideGeometry(slide, 0).issues, slide.name).toEqual([])
@@ -107,8 +111,16 @@ describe('design-directed deck composition', () => {
   })
 
   it('exposes serializable schemas and read-only guidance/input for both agent hosts', async () => {
-    for (const name of ['composeDeck', 'getDesignGuidance', 'requestDesignInput'] as const) {
-      expect(() => z.toJSONSchema(agentToolSchemas[name].inputSchema, { unrepresentable: 'any' })).not.toThrow()
+    for (const name of [
+      'composeDeck',
+      'recomposeSlide',
+      'updateDesignSystem',
+      'addImageElement',
+      'updateImageElement',
+      'getDesignGuidance',
+      'requestDesignInput',
+    ] as const) {
+      expect(() => z.toJSONSchema(agentToolSchemas[name].inputSchema as z.ZodType, { unrepresentable: 'any' })).not.toThrow()
     }
     const original = project()
     const guide = await applyAgentTool({ project: original, activeSlideIndex: 0 }, 'getDesignGuidance', { direction: 'vibrant' })
@@ -118,5 +130,182 @@ describe('design-directed deck composition', () => {
     const question = await applyAgentTool({ project: original, activeSlideIndex: 0 }, 'requestDesignInput', { question: 'Who is this for?', options: ['Executives', 'Engineers'] })
     expect(question.result.status).toBe('needs_input')
     expect(question.project).toBe(original)
+  })
+
+  it('supports image-led compositions and rejects unsafe or alt-less images atomically', async () => {
+    const fixture = designFixture('editorial')
+    const sampleImg = {
+      src: '/api/uploads/sample-hero.webp',
+      alt: 'Editorial workspace study',
+      mask: 'arch' as const,
+      focalPoint: { x: 0.4, y: 0.3 },
+      caption: 'Field study in Copenhagen',
+    }
+    fixture.slides[0] = { ...fixture.slides[0], image: sampleImg } as any
+    fixture.slides[3] = { ...fixture.slides[3], image: { ...sampleImg, mask: 'rounded' } } as any
+
+    const { outcome } = await compose(fixture)
+    expect(outcome.result.success, JSON.stringify(outcome.result)).toBe(true)
+    const heroImage = outcome.project.slides[0].elements.find(el => el.type === 'image')
+    expect(heroImage).toBeDefined()
+    expect(heroImage!.content).toMatchObject({
+      src: '/api/uploads/sample-hero.webp',
+      alt: 'Editorial workspace study',
+      mask: 'arch',
+      focalPoint: { x: 0.4, y: 0.3 },
+    })
+    expect(evaluateSlideAccessibility(outcome.project.slides[0], 0).issues).toEqual([])
+    expect(evaluateSlideGeometry(outcome.project.slides[0], 0).issues).toEqual([])
+
+    const badSrcFixture = designFixture('editorial')
+    badSrcFixture.slides[0] = {
+      ...badSrcFixture.slides[0],
+      image: { src: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=', alt: 'Blocked SVG' },
+    } as any
+    const badSrcRes = await compose(badSrcFixture)
+    expect(badSrcRes.outcome.result.success).toBe(false)
+    expect(badSrcRes.outcome.project).toBe(badSrcRes.original)
+
+    const missingAltFixture = designFixture('editorial')
+    missingAltFixture.slides[0] = {
+      ...missingAltFixture.slides[0],
+      image: { src: '/api/uploads/photo.png', decorative: false },
+    } as any
+    const missingAltRes = await compose(missingAltFixture)
+    expect(missingAltRes.outcome.result.success).toBe(false)
+    expect(missingAltRes.outcome.project).toBe(missingAltRes.original)
+  })
+
+  it('recomposes a single slide in place while preserving slide ID, neighbors, and transitions', async () => {
+    const { outcome: initial } = await compose(designFixture('studio'))
+    const frozenDeck = freeze(initial.project)
+    const originalSlideId = frozenDeck.slides[2].id
+    const originalTransitions = frozenDeck.transitions
+
+    const recomposed = await applyAgentTool(
+      { project: frozenDeck, activeSlideIndex: 2 },
+      'recomposeSlide',
+      {
+        slideIndex: 2,
+        slide: {
+          id: 'principle',
+          layout: 'bento',
+          title: 'Three concrete operating habits',
+          items: [
+            { heading: 'Write the brief', body: 'Align on audience before drawing boxes.' },
+            { heading: 'Show real data', body: 'Keep charts and tables natively editable.' },
+            { heading: 'Verify renders', body: 'Inspect typography and contrast on canvas.' },
+          ],
+        },
+      },
+    )
+
+    expect(recomposed.result.success, JSON.stringify(recomposed.result)).toBe(true)
+    expect(recomposed.snapshotRequested).toBe(true)
+    expect(recomposed.project.slides).toHaveLength(12)
+    expect(recomposed.project.slides[2].id).toBe(originalSlideId)
+    expect(recomposed.project.slides[2].design?.layout).toBe('bento')
+    expect(recomposed.project.slides[2].design?.direction).toBe('studio')
+    expect(recomposed.project.slides[0]).toEqual(frozenDeck.slides[0])
+    expect(recomposed.project.slides[11]).toEqual(frozenDeck.slides[11])
+    expect(recomposed.project.transitions).toEqual(originalTransitions)
+  })
+
+  it('switches an entire deck coherently across directions via updateDesignSystem while preserving diagram topology', async () => {
+    const { outcome: techOutcome } = await compose(designFixture('technical'))
+    const techDeck = freeze(techOutcome.project)
+    const archIdx = techDeck.slides.findIndex(s => s.design?.layout === 'architecture')
+    const beforeLines = techDeck.slides[archIdx].elements
+      .filter(el => el.type === 'line')
+      .map(el => {
+        const c = el.content as LineContent
+        return [el.id, c.startConnection, c.endConnection, c.label]
+      })
+
+    const switched = await applyAgentTool(
+      { project: techDeck, activeSlideIndex: 0 },
+      'updateDesignSystem',
+      { direction: 'editorial', rationale: 'Executive board readout on warm paper.' },
+    )
+
+    expect(switched.result.success, JSON.stringify(switched.result)).toBe(true)
+    expect(switched.snapshotRequested).toBe(true)
+    expect(switched.project.slides.every(s => s.design?.direction === 'editorial')).toBe(true)
+    expect(switched.project.slides[0].background).toBe(DESIGN_DIRECTIONS.editorial.canvas)
+    expect(switched.project.slides[1].background).toBe(DESIGN_DIRECTIONS.editorial.accent)
+
+    const afterTable = switched.project.slides
+      .flatMap(s => s.elements)
+      .find(el => el.type === 'table')!.content as TableContent
+    expect(afterTable.backgroundColor).toBe(DESIGN_DIRECTIONS.editorial.surface)
+    expect(afterTable.textColor).toBe(DESIGN_DIRECTIONS.editorial.ink)
+
+    const afterLines = switched.project.slides[archIdx].elements
+      .filter(el => el.type === 'line')
+      .map(el => {
+        const c = el.content as LineContent
+        return [el.id, c.startConnection, c.endConnection, c.label]
+      })
+    expect(afterLines).toEqual(beforeLines)
+  })
+
+  it('adds, updates, and audits native image elements via element tools', async () => {
+    const base = freeze(project())
+    const added = await applyAgentTool(
+      { project: base, activeSlideIndex: 0 },
+      'addImageElement',
+      {
+        id: 'hero-photo',
+        src: 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=1200',
+        alt: 'Circuit board macro photography',
+        mask: 'pill',
+        focalPoint: { x: 0.25, y: 0.75 },
+        x: 640,
+        y: 120,
+        width: 480,
+        height: 360,
+      },
+    )
+
+    expect(added.result.success, JSON.stringify(added.result)).toBe(true)
+    const imgEl = added.project.slides[0].elements.find(el => el.id === 'hero-photo')
+    expect(imgEl?.type).toBe('image')
+    expect(imgEl?.content).toMatchObject({
+      alt: 'Circuit board macro photography',
+      mask: 'pill',
+      focalPoint: { x: 0.25, y: 0.75 },
+    })
+
+    const updated = await applyAgentTool(
+      { project: freeze(added.project), activeSlideIndex: 0 },
+      'updateImageElement',
+      {
+        elementId: 'hero-photo',
+        mask: 'circle',
+        objectFit: 'contain',
+        caption: 'Figure 1 — Hardware substrate',
+      },
+    )
+    expect(updated.result.success, JSON.stringify(updated.result)).toBe(true)
+    const updatedContent = updated.project.slides[0].elements[0].content as ImageContent
+    expect(updatedContent.mask).toBe('circle')
+    expect(updatedContent.objectFit).toBe('contain')
+    expect(updatedContent.caption).toBe('Figure 1 — Hardware substrate')
+
+    // Evaluator catches missing alt or invalid src on raw corrupted slides
+    const corruptedSlide = {
+      ...updated.project.slides[0],
+      elements: [
+        {
+          ...updated.project.slides[0].elements[0],
+          content: { src: 'http://localhost/private.png', alt: '', decorative: false } as ImageContent,
+        },
+      ],
+    }
+    const audit = evaluateSlideAccessibility(corruptedSlide, 0)
+    expect(audit.issues.map(i => i.id)).toEqual([
+      'image-src-issue-hero-photo',
+      'image-alt-issue-hero-photo',
+    ])
   })
 })
