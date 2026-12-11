@@ -83,6 +83,15 @@ export const COMPOSITION_GUIDANCE = {
   chart: 'Native chart with supplied data and a takeaway title, never decorative bars standing in for data.',
   table: 'Native comparison table with stable row IDs; keep dense detail in notes or additional slides.',
   code: 'Native syntax-highlighted code. Stable IDs and line highlights for walkthroughs, exact source code.',
+  'quadrant-2x2': 'Positioning or prioritisation matrix. Supply axes {xLow,xHigh,yLow,yHigh} and exactly four items ordered top-left, top-right, bottom-left, bottom-right (top is yHigh, right is xHigh). Mark at most one item featured.',
+  funnel: 'Three to five narrowing stages. Every item needs a heading and a value; body is an optional caption. Supply source when values are measured data.',
+  timeline: 'Three to five milestones in order. Every item needs a heading and a value holding its date or era; body is optional. Do not invent dates.',
+  'pricing-tiers': 'Two or three options. Each item needs a heading (name), a value (price) and a body of three to five newline-separated features. Mark the recommended option featured.',
+  'quote-portrait': 'One real quotation as the title (never fabricate), the speaker as source (required), their role as subtitle, and an optional portrait image.',
+  'multi-metric': 'Two to four sourced statistics. Every item needs a value and heading; body gives context. Source is required. Mark one item featured, defaulting to the first.',
+  'full-bleed-image': 'Edge-to-edge photograph (image required, alt text required) with a translucent text panel. Use for emotional openers and chapter breaks.',
+  'image-gallery': 'Two or three images (supply `images`, each with alt text) with optional captions beneath. Use for moodboards, product shots and visual comparison.',
+  'custom-grid': 'A 12-column by 8-row content grid. Supply non-overlapping cells with stable IDs and text, stat, list, image or callout slots. Title remains above the grid.',
 } as const
 
 export const COMPOSITION_IDS = Object.keys(COMPOSITION_GUIDANCE) as Array<keyof typeof COMPOSITION_GUIDANCE>

@@ -65,6 +65,7 @@ export interface SlideEvaluationReport {
 }
 
 export interface DeckEvaluationReport {
+  evaluationMode: 'rendered-vision' | 'structural-heuristic'
   projectId: string
   runId: string
   timestamp: number

@@ -19,18 +19,19 @@ async function compose(payload: Record<string, unknown>) {
 }
 
 describe('design-directed deck composition', () => {
-  it.each(DESIGN_DIRECTION_IDS)('compiles all 12 layouts in %s as editable content with one undo point', async direction => {
+  it.each(DESIGN_DIRECTION_IDS)('compiles all 20 layouts in %s as editable content with one undo point', async direction => {
     const { outcome } = await compose(designFixture(direction))
     expect(outcome.result.success, JSON.stringify(outcome.result)).toBe(true)
     expect(outcome.snapshotRequested).toBe(true)
     expect(outcome.project.synced).toBe(false)
-    expect(outcome.project.slides).toHaveLength(12)
+    expect(outcome.project.slides).toHaveLength(20)
     expect(outcome.project.slides.every(s => s.customWidth === 1280 && s.customHeight === 720)).toBe(true)
-    expect(outcome.project.transitions).toHaveLength(11)
+    expect(outcome.project.transitions).toHaveLength(19)
     expect(outcome.project.slides[0].background).toBe(DESIGN_DIRECTIONS[direction].canvas)
     expect(outcome.project.slides[1].background).toBe(DESIGN_DIRECTIONS[direction].accent)
     expect(outcome.project.slides.every(s => s.design?.direction === direction)).toBe(true)
     const native = outcome.project.slides.flatMap(s => s.elements)
+    expect(outcome.project.slides.find(s => s.design?.layout === 'full-bleed-image')?.elements.find(el => el.type === 'image')?.content).toMatchObject({ mask: 'none' })
     expect(native.some(el => el.type === 'chart')).toBe(true)
     expect(native.some(el => el.type === 'table')).toBe(true)
     expect(native.some(el => el.type === 'code')).toBe(true)
@@ -202,7 +203,7 @@ describe('design-directed deck composition', () => {
 
     expect(recomposed.result.success, JSON.stringify(recomposed.result)).toBe(true)
     expect(recomposed.snapshotRequested).toBe(true)
-    expect(recomposed.project.slides).toHaveLength(12)
+    expect(recomposed.project.slides).toHaveLength(20)
     expect(recomposed.project.slides[2].id).toBe(originalSlideId)
     expect(recomposed.project.slides[2].design?.layout).toBe('bento')
     expect(recomposed.project.slides[2].design?.direction).toBe('studio')

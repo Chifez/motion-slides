@@ -72,6 +72,10 @@ function isCompositionSurface(element: SceneElement): boolean {
   return element.type === 'shape' && (element.designRole === 'background' || element.designRole === 'surface')
 }
 
+function isCompositionBackgroundImage(element: SceneElement): boolean {
+  return element.type === 'image' && element.designRole === 'background'
+}
+
 function textBackground(slide: Slide, text: SceneElement): string {
   // Only resolve known opaque rectangular layers; this is not pixel-level contrast analysis.
   const surfaces = slide.elements.filter(el => {
@@ -190,8 +194,8 @@ export function evaluateSlideGeometry(slide: Slide, slideIndex: number): { score
       const b = physicalElements[j]
       // Only exempt explicit, lower layers that fully contain the other element.
       // Partial collisions and overlapping text remain reportable.
-      if ((isCompositionSurface(a) && a.zIndex < b.zIndex && containsElement(a, b)) ||
-          (isCompositionSurface(b) && b.zIndex < a.zIndex && containsElement(b, a))) continue
+      if (((isCompositionSurface(a) || isCompositionBackgroundImage(a)) && a.zIndex < b.zIndex && containsElement(a, b)) ||
+          ((isCompositionSurface(b) || isCompositionBackgroundImage(b)) && b.zIndex < a.zIndex && containsElement(b, a))) continue
       if (isCompositionSurface(a) && isCompositionSurface(b) && (containsElement(a, b) || containsElement(b, a))) continue
 
       const overlapX = a.position.x < b.position.x + b.size.width && a.position.x + a.size.width > b.position.x
@@ -350,6 +354,7 @@ export function evaluateStaticDeck(project: Project, options: { runId?: string; 
     }
 
     return {
+      evaluationMode: 'structural-heuristic',
       projectId: project.id,
       runId: options.runId || `run-${Date.now()}`,
       timestamp: Date.now(),
@@ -495,6 +500,7 @@ export function evaluateStaticDeck(project: Project, options: { runId?: string; 
   const warningIssues = allIssues.filter((i) => i.severity === 'warning')
 
   return {
+    evaluationMode: 'structural-heuristic',
     projectId: project.id,
     runId: options.runId || `run-${Date.now()}`,
     timestamp: Date.now(),

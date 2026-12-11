@@ -33,6 +33,30 @@ export function designFixture(direction: DesignDirectionId) {
       { id: 'comparison', layout: 'table', title: 'Make the trade-offs readable', tables: [{ id: 'options', title: 'Approaches', columns: [{ id: 'option', header: 'Option' }, { id: 'benefit', header: 'Benefit' }], rows: [{ id: 'a', cells: ['Template', 'Consistency'] }, { id: 'b', cells: ['Composition', 'Flexibility'] }] }] },
       { id: 'implementation', layout: 'code', title: 'Keep the implementation editable', codeBlocks: [{ id: 'example-code', title: 'example.ts', language: 'typescript', value: 'const brief = await understand(request)\nconst deck = compose(brief)\nawait review(deck)', highlightLines: [2] }] },
       { id: 'next', layout: 'closing', title: 'Choose the next useful step', subtitle: 'Agree on the brief, build a small example, and review it together.' },
+      { id: 'matrix', layout: 'quadrant-2x2', title: 'Map the available choices', axes: { xLow: 'Less effort', xHigh: 'More effort', yLow: 'Lower impact', yHigh: 'Higher impact' }, items: [
+        { heading: 'Quick wins', body: 'Useful changes with a small footprint.' }, { heading: 'Strategic bets', body: 'Longer work with durable value.' },
+        { heading: 'Keep simple', body: 'Make incremental improvements.' }, { heading: 'Reconsider', body: 'Test the assumption before committing.' },
+      ] },
+      { id: 'funnel', layout: 'funnel', title: 'Follow the path to action', items: [
+        { heading: 'Discover', value: '100', body: 'Illustrative visitors' }, { heading: 'Explore', value: '64', body: 'Illustrative visitors' }, { heading: 'Act', value: '23', body: 'Illustrative visitors' },
+      ], source: 'Source: synthetic evaluation fixture; illustrative data only.' },
+      { id: 'timeline', layout: 'timeline', title: 'Move in deliberate stages', items: [
+        { heading: 'Research', value: 'Q1', body: 'Observe needs.' }, { heading: 'Prototype', value: 'Q2', body: 'Test options.' }, { heading: 'Launch', value: 'Q3', body: 'Ship and learn.' },
+      ] },
+      { id: 'pricing', layout: 'pricing-tiers', title: 'Choose a path that fits', items: [
+        { heading: 'Starter', value: '$0', body: 'One project\nBasic export\nCommunity help' },
+        { heading: 'Team', value: '$20', body: 'Shared projects\nMore exports\nTeam support', featured: true },
+        { heading: 'Enterprise', value: 'Custom', body: 'Private space\nAdmin controls\nDedicated help' },
+      ], source: 'Source: synthetic evaluation fixture; illustrative pricing only.' },
+      { id: 'quotation', layout: 'quote-portrait', title: '“Give every idea enough room to breathe.”', source: 'Synthetic evaluation fixture', subtitle: 'Illustrative quotation for layout review.' },
+      { id: 'scoreboard', layout: 'multi-metric', title: 'Read the signals together', items: [
+        { heading: 'Completion', value: '82%', body: 'Illustrative only' }, { heading: 'Speed', value: '3.2×', body: 'Illustrative only' }, { heading: 'Satisfaction', value: '91%', body: 'Illustrative only' },
+      ], source: 'Source: synthetic evaluation fixture; illustrative data only.' },
+      { id: 'photography', layout: 'full-bleed-image', title: 'A new point of view', subtitle: 'Make the next chapter visible.', image: { src: `/images/library/${direction}-arches.webp`, alt: 'Architectural arch illustration', attribution: 'MotionSlides editorial library' } },
+      { id: 'gallery', layout: 'image-gallery', title: 'See the possibilities side by side', images: [
+        { src: `/images/library/${direction}-orbit.webp`, alt: 'Geometric orbit illustration', caption: 'First view' },
+        { src: `/images/library/${direction}-contours.webp`, alt: 'Topographic contour illustration', caption: 'Second view' },
+      ] },
     ],
     transitions: 'fade',
   }

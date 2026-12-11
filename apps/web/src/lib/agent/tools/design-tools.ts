@@ -23,60 +23,17 @@ import {
   type DesignDirectionId,
 } from '../design/directions'
 import { validateImageSrc } from '../../image-validation'
-import { DeckSlideSchema, executeDeckSynthesisTool } from './deck-synthesis-tools'
+import { executeDeckSynthesisTool } from './deck-synthesis-tools'
+import { Copy, ComposedImageSchema, ComposedSlideSchema, isExtendedLayout, type ComposedSlide } from '../design/composed-schema'
+import { base, composer, type Box } from '../design/composer'
+import { composeExtended } from '../design/extended-layouts'
+import { deckRhythmWarnings } from '../design/rhythm'
+import { estimateTextLines } from '../design/text-metrics'
+import { composeCustomGrid, validateCustomGrid } from '../design/grid-compiler'
+import { getContrastRatio } from '../evaluation/static-evaluator'
+import { BrandKitInputSchema, compileBrandTokens, type BrandKitInput } from '../design/brand-compiler'
 
-const StableId = z.string().trim().min(1).max(60).regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/)
-const Copy = (max: number) => z.string().trim().min(1).max(max)
-
-export const ComposedImageSchema = z.object({
-  src: z.string().trim().min(1).max(262144).describe('HTTPS URL, /api/uploads/... path, or compact raster data:image/*;base64 URI.'),
-  alt: z.string().trim().max(240).optional().describe('Accessible description of the image, required unless decorative is true.'),
-  decorative: z.boolean().optional().default(false),
-  objectFit: z.enum(['cover', 'contain']).optional().default('cover'),
-  focalPoint: z.object({
-    x: z.number().min(0).max(1),
-    y: z.number().min(0).max(1),
-  }).optional(),
-  mask: z.enum(['none', 'rounded', 'circle', 'pill', 'arch']).optional().default('rounded'),
-  caption: Copy(160).optional(),
-  attribution: Copy(160).optional(),
-})
-
-export const ComposedSlideSchema = DeckSlideSchema.pick({
-  nodes: true,
-  edges: true,
-  sections: true,
-  charts: true,
-  tables: true,
-  codeBlocks: true,
-}).extend({
-  id: StableId.describe('Stable slide identity, reused when revising this composition.'),
-  title: Copy(120),
-  layout: z.enum([
-    'hero',
-    'section',
-    'statement',
-    'split',
-    'bento',
-    'roadmap',
-    'metric',
-    'closing',
-    'architecture',
-    'chart',
-    'table',
-    'code',
-  ]),
-  kicker: Copy(48).optional(),
-  subtitle: Copy(200).optional(),
-  items: z.array(z.object({
-    heading: Copy(64),
-    body: Copy(260).optional(),
-    value: Copy(16).optional(),
-  })).max(4).default([]),
-  image: ComposedImageSchema.optional().describe('Optional image asset for hero, closing, statement, split, or metric slides.'),
-  source: Copy(160).optional().describe('Source attribution, required for a metric. Never invent a source.'),
-  speakerNotes: Copy(4000).optional(),
-})
+export { ComposedImageSchema, ComposedSlideSchema, estimateTextLines }
 
 export const ComposeDeckSchema = z.object({
   documentTitle: Copy(160),
@@ -92,7 +49,9 @@ export const RecomposeSlideSchema = z.object({
 })
 
 export const UpdateDesignSystemSchema = z.object({
-  direction: z.enum(DESIGN_DIRECTION_IDS).describe('Target design direction to apply coherently across all slides.'),
+  direction: z.enum(DESIGN_DIRECTION_IDS).optional().describe('Target curated design direction. Omit when applying a brandKit.'),
+  brandKit: BrandKitInputSchema.optional().describe('Custom brand kit; overrides curated colors and typography.'),
+  brandKitId: z.string().uuid().optional().describe('Saved brand kit ID; resolved by the host.'),
   rationale: Copy(300).optional().describe('Why this updated direction fits the presentation.'),
 })
 
@@ -106,11 +65,11 @@ export const designToolSchemas = {
     inputSchema: DesignQuestionSchema,
   },
   composeDeck: {
-    description: 'Create or replace a complete editable deck from a design brief and 12 curated layouts (including image-led hero/split variants). Prefer for new decks. Invalid or overflowing candidates leave the current deck untouched. For edits to individual existing slides use recomposeSlide or targeted element tools instead.',
+    description: 'Create or replace a complete editable deck from a design brief and 20 curated layouts plus custom-grid, including image-led and business compositions. Prefer for new decks. Invalid or overflowing candidates leave the current deck untouched. For edits to individual existing slides use recomposeSlide or targeted element tools instead.',
     inputSchema: ComposeDeckSchema,
   },
   recomposeSlide: {
-    description: 'Recompose a single slide in place using one of the 12 curated layouts while preserving the rest of the deck, the slide ID, and transitions. Validates text budgets, image sources, and architecture topology atomically before updating.',
+    description: 'Recompose a single slide in place using one of the 20 curated layouts or custom-grid while preserving the rest of the deck, the slide ID, and transitions. Validates text budgets, image sources, and architecture topology atomically before updating.',
     inputSchema: RecomposeSlideSchema,
   },
   updateDesignSystem: {
@@ -119,89 +78,65 @@ export const designToolSchemas = {
   },
 }
 
-type ComposedSlide = z.infer<typeof ComposedSlideSchema>
-type Box = [x: number, y: number, width: number, height: number]
 const TECHNICAL = new Set(['architecture', 'chart', 'table', 'code'])
-const IMAGE_COMPATIBLE_LAYOUTS = new Set(['hero', 'closing', 'statement', 'split', 'metric'])
-
-/** Conservative preflight estimate, not a browser font measurement or visual-quality score. */
-export function estimateTextLines(value: string, width: number, fontSize: number): number {
-  const capacity = Math.max(1, width / (fontSize * 0.58))
-  // Non-Latin glyphs tend to occupy a full em. Count them conservatively.
-  const units = (text: string) => [...text].reduce((sum, char) => sum + (char.charCodeAt(0) > 0x2ff ? 1.75 : 1), 0)
-  return value.split('\n').reduce((total, paragraph) => {
-    let lines = 1, used = 0
-    for (const word of paragraph.split(/\s+/)) {
-      const length = units(word)
-      if (used && used + 1 + length > capacity) { lines++; used = 0 }
-      const occupied = length + (used ? 1 : 0)
-      lines += Math.max(0, Math.ceil(occupied / capacity) - 1)
-      used = occupied > capacity ? occupied % capacity || capacity : used + occupied
-    }
-    return total + lines
-  }, 0)
-}
-
-function base(id: string, type: SceneElement['type'], box: Box, content: SceneElement['content'], zIndex = 2): SceneElement {
-  return { id, type, position: { x: box[0], y: box[1] }, size: { width: box[2], height: box[3] }, rotation: 0, opacity: 1, zIndex, animation: 'fade-in', content }
-}
-
-function composer(slide: ComposedSlide, direction: DesignDirection) {
-  const elements: SceneElement[] = []
-  function text(role: string, value: string | undefined, box: Box, size: number, color = direction.ink, display = false) {
-    if (!value) return
-    const lineHeight = display ? 1.12 : 1.35
-    if (estimateTextLines(value, box[2], size) * size * lineHeight > box[3]) {
-      throw new Error(`Slide "${slide.title}": ${role} exceeds its text budget. Shorten the copy or split the slide; do not shrink the font.`)
-    }
-    elements.push({ ...base(`ms-compose-${slide.id}-${role}`, 'text', box, {
-      value, fontSize: size, fontFamily: display ? direction.headingFont : direction.bodyFont,
-      fontWeight: display ? 'bold' : 'normal', fontStyle: 'normal', color, align: 'left',
-      lineHeight, letterSpacing: display ? '-0.02em' : '0em',
-    } satisfies TextContent), designRole: role === 'source' || role === 'kicker' ? 'caption' : display ? 'heading' : 'body' })
-  }
-  function field(role: string, box: Box, fill: string, rounded = false) {
-    elements.push({ ...base(`ms-compose-${slide.id}-${role}`, 'shape', box, {
-      shapeType: rounded ? 'rounded-rectangle' : 'rectangle', fill, stroke: 'transparent', strokeWidth: 0,
-      cornerRadius: rounded ? 20 : 0,
-    } satisfies ShapeContent, 0), designRole: role === 'color-field' || role === 'inset' || role === 'rule' || role === 'accent-band' ? 'background' : 'surface' })
-  }
-  function picture(role: string, img: z.infer<typeof ComposedImageSchema>, box: Box, defaultMask: ImageContent['mask'] = 'rounded') {
-    elements.push(base(`ms-compose-${slide.id}-${role}`, 'image', box, {
-      src: img.src.trim(),
-      alt: img.decorative ? '' : (img.alt ?? '').trim(),
-      decorative: Boolean(img.decorative),
-      objectFit: img.objectFit ?? 'cover',
-      focalPoint: img.focalPoint ?? { x: 0.5, y: 0.5 },
-      mask: img.mask ?? defaultMask,
-      cornerRadius: 20,
-      ...(img.caption ? { caption: img.caption } : {}),
-      ...(img.attribution ? { attribution: img.attribution } : {}),
-    } satisfies ImageContent, 3))
-  }
-  return { elements, text, field, picture }
+const IMAGE_COMPATIBLE_LAYOUTS = new Set(['hero', 'closing', 'statement', 'split', 'metric', 'full-bleed-image', 'quote-portrait'])
+/** Layouts whose items display a `value`, and the subset that requires one on every item. */
+const VALUE_LAYOUTS = new Set(['metric', 'funnel', 'timeline', 'pricing-tiers', 'multi-metric'])
+const ITEM_BOUNDS: Record<string, [number, number]> = {
+  bento: [3, 3], roadmap: [2, 4], metric: [1, 1],
+  'quadrant-2x2': [4, 4], funnel: [3, 5], timeline: [3, 5], 'pricing-tiers': [2, 3], 'multi-metric': [2, 4],
 }
 
 function validateContent(slide: ComposedSlide) {
+  if (slide.layout === 'custom-grid') {
+    if (!slide.grid) throw new Error(`Slide "${slide.title}": custom-grid requires grid cells.`)
+    validateCustomGrid(slide.grid, slide.title)
+    for (const cell of slide.grid.cells) if (cell.slot.kind === 'image') {
+      const check = validateImageSrc(cell.slot.image.src)
+      if (!check.valid) throw new Error(`Slide "${slide.title}": ${check.reason}`)
+      if (!cell.slot.image.decorative && !cell.slot.image.alt?.trim()) throw new Error(`Slide "${slide.title}": grid images require alt text.`)
+    }
+  } else if (slide.grid) throw new Error(`Slide "${slide.title}": grid cells require the custom-grid layout.`)
   if (TECHNICAL.has(slide.layout) && slide.kicker) throw new Error(`Slide "${slide.title}": technical layouts use a title and subtitle; move the kicker into one of those fields.`)
   if (slide.charts.length > 1 || slide.tables.length > 1 || slide.codeBlocks.length > 1) throw new Error(`Slide "${slide.title}": keep one native artifact per slide for legibility.`)
   if (slide.charts.some(chart => chart.series?.length && !['bar', 'line'].includes(chart.chartType))) throw new Error(`Slide "${slide.title}": multi-series data requires a bar or line chart in the current renderer.`)
-  if (slide.image) {
-    if (!IMAGE_COMPATIBLE_LAYOUTS.has(slide.layout)) {
-      throw new Error(`Slide "${slide.title}": images are supported on hero, closing, statement, split, and metric layouts.`)
-    }
-    const check = validateImageSrc(slide.image.src)
+  const checkImage = (image: NonNullable<ComposedSlide['image']>) => {
+    const check = validateImageSrc(image.src)
     if (!check.valid) throw new Error(`Slide "${slide.title}": ${check.reason}`)
-    if (!slide.image.decorative && !(slide.image.alt ?? '').trim()) {
+    if (!image.decorative && !(image.alt ?? '').trim()) {
       throw new Error(`Slide "${slide.title}": non-decorative images require an alt description.`)
     }
   }
+  if (slide.image) {
+    if (!IMAGE_COMPATIBLE_LAYOUTS.has(slide.layout)) {
+      throw new Error(`Slide "${slide.title}": a single image is supported on hero, closing, statement, split, metric, quote-portrait and full-bleed-image layouts.`)
+    }
+    checkImage(slide.image)
+  }
+  if (slide.layout === 'full-bleed-image' && !slide.image) throw new Error(`Slide "${slide.title}": full-bleed-image requires an image.`)
+  if (slide.layout === 'image-gallery') {
+    if (slide.image) throw new Error(`Slide "${slide.title}": image-gallery takes an \`images\` array, not a single image.`)
+    if (slide.images.length < 2 || slide.images.length > 3) throw new Error(`Slide "${slide.title}": image-gallery requires 2–3 images.`)
+    slide.images.forEach(checkImage)
+  } else if (slide.images.length) {
+    throw new Error(`Slide "${slide.title}": \`images\` is only supported by image-gallery.`)
+  }
+  if (slide.layout === 'quadrant-2x2' && !slide.axes) throw new Error(`Slide "${slide.title}": quadrant-2x2 requires axes.`)
+  if (slide.layout !== 'quadrant-2x2' && slide.axes) throw new Error(`Slide "${slide.title}": axes are only supported by quadrant-2x2.`)
+  if (slide.layout === 'quote-portrait' && slide.kicker) throw new Error(`Slide "${slide.title}": quote-portrait does not use a kicker.`)
+  if (slide.layout === 'quote-portrait' && !slide.source) throw new Error(`Slide "${slide.title}": quote-portrait requires the quote's real attribution in source.`)
+  if (slide.items.filter(item => item.featured).length > 1) throw new Error(`Slide "${slide.title}": feature at most one item.`)
   const splitBounds: [number, number] = slide.image ? [1, 2] : [2, 2]
-  const sizes: Record<string, [number, number]> = { split: splitBounds, bento: [3, 3], roadmap: [2, 4], metric: [1, 1] }
+  const sizes: Record<string, [number, number]> = { ...ITEM_BOUNDS, split: splitBounds }
   const [min, max] = sizes[slide.layout] ?? [0, 0]
   if (slide.items.length < min || slide.items.length > max) throw new Error(`Slide "${slide.title}": ${slide.layout} requires ${min === max ? min : `${min}–${max}`} items.`)
-  if (slide.layout === 'metric' && (!slide.items[0].value || !slide.source)) throw new Error(`Slide "${slide.title}": a metric needs a value and a source attribution.`)
-  if (slide.layout !== 'metric' && slide.items.some(item => item.value)) throw new Error(`Slide "${slide.title}": use the metric layout to display values.`)
+  if (VALUE_LAYOUTS.has(slide.layout)) {
+    if (slide.items.some(item => !item.value)) throw new Error(`Slide "${slide.title}": every ${slide.layout} item needs a value.`)
+  } else if (slide.items.some(item => item.value)) {
+    throw new Error(`Slide "${slide.title}": use a value-bearing layout (metric, multi-metric, funnel, timeline, pricing-tiers) to display values.`)
+  }
+  const needsSource = slide.layout === 'metric' || slide.layout === 'multi-metric' || (slide.layout === 'funnel' && slide.items.some(item => /\d/.test(item.value ?? '')))
+  if (needsSource && !slide.source) throw new Error(`Slide "${slide.title}": ${slide.layout} displays figures and needs a source attribution.`)
   const allowed: Record<string, string[]> = { architecture: ['nodes', 'edges', 'sections'], chart: ['charts'], table: ['tables'], code: ['codeBlocks'] }
   for (const key of ['nodes', 'edges', 'sections', 'charts', 'tables', 'codeBlocks'] as const) {
     if (slide[key].length && !allowed[slide.layout]?.includes(key)) throw new Error(`Slide "${slide.title}": ${key} cannot be rendered by ${slide.layout}. Choose the matching native layout on a separate slide.`)
@@ -213,6 +148,8 @@ function validateContent(slide: ComposedSlide) {
 }
 
 function composeEditorial(slide: ComposedSlide, d: DesignDirection): Pick<Slide, 'elements' | 'background'> {
+  if (slide.layout === 'custom-grid') return composeCustomGrid(slide, d)
+  if (isExtendedLayout(slide.layout)) return composeExtended(slide, d)
   const { elements, text, field, picture } = composer(slide, d)
   let background = d.canvas
   const { layout } = slide
@@ -392,7 +329,7 @@ async function compileSlidesForBrief(
   }
   rawSlides.forEach(validateContent)
   const technical = rawSlides.filter(slide => TECHNICAL.has(slide.layout))
-  const direction = DESIGN_DIRECTIONS[brief.direction]
+  const direction = brief.brandKit ? compileBrandTokens(brief.brandKit) : DESIGN_DIRECTIONS[brief.direction]
   let technicalSlides: Slide[] = []
   if (technical.length) {
     // Compile in an isolated session. No undo point, project mutation or host effects escape on failure.
@@ -420,6 +357,7 @@ async function compileSlidesForBrief(
     const compiled = TECHNICAL.has(raw.layout)
       ? styleTechnical(technicalSlides[technicalIndex++], raw, direction)
       : composeEditorial(raw, direction)
+    const serializedSpec = JSON.stringify(raw)
     const slideId = preserveSlideIds?.[idx] ?? `ms-compose-${raw.id}`
     const slide: Slide = {
       ...compiled,
@@ -428,7 +366,7 @@ async function compileSlidesForBrief(
       customWidth: 1280,
       customHeight: 720,
       script: raw.speakerNotes ?? null,
-      design: { version: 1, ...brief, layout: raw.layout, source: raw.source },
+      design: { version: 1, ...brief, layout: raw.layout, source: raw.source, ...(serializedSpec.length < 8000 ? { sourceSpec: serializedSpec } : {}) },
     }
     // IDs of native entities survive across walkthrough slides. Connections receive deterministic IDs too.
     slide.elements = slide.elements.map(el => {
@@ -453,11 +391,12 @@ async function compileSlidesForBrief(
   })
 }
 
-function restyleSlideToDirection(slide: Slide, directionId: DesignDirectionId, rationale?: string): Slide {
-  const d = DESIGN_DIRECTIONS[directionId]
-  const prevDirection = slide.design?.direction && slide.design.direction in DESIGN_DIRECTIONS
-    ? DESIGN_DIRECTIONS[slide.design.direction as DesignDirectionId]
-    : undefined
+function restyleSlideToDirection(slide: Slide, directionId: DesignDirectionId, rationale?: string, brandKit?: BrandKitInput): Slide {
+  const d = brandKit ? compileBrandTokens(brandKit) : DESIGN_DIRECTIONS[directionId]
+  const prevDirection = slide.design?.brandKit ? compileBrandTokens(slide.design.brandKit)
+    : slide.design?.direction && slide.design.direction in DESIGN_DIRECTIONS
+      ? DESIGN_DIRECTIONS[slide.design.direction as DesignDirectionId]
+      : undefined
   const isSectionLayout = slide.design?.layout === 'section'
   const keepPhotoBg = slide.background?.trim().startsWith('url(')
   const nextBackground = keepPhotoBg ? slide.background : (isSectionLayout ? d.accent : d.canvas)
@@ -471,6 +410,12 @@ function restyleSlideToDirection(slide: Slide, directionId: DesignDirectionId, r
       let fill = d.surface
       if (id.endsWith('-accent-band') || id.endsWith('-inset')) {
         fill = d.secondary
+      } else if (id.endsWith('-scrim')) {
+        fill = d.canvas
+      } else if (id.includes('-dot-')) {
+        fill = d.accent
+      } else if (id.includes('-spine-')) {
+        fill = d.border
       } else if (id.endsWith('-rule')) {
         fill = isSectionLayout ? d.accentInk : d.accent
       } else if (
@@ -481,9 +426,11 @@ function restyleSlideToDirection(slide: Slide, directionId: DesignDirectionId, r
         fill = d.accent
       } else if (prevDirection && c.fill.toLowerCase() === prevDirection.accent.toLowerCase()) {
         fill = d.accent
+      } else if (prevDirection && c.fill.toLowerCase() === prevDirection.secondary.toLowerCase()) {
+        fill = d.secondary
       }
       const updated: SceneElement = { ...el, content: { ...c, fill } }
-      if (fill === d.accent && (id.includes('-card-') || id.endsWith('-metric-field'))) {
+      if (fill === d.accent && (id.includes('-card-') || id.endsWith('-metric-field') || id.includes('-grid-'))) {
         accentSurfaces.push(updated)
       }
       return updated
@@ -505,11 +452,22 @@ function restyleSlideToDirection(slide: Slide, directionId: DesignDirectionId, r
       const isMutedRole =
         el.designRole === 'caption' ||
         (prevDirection ? tc.color.toLowerCase() === prevDirection.muted.toLowerCase() : (!isHeading && tc.fontSize <= 22))
-      const color = isSectionLayout || onAccentCard
+      const isAccentText = !onAccentCard && !isSectionLayout && (el.id.endsWith('-value') || el.id.endsWith('-quote-mark'))
+      let color = isSectionLayout || onAccentCard
         ? d.accentInk
-        : isMutedRole
-          ? d.muted
-          : d.ink
+        : isAccentText
+          ? d.accent
+          : isMutedRole
+            ? d.muted
+            : d.ink
+      if (slide.design?.layout === 'custom-grid') {
+        const surface = elementsPass1.find(candidate => candidate.type === 'shape' && candidate.designRole === 'surface' && contains(candidate, el))
+        if (surface) {
+          const fill = (surface.content as ShapeContent).fill
+          if (getContrastRatio(color, fill) < 4.5) color = [d.ink, d.accentInk, '#FFFFFF', '#172338']
+            .sort((a, b) => getContrastRatio(b, fill) - getContrastRatio(a, fill))[0]
+        }
+      }
       return {
         ...el,
         content: {
@@ -578,11 +536,13 @@ function restyleSlideToDirection(slide: Slide, directionId: DesignDirectionId, r
       ? {
           ...slide.design,
           direction: directionId,
+          brandKit,
           ...(rationale ? { rationale } : {}),
         }
       : {
           version: 1,
           direction: directionId,
+          brandKit,
           layout: 'custom',
           audience: 'General audience',
           purpose: 'Presentation',
@@ -648,6 +608,7 @@ export async function executeDesignTool(ctx: ToolContext, name: keyof typeof des
       direction: resolvedDirection,
       rationale: inheritedDesign?.rationale ?? `Recomposed slide in ${DESIGN_DIRECTIONS[resolvedDirection].name}.`,
       assumptions: inheritedDesign?.assumptions ?? [],
+      ...(inheritedDesign?.brandKit ? { brandKit: inheritedDesign.brandKit } : {}),
     }
 
     try {
@@ -695,8 +656,11 @@ export async function executeDesignTool(ctx: ToolContext, name: keyof typeof des
     if (!parsed.success) return { success: false, error: parsed.error.message }
     const project = ctx.store.activeProject()
     if (!project) return { success: false, error: 'No active project.' }
-    const { direction, rationale } = parsed.data
-    const updatedSlides = project.slides.map(slide => restyleSlideToDirection(slide, direction, rationale))
+    const { brandKit, rationale } = parsed.data
+    if (parsed.data.brandKitId && !brandKit) return { success: false, error: 'Saved brand kit must be resolved by the host.' }
+    const direction = parsed.data.direction ?? (project.slides.find(slide => slide.design?.direction)?.design?.direction as DesignDirectionId | undefined) ?? 'editorial'
+    if (!parsed.data.direction && !brandKit) return { success: false, error: 'Choose a direction or a brand kit.' }
+    const updatedSlides = project.slides.map(slide => restyleSlideToDirection(slide, direction, rationale, brandKit))
     ctx.store.pushSnapshot()
     ctx.setState(state => ({
       projects: state.projects.map(p =>
@@ -716,13 +680,14 @@ export async function executeDesignTool(ctx: ToolContext, name: keyof typeof des
       success: true,
       direction,
       slidesUpdated: updatedSlides.length,
-      palette: DESIGN_DIRECTIONS[direction].name,
+      palette: brandKit?.name ?? DESIGN_DIRECTIONS[direction].name,
     }
   }
 
   const parsed = ComposeDeckSchema.safeParse(args)
   if (!parsed.success) return { success: false, error: parsed.error.message }
   const input = parsed.data
+  if (input.brief.brandKitId && !input.brief.brandKit) return { success: false, error: 'Saved brand kit must be resolved by the host.' }
   const project = ctx.store.activeProject()
   if (!project) return { success: false, error: 'No active project.' }
   try {
@@ -753,6 +718,7 @@ export async function executeDesignTool(ctx: ToolContext, name: keyof typeof des
       slideCount: slides.length,
       direction: input.brief.direction,
       assumptions: input.brief.assumptions,
+      warnings: deckRhythmWarnings(input.slides),
       validation: 'Content, estimated editorial text fit, image contracts, canvas bounds and supplied architecture connectivity checked. Rendered appearance and factual accuracy still require review.',
     }
   } catch (error) {
