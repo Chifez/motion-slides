@@ -632,4 +632,32 @@ describe('design-directed deck composition', () => {
       expect(evaluateSlideGeometry(stmtSlide, 1).issues).toEqual([])
     }
   })
+
+  it('attaches accentImage to extended layouts such as multi-metric during composeDeck', async () => {
+    const fixture = designFixture('studio')
+    const baseMultiMetric = fixture.slides.find(s => s.layout === 'multi-metric')!
+    const { outcome } = await compose({
+      documentTitle: 'Multi-Metric Accent Image',
+      brief: fixture.brief,
+      slides: [
+        {
+          ...baseMultiMetric,
+          id: 'multi-metric-accent',
+          accentImage: {
+            position: 'right',
+            src: '/images/library/technical-contours.webp',
+            alt: 'Metric illustration',
+          },
+        },
+      ],
+    })
+
+    expect(outcome.result.success, JSON.stringify(outcome.result)).toBe(true)
+    const slide = outcome.project.slides[0]
+    const img = slide.elements.find(el => el.type === 'image')
+    expect(img).toBeDefined()
+    expect((img!.content as ImageContent).src).toBe('/images/library/technical-contours.webp')
+    expect(evaluateSlideAccessibility(slide, 0).issues).toEqual([])
+    expect(evaluateSlideGeometry(slide, 0).issues).toEqual([])
+  })
 })

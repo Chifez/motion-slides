@@ -32,7 +32,7 @@ import { estimateTextLines, layoutText } from '../design/text-metrics'
 import { composeCustomGrid, validateCustomGrid } from '../design/grid-compiler'
 import { getContrastRatio } from '../evaluation/static-evaluator'
 import { BrandKitInputSchema, compileBrandTokens, type BrandKitInput } from '../design/brand-compiler'
-import { blocksHaveNumericMetrics, collectBlockImages, compileBlocksSlide } from '../design/block-compiler'
+import { attachAccentImage, blocksHaveNumericMetrics, collectBlockImages, compileBlocksSlide } from '../design/block-compiler'
 import { compileElkArchitectureElements, tierAccentBorder } from '../design/elk-composer'
 
 export { ComposedImageSchema, ComposedSlideSchema, estimateTextLines }
@@ -505,13 +505,16 @@ async function compileSlidesForBrief(
   let technicalIndex = 0
   const compiledSlides: Slide[] = []
   for (const [idx, raw] of slidesInput.entries()) {
-    const compiled = raw.layout === 'blocks'
+    const baseCompiled = raw.layout === 'blocks'
       ? await compileBlocksSlide(raw, direction)
       : raw.layout === 'architecture'
         ? await compileElkArchitectureSlide(raw, direction)
         : SYNTHESIS_TECHNICAL.has(raw.layout)
           ? styleTechnical(technicalSlides[technicalIndex++], raw, direction)
           : composeEditorial(raw, direction)
+    const compiled = raw.accentImage?.src && !['blocks', 'hero', 'closing', 'statement'].includes(raw.layout)
+      ? attachAccentImage(baseCompiled, raw, direction)
+      : baseCompiled
     const serializedSpec = JSON.stringify(raw)
     const slideId = preserveSlideIds?.[idx] ?? `ms-compose-${raw.id}`
     const slide: Slide = {
