@@ -218,11 +218,13 @@ export async function layoutDiagramWithElk(input: {
       'elk.algorithm': 'layered',
       'elk.direction': graphDirection(direction),
       'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
-      'elk.spacing.nodeNode': '48',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '64',
+      'elk.spacing.nodeNode': '56',
+      'elk.layered.spacing.nodeNodeBetweenLayers': '88',
       'elk.spacing.edgeNode': '32',
       'elk.spacing.edgeEdge': '20',
       'elk.layered.spacing.edgeNodeBetweenLayers': '32',
+      'elk.edgeLabels.placement': 'CENTER',
+      'elk.spacing.edgeLabelSpacing': '16',
       'elk.padding': '[top=28,left=28,bottom=28,right=28]',
       'elk.layered.compaction.postCompaction.strategy': 'EDGE_LENGTH',
       'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
@@ -254,6 +256,17 @@ export async function layoutDiagramWithElk(input: {
       id: `edge-${index}`,
       sources: [`${edge.from}::out::${outIndex}`],
       targets: [`${edge.to}::in::${inIndex}`],
+      ...(edge.label
+        ? {
+            labels: [
+              {
+                text: edge.label,
+                width: Math.min(180, Math.round(edge.label.length * 7.5 + 24)),
+                height: 24,
+              },
+            ],
+          }
+        : {}),
     }
   })
 

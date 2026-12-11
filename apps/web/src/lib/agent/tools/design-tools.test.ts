@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import type { ChartContent, ImageContent, LineContent, Project, SectionContent, ShapeContent, TableContent, TextContent } from '@motionslides/shared'
 import { applyAgentTool, agentToolSchemas } from '../tools'
+import { ComposedSlideSchema } from '../design/composed-schema'
 import { DESIGN_DIRECTIONS, DESIGN_DIRECTION_IDS } from '../design/directions'
 import { designFixture } from '../design/fixtures'
 import { evaluateSlideAccessibility, evaluateSlideGeometry } from '../evaluation/static-evaluator'
@@ -558,5 +559,77 @@ describe('design-directed deck composition', () => {
       expect(lc.endConnection?.handleId).toBe('top')
     }
     expect(evaluateSlideAccessibility(slide, 0).issues).toEqual([])
+  })
+
+  it('falls back verbose hero titles to 56px and supports accentImage on hero/statement presets when schema includes accentImage', async () => {
+    const { outcome: fallbackOutcome } = await compose({
+      documentTitle: 'Hero Fallback',
+      brief: designFixture('technical').brief,
+      slides: [
+        {
+          id: 'hero-verbose',
+          layout: 'hero',
+          kicker: 'System Design',
+          title: 'Global Streaming Architecture and Regional Failover Engineering Decisions',
+          subtitle: 'Multi-region edge routing and back-of-the-envelope capacity estimates.',
+        },
+      ],
+    })
+
+    expect(fallbackOutcome.result.success, JSON.stringify(fallbackOutcome.result)).toBe(true)
+    const fallbackSlide = fallbackOutcome.project.slides[0]
+    const fallbackTitle = fallbackSlide.elements.find(el => el.id.endsWith('-title'))?.content as TextContent
+    expect(fallbackTitle.fontSize).toBe(56)
+    expect(evaluateSlideAccessibility(fallbackSlide, 0).issues).toEqual([])
+    expect(evaluateSlideGeometry(fallbackSlide, 0).issues).toEqual([])
+
+    if ('accentImage' in ComposedSlideSchema.shape) {
+      const { outcome } = await compose({
+        documentTitle: 'Accent Image Presets',
+        brief: designFixture('technical').brief,
+        slides: [
+          {
+            id: 'hero-accent',
+            layout: 'hero',
+            kicker: 'System Design',
+            title: 'Global Streaming Architecture and Regional Failover Engineering Decisions',
+            subtitle: 'Multi-region edge routing and back-of-the-envelope capacity estimates.',
+            accentImage: {
+              position: 'right',
+              src: '/images/library/technical-contours.webp',
+              alt: 'Technical contour visualization',
+            },
+          },
+          {
+            id: 'statement-bg',
+            layout: 'statement',
+            title: 'Resilience begins at the edge.',
+            subtitle: 'Every regional gateway sheds load gracefully before upstream saturation.',
+            accentImage: {
+              position: 'background',
+              src: '/images/library/technical-contours.webp',
+              alt: 'Background contour texture',
+            },
+          },
+        ],
+      })
+
+      expect(outcome.result.success, JSON.stringify(outcome.result)).toBe(true)
+      const heroSlide = outcome.project.slides[0]
+      const heroImg = heroSlide.elements.find(el => el.type === 'image')
+      const heroTitle = heroSlide.elements.find(el => el.id.endsWith('-title'))?.content as TextContent
+      expect(heroImg).toBeDefined()
+      expect((heroImg!.content as ImageContent).src).toBe('/images/library/technical-contours.webp')
+      expect(heroTitle.fontSize).toBe(56)
+      expect(evaluateSlideAccessibility(heroSlide, 0).issues).toEqual([])
+      expect(evaluateSlideGeometry(heroSlide, 0).issues).toEqual([])
+
+      const stmtSlide = outcome.project.slides[1]
+      const stmtBgImg = stmtSlide.elements.find(el => el.type === 'image')
+      expect(stmtBgImg).toBeDefined()
+      expect(stmtBgImg!.designRole).toBe('background')
+      expect(evaluateSlideAccessibility(stmtSlide, 1).issues).toEqual([])
+      expect(evaluateSlideGeometry(stmtSlide, 1).issues).toEqual([])
+    }
   })
 })

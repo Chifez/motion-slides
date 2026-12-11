@@ -312,6 +312,72 @@ export function ShapeElement({ content, elementId, isSurface = false }: Props) {
     )
   }
 
+  if (!isSurface && !isIcon && !content.isCluster && ['rectangle', 'rounded-rectangle'].includes(content.shapeType) && content.label) {
+    const isGradientFill = shapeFill.includes('gradient(')
+    const cardRadius = content.cornerRadius ?? (content.shapeType === 'rounded-rectangle' ? 12 : 8)
+    const borderWidth = content.strokeWidth ?? 1.5
+    return (
+      <motion.div
+        initial={false}
+        animate={isGradientFill ? { borderColor: shapeStroke } : { backgroundColor: shapeFill, borderColor: shapeStroke }}
+        transition={colorTransition}
+        style={{
+          position: 'relative',
+          width: '100%',
+          height: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '6px 10px',
+          ...(isGradientFill ? { background: shapeFill } : {}),
+          borderRadius: cardRadius,
+          borderStyle: borderWidth > 0 ? 'solid' : 'none',
+          borderWidth,
+          boxSizing: 'border-box',
+          backdropFilter: content.glass ? `blur(${content.backdropBlur ?? 12}px) saturate(135%)` : undefined,
+          WebkitBackdropFilter: content.glass ? `blur(${content.backdropBlur ?? 12}px) saturate(135%)` : undefined,
+          boxShadow: content.glass
+            ? `inset 0 1px 1px rgba(255,255,255,0.15), ${shadowByWeight[content.shadow ?? 'sm']}`
+            : shadowByWeight[content.shadow ?? 'none'],
+          overflow: 'hidden',
+        }}
+      >
+        {content.accentBar === 'left' ? (
+          <span aria-hidden="true" style={{ position: 'absolute', inset: '0 auto 0 0', width: 3, background: accentColor, zIndex: 2 }} />
+        ) : null}
+        {content.accentBar === 'top' ? (
+          <span aria-hidden="true" style={{ position: 'absolute', inset: '0 0 auto 0', height: 3, background: accentColor, zIndex: 2 }} />
+        ) : null}
+        {isEditing ? (
+          <input
+            ref={inputRef}
+            defaultValue={content.label ?? ''}
+            onBlur={handleBlur}
+            onKeyDown={handleKeyDown}
+            onClick={e => e.stopPropagation()}
+            style={{
+              fontSize: 11,
+              color: '#fff',
+              background: 'var(--ms-bg-elevated, #222)',
+              border: '1px solid var(--ms-border, #444)',
+              borderRadius: 4,
+              padding: '2px 4px',
+              width: '85%',
+              textAlign: 'center',
+              outline: 'none',
+            }}
+          />
+        ) : (
+          <span style={{ fontSize: content.labelFontSize ?? 13, color: content.textColor ?? '#ffffff', fontWeight: 600, textAlign: 'center', userSelect: 'none', lineHeight: 1.25 }}>
+            {content.label}
+            {content.sublabel && <span style={{ display: 'block', fontSize: Math.max(11, (content.labelFontSize ?? 13) - 2), fontWeight: 400, opacity: 0.8 }}>{content.sublabel}</span>}
+          </span>
+        )}
+      </motion.div>
+    )
+  }
+
   return (
     <div style={{
       width: '100%',

@@ -28,7 +28,7 @@ import { Copy, ComposedImageSchema, ComposedSlideSchema, isExtendedLayout, type 
 import { base, composer, type Box } from '../design/composer'
 import { composeExtended } from '../design/extended-layouts'
 import { deckRhythmWarnings } from '../design/rhythm'
-import { estimateTextLines } from '../design/text-metrics'
+import { estimateTextLines, layoutText } from '../design/text-metrics'
 import { composeCustomGrid, validateCustomGrid } from '../design/grid-compiler'
 import { getContrastRatio } from '../evaluation/static-evaluator'
 import { BrandKitInputSchema, compileBrandTokens, type BrandKitInput } from '../design/brand-compiler'
@@ -89,6 +89,27 @@ const ITEM_BOUNDS: Record<string, [number, number]> = {
   'quadrant-2x2': [4, 4], funnel: [3, 5], timeline: [3, 5], 'pricing-tiers': [2, 3], 'multi-metric': [2, 4],
 }
 
+type SlideAccentImage = {
+  position: 'left' | 'right' | 'top' | 'background'
+  query?: string
+  src?: string
+  alt?: string
+  attribution?: string
+  decorative?: boolean
+}
+
+function getSlideAccentImage(slide: ComposedSlide): SlideAccentImage | undefined {
+  return (slide as ComposedSlide & { accentImage?: SlideAccentImage }).accentImage
+}
+
+function fitDisplaySize(value: string, width: number, maxHeight: number, fontFamily: string, sizes: number[]): number {
+  for (const size of sizes) {
+    const layout = layoutText(value, width, size, { fontFamily, bold: true, letterSpacingEm: -0.02 })
+    if (layout.lines.length * size * 1.12 <= maxHeight) return size
+  }
+  return sizes[sizes.length - 1]
+}
+
 function validateContent(slide: ComposedSlide) {
   if (slide.layout === 'custom-grid') {
     if (!slide.grid) throw new Error(`Slide "${slide.title}": custom-grid requires grid cells.`)
@@ -120,6 +141,14 @@ function validateContent(slide: ComposedSlide) {
       throw new Error(`Slide "${slide.title}": a single image is supported on hero, closing, statement, split, metric, quote-portrait and full-bleed-image layouts.`)
     }
     checkImage(slide.image)
+  }
+  const accentImage = getSlideAccentImage(slide)
+  if (accentImage?.src) {
+    const check = validateImageSrc(accentImage.src)
+    if (!check.valid) throw new Error(`Slide "${slide.title}": ${check.reason}`)
+    if (!accentImage.decorative && !(accentImage.alt ?? slide.title).trim()) {
+      throw new Error(`Slide "${slide.title}": non-decorative images require an alt description.`)
+    }
   }
   if (slide.layout === 'full-bleed-image' && !slide.image) throw new Error(`Slide "${slide.title}": full-bleed-image requires an image.`)
   if (slide.layout === 'image-gallery') {
@@ -166,13 +195,47 @@ function composeEditorial(slide: ComposedSlide, d: DesignDirection): Pick<Slide,
   const { layout } = slide
   let sourceWidth = 1120
 
+  const accentImage = getSlideAccentImage(slide)
+  const effectiveImage = slide.image ?? (accentImage?.src ? {
+    src: accentImage.src,
+    alt: (accentImage.alt ?? slide.title).trim(),
+    decorative: Boolean(accentImage.decorative),
+    objectFit: 'cover' as const,
+    focalPoint: { x: 0.5, y: 0.5 },
+    mask: accentImage.position === 'background' ? 'none' as const : 'rounded' as const,
+    attribution: accentImage.attribution,
+  } : undefined)
+
   if (layout === 'hero' || layout === 'closing') {
-    if (slide.image) {
+    if (effectiveImage && !slide.image && accentImage?.position === 'background') {
+      picture('hero-bg-image', effectiveImage, [0, 0, 1280, 720], 'none', { zIndex: 0, designRole: 'background', stripCaption: true })
+      field('scrim', [0, 0, 1280, 720], d.canvas, false, { zIndex: 1, opacity: 0.86 })
+      field('rule', [80, 124, 88, 5], d.accent, false, { zIndex: 2 })
+      text('kicker', slide.kicker, [80, 76, 1000, 32], 18, d.muted)
+      text('title', slide.title, [80, 160, 1000, 280], fitDisplaySize(slide.title, 1000, 280, d.headingFont, [72, 56]), d.ink, true)
+      text('subtitle', slide.subtitle, [80, 470, 960, 152], 28, d.muted)
+      sourceWidth = 960
+    } else if (effectiveImage && !slide.image && accentImage?.position === 'top') {
+      picture('hero-image', effectiveImage, [80, 40, 1120, 180], 'rounded')
+      field('rule', [80, 248, 88, 5], d.accent)
+      text('kicker', slide.kicker, [188, 236, 920, 32], 18, d.muted)
+      text('title', slide.title, [80, 276, 1120, 240], fitDisplaySize(slide.title, 1120, 240, d.headingFont, [60, 52]), d.ink, true)
+      text('subtitle', slide.subtitle, [80, 532, 1040, 120], 24, d.muted)
+      sourceWidth = 1040
+    } else if (effectiveImage && !slide.image && accentImage?.position === 'left') {
+      field('color-field', [0, 0, 500, 720], d.accent)
+      picture('hero-image', effectiveImage, [40, 64, 420, 592], effectiveImage.mask ?? 'rounded')
+      field('rule', [540, 124, 88, 5], d.accent)
+      text('kicker', slide.kicker, [540, 76, 660, 32], 18, d.muted)
+      text('title', slide.title, [540, 160, 660, 280], fitDisplaySize(slide.title, 660, 280, d.headingFont, [64, 56]), d.ink, true)
+      text('subtitle', slide.subtitle, [540, 468, 640, 152], 26, d.muted)
+      sourceWidth = 660
+    } else if (effectiveImage) {
       field('color-field', [780, 0, 500, 720], d.accent)
-      picture('hero-image', slide.image, [820, 64, 420, 592], slide.image.mask ?? 'arch')
+      picture('hero-image', effectiveImage, [820, 64, 420, 592], effectiveImage.mask ?? 'arch')
       field('rule', [80, 124, 88, 5], d.accent)
       text('kicker', slide.kicker, [80, 76, 660, 32], 18, d.muted)
-      text('title', slide.title, [80, 160, 660, 280], 64, d.ink, true)
+      text('title', slide.title, [80, 160, 660, 280], fitDisplaySize(slide.title, 660, 280, d.headingFont, [64, 56]), d.ink, true)
       text('subtitle', slide.subtitle, [80, 468, 640, 152], 26, d.muted)
       sourceWidth = 660
     } else {
@@ -180,23 +243,38 @@ function composeEditorial(slide: ComposedSlide, d: DesignDirection): Pick<Slide,
       field('color-field', [980, 0, 300, 720], d.accent)
       field('rule', [80, 124, 88, 5], d.accent)
       text('kicker', slide.kicker, [80, 76, 790, 32], 18, d.muted)
-      text('title', slide.title, [80, 160, 790, 280], 72, d.ink, true)
+      text('title', slide.title, [80, 160, 790, 280], fitDisplaySize(slide.title, 790, 280, d.headingFont, [72, 56]), d.ink, true)
       text('subtitle', slide.subtitle, [80, 470, 760, 152], 28, d.muted)
       sourceWidth = 840
     }
   } else if (layout === 'section' || layout === 'statement') {
     background = layout === 'section' ? d.accent : d.canvas
     const ink = layout === 'section' ? d.accentInk : d.ink
-    field('rule', [80, 176, 100, 6], layout === 'section' ? d.accentInk : d.accent)
-    if (layout === 'statement' && slide.image) {
+    if (layout === 'statement' && effectiveImage && !slide.image && accentImage?.position === 'background') {
+      picture('statement-bg-image', effectiveImage, [0, 0, 1280, 720], 'none', { zIndex: 0, designRole: 'background', stripCaption: true })
+      field('scrim', [0, 0, 1280, 720], d.canvas, false, { zIndex: 1, opacity: 0.86 })
+      field('rule', [80, 176, 100, 6], d.accent, false, { zIndex: 2 })
+      text('kicker', slide.kicker, [80, 88, 1120, 32], 18, d.ink)
+      text('title', slide.title, [80, 220, 1080, 250], fitDisplaySize(slide.title, 1080, 250, d.headingFont, [64, 52]), d.ink, true)
+      text('subtitle', slide.subtitle, [80, 520, 1000, 114], 26, d.ink)
+    } else if (layout === 'statement' && effectiveImage && !slide.image && accentImage?.position === 'left') {
+      field('rule', [560, 176, 100, 6], d.accent)
+      text('kicker', slide.kicker, [560, 88, 640, 32], 18, ink)
+      text('title', slide.title, [560, 210, 640, 260], fitDisplaySize(slide.title, 640, 260, d.headingFont, [54, 46]), ink, true)
+      text('subtitle', slide.subtitle, [560, 500, 620, 120], 24, d.muted)
+      picture('statement-image', effectiveImage, [80, 88, 440, 544])
+      sourceWidth = 640
+    } else if (layout === 'statement' && effectiveImage) {
+      field('rule', [80, 176, 100, 6], d.accent)
       text('kicker', slide.kicker, [80, 88, 640, 32], 18, ink)
-      text('title', slide.title, [80, 210, 640, 260], 54, ink, true)
+      text('title', slide.title, [80, 210, 640, 260], fitDisplaySize(slide.title, 640, 260, d.headingFont, [54, 46]), ink, true)
       text('subtitle', slide.subtitle, [80, 500, 620, 120], 24, d.muted)
-      picture('statement-image', slide.image, [760, 88, 440, 544])
+      picture('statement-image', effectiveImage, [760, 88, 440, 544])
       sourceWidth = 640
     } else {
+      field('rule', [80, 176, 100, 6], layout === 'section' ? d.accentInk : d.accent)
       text('kicker', slide.kicker, [80, 88, 1120, 32], 18, ink)
-      text('title', slide.title, [80, 220, 1080, 250], 64, ink, true)
+      text('title', slide.title, [80, 220, 1080, 250], fitDisplaySize(slide.title, 1080, 250, d.headingFont, [64, 52]), ink, true)
       text('subtitle', slide.subtitle, [80, 520, 1000, 114], 26, ink)
     }
   } else {
