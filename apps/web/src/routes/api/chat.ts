@@ -235,7 +235,7 @@ export const Route = createFileRoute('/api/chat')({
             openai: { parallelToolCalls: false },
             anthropic: { disableParallelToolUse: true },
           },
-          stopWhen: stepCountIs(5),
+          stopWhen: stepCountIs(10),
           onFinish: async ({ usage }) => {
             // Only deduct from balance if user is logged in and NOT using their own BYOK key
             if (!isBYOK && !quotaBypassed && userId) {

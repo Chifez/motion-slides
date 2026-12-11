@@ -276,4 +276,39 @@ describe('LayoutSwitcher', () => {
     expect(metricArg.slide.source).toBe('Slide summary')
     expect((metricArg.slide.items as Array<{ value?: string }>).every((i) => Boolean(i.value))).toBe(true)
   })
+
+  it('populates accentImage.query from slide title when no accentImage.src exists yet', async () => {
+    setActiveSlideWithDesign(
+      makeDesign(
+        JSON.stringify({
+          id: 's-no-img',
+          title: 'Global Edge Network',
+          layout: 'multi-metric',
+          source: 'Telemetry',
+          items: [
+            { heading: 'Latency', body: 'P99', value: '18ms' },
+            { heading: 'Availability', body: 'Annual', value: '99.99%' },
+          ],
+        }),
+      ),
+    )
+
+    render(<LayoutSwitcher />)
+    fireEvent.click(screen.getByRole('button', { name: 'Right' }))
+
+    await waitFor(() => {
+      expect(mockedExecuteAgentTool).toHaveBeenCalledTimes(1)
+    })
+
+    expect(mockedExecuteAgentTool).toHaveBeenCalledWith('recomposeSlide', {
+      slideIndex: 0,
+      slide: expect.objectContaining({
+        layout: 'multi-metric',
+        accentImage: {
+          position: 'right',
+          query: 'Global Edge Network',
+        },
+      }),
+    })
+  })
 })

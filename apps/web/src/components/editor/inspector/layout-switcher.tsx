@@ -218,14 +218,14 @@ export function buildRecomposedSpecForAccentImage(
     return rest
   }
 
-  if (spec.accentImage) {
+  if (spec.accentImage?.src) {
     return {
       ...spec,
       accentImage: { ...spec.accentImage, position },
     }
   }
 
-  if (spec.image) {
+  if (spec.image?.src) {
     return {
       ...spec,
       accentImage: {
@@ -238,11 +238,16 @@ export function buildRecomposedSpecForAccentImage(
     }
   }
 
+  const query =
+    typeof spec.accentImage?.query === 'string' && spec.accentImage.query.trim()
+      ? spec.accentImage.query.trim()
+      : String(spec.title || 'modern editorial architecture')
+
   return {
     ...spec,
     accentImage: {
       position,
-      query: spec.title,
+      query,
     },
   }
 }
