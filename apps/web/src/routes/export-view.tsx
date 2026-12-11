@@ -69,6 +69,7 @@ function ExportView() {
           justifyContent: 'center',
         }}
         data-canvas-board
+        data-slide-id={activeSlide.id}
       >
         <div
           style={{

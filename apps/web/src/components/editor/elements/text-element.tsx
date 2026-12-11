@@ -239,6 +239,7 @@ export function TextElement({ element }: Props) {
   return (
     <div
       ref={containerRef}
+      data-text-content
       style={{
         ...commonStyle,
         alignItems:     'center',

@@ -63,6 +63,7 @@ export function DeckCriticModal({ report: initialReport, onClose }: Props) {
   const [report, setReport] = useState<DeckEvaluationReport>(initialReport)
   const [history, setHistory] = useState<DeckEvaluationReport[]>([])
   const [isRemediating, setIsRemediating] = useState(false)
+  const [isRenderReviewing, setIsRenderReviewing] = useState(false)
   const [fixSuccessMessage, setFixSuccessMessage] = useState<string | null>(null)
 
   const project = useEditorStore((s) => s.activeProject())
@@ -118,6 +119,25 @@ export function DeckCriticModal({ report: initialReport, onClose }: Props) {
     }
   }
 
+  const handleRenderedReview = async () => {
+    if (!project || isRenderReviewing) return
+    setIsRenderReviewing(true)
+    try {
+      const response = await fetch('/api/design/visual-review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sceneGraph: { project, playbackSettings: useEditorStore.getState().playbackSettings }, model: useEditorStore.getState().selectedModel }) })
+      const data = await response.json()
+      if (!response.ok || !data.report) throw new Error(data.error ?? 'Review failed.')
+      if (data.repairedProject && useEditorStore.getState().activeProject() === project) {
+        useEditorStore.getState().pushSnapshot()
+        useEditorStore.setState(state => ({ projects: state.projects.map(p => p.id === project.id ? data.repairedProject : p) }))
+      }
+      await saveEvaluationReport(project.id, data.report)
+      setReport(data.report)
+      setHistory(await getEvaluationHistory(project.id))
+      setFixSuccessMessage(data.renderReviewed ? 'Rendered vision review complete' : 'Structural review complete; render service unavailable')
+    } catch { setFixSuccessMessage('Rendered review unavailable') }
+    finally { setIsRenderReviewing(false) }
+  }
+
   const handleJumpToSlide = (slideIndex: number) => {
     setActiveSlideIndex(slideIndex)
     onClose()
@@ -169,6 +189,7 @@ export function DeckCriticModal({ report: initialReport, onClose }: Props) {
                     </div>
                   </div>
 
+                  <button onClick={handleRenderedReview} disabled={isRenderReviewing} className="ml-auto mr-3 rounded-md border border-(--ms-border) px-2 py-1 text-xs text-(--ms-text-secondary) disabled:opacity-50">{isRenderReviewing ? 'Reviewing…' : 'Review rendered slides'}</button>
                   <button
                     onClick={onClose}
                     className="p-1.5 rounded-lg text-(--ms-text-muted) hover:text-(--ms-text-primary) hover:bg-white/5 transition-colors cursor-pointer border-none bg-transparent active:scale-[0.95]"
@@ -195,7 +216,7 @@ export function DeckCriticModal({ report: initialReport, onClose }: Props) {
                                 className="absolute inset-0 rounded-md bg-(--ms-bg-surface) shadow-xs border border-(--ms-border-strong)"
                               />
                             )}
-                            <span className="relative z-10">Structural Scorecard</span>
+                            <span className="relative z-10">{report.evaluationMode === 'rendered-vision' ? 'Rendered vision review' : 'Structural Scorecard'}</span>
                           </button>
 
                         <button

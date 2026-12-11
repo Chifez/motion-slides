@@ -106,6 +106,8 @@ export const MotionWrapper = memo(function MotionWrapper({
       layoutId={layoutId}
       layout={layout}
       className={`canvas-element ${element.type === 'line' ? 'canvas-element--line' : ''} ${isSelected ? 'selected' : ''} ${isMultiSelected ? 'multi-selected' : ''} ${element.locked ? 'locked' : ''}`}
+      data-element-id={element.id}
+      data-element-type={element.type}
       style={style}
       initial={initial}
       animate={animate}

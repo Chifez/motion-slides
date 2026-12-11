@@ -27,6 +27,9 @@ import {
   startDiskCleanupTimer,
 } from './queue.js'
 import { workbench } from '@getworkbench/express'
+import { timingSafeEqual } from 'node:crypto'
+import { SnapshotPool } from './renderer/SnapshotPool.js'
+import type { ExportProject } from '@motionslides/shared'
 
 // ─── Setup ────────────────────────────────────────────────────────────────────
 
@@ -34,6 +37,7 @@ const app        = express()
 const PORT       = process.env.PORT ?? 3001
 const OUTPUT_DIR = process.env.OUTPUT_DIR || path.join(getStorageDir(), 'exports')
 const EXPORT_TIMEOUT = parseInt(process.env.EXPORT_TIMEOUT_MS ?? '300000')
+const snapshotPool = new SnapshotPool(process.env.FRONTEND_URL ?? 'http://localhost:3000', process.env.CHROME_EXECUTABLE)
 
 fs.mkdirSync(OUTPUT_DIR, { recursive: true })
 
@@ -43,6 +47,25 @@ app.use(cors({
   credentials: true,
 }))
 app.use(express.json({ limit: '50mb' }))  // Safe limit for large base64 images
+
+app.post('/api/render/snapshots', async (req: Request, res: Response) => {
+  const secret = process.env.EXPORT_INTERNAL_SECRET
+  const supplied = req.header('X-MotionSlides-Internal-Key') ?? ''
+  if (!secret || !supplied || Buffer.byteLength(secret) !== Buffer.byteLength(supplied) || !timingSafeEqual(Buffer.from(secret), Buffer.from(supplied))) {
+    return res.status(401).json({ error: 'Unauthorized.' })
+  }
+  const sceneGraph = req.body?.sceneGraph as ExportProject | undefined
+  const slides = sceneGraph?.project?.slides
+  if (!sceneGraph?.project?.id || !Array.isArray(slides) || slides.length < 1 || slides.length > 30 || !sceneGraph.playbackSettings) {
+    return res.status(400).json({ error: 'Expected a sceneGraph with 1–30 slides.' })
+  }
+  const requested = Array.isArray(req.body?.flaggedIndices) ? req.body.flaggedIndices.filter((n: unknown) => Number.isInteger(n) && Number(n) >= 0 && Number(n) < slides.length).slice(0, 4) : []
+  try { return res.json(await snapshotPool.render(sceneGraph, requested)) }
+  catch (error) {
+    console.error('[Snapshot service]', error)
+    return res.status(503).json({ error: 'Snapshot rendering unavailable.' })
+  }
+})
 
 const basicAuth = (req: express.Request, res: express.Response, next: express.NextFunction) => {
   const authHeader = req.headers.authorization
