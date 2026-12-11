@@ -3,6 +3,8 @@ import type { DesignDirection } from './directions'
 
 export const HexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 export const AllowedFontFamily = z.enum(['Inter', 'Outfit', 'Playfair Display', 'Space Grotesk', 'JetBrains Mono', 'Instrument Serif', 'Plus Jakarta Sans'])
+export const CardStyleSchema = z.enum(['glass', 'elevated', 'hairline', 'brutalist'])
+export const CanvasTextureSchema = z.enum(['clean', 'spotlight', 'dot-grid'])
 export const BrandKitInputSchema = z.object({
   name: z.string().trim().min(1).max(80),
   primaryHex: HexColor,
@@ -12,6 +14,9 @@ export const BrandKitInputSchema = z.object({
   headingFont: AllowedFontFamily.default('Inter'),
   bodyFont: AllowedFontFamily.default('Inter'),
   logoAssetId: z.string().regex(/^uploads\/[a-zA-Z0-9._-]+$/).max(200).optional(),
+  cardStyle: CardStyleSchema.optional(),
+  cardRadius: z.number().min(0).max(32).optional(),
+  canvasTexture: CanvasTextureSchema.optional(),
 })
 export type BrandKitInput = z.infer<typeof BrandKitInputSchema>
 
@@ -124,9 +129,13 @@ export function compileBrandTokens(raw: BrandKitInput): DesignDirection {
   const accentInk = ensureContrast(contrastRatio('#FFFFFF', accent) > contrastRatio('#000000', accent) ? '#FFFFFF' : '#000000', [accent], 4.5)
   const secondary = input.secondaryHex ? input.secondaryHex.toUpperCase() : mix(accent, canvas, 0.48)
   const border = mix(ink, canvas, 0.72)
+  const cardStyle = input.cardStyle ?? (input.mode === 'dark' ? 'glass' : 'elevated')
+  const cardRadius = input.cardRadius ?? 16
+  const canvasTexture = input.canvasTexture ?? (input.mode === 'dark' ? 'spotlight' : 'clean')
   return {
     name: input.name, suitableFor: 'Custom brand kit', composition: 'Use the brand palette and typography consistently.', avoid: 'Unapproved colors and low-contrast text.',
     canvas, surface, ink, muted, accent, accentInk, secondary, border,
     headingFont: input.headingFont, bodyFont: input.bodyFont,
+    cardStyle, cardRadius, canvasTexture,
   }
 }

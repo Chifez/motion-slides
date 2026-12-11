@@ -96,6 +96,41 @@ export const BlockLeafSchema = z.discriminatedUnion('kind', [
     id: StableId,
     code: CodeBlockSchema,
   }),
+  z.object({
+    kind: z.literal('vs-comparison'),
+    id: StableId,
+    leftTitle: Copy(48),
+    leftPoints: z.array(Copy(110)).min(2).max(5),
+    rightTitle: Copy(48),
+    rightPoints: z.array(Copy(110)).min(2).max(5),
+    leftTone: z.enum(['accent', 'neutral', 'muted']).optional().default('accent'),
+    rightTone: z.enum(['accent', 'neutral', 'muted']).optional().default('neutral'),
+  }),
+  z.object({
+    kind: z.literal('chevron-steps'),
+    id: StableId,
+    steps: z.array(z.object({
+      label: Copy(40),
+      detail: Copy(90).optional(),
+    })).min(3).max(5),
+  }),
+  z.object({
+    kind: z.literal('pyramid'),
+    id: StableId,
+    tiers: z.array(z.object({
+      label: Copy(48),
+      detail: Copy(110).optional(),
+    })).min(3).max(5),
+  }),
+  z.object({
+    kind: z.literal('cycle-hub'),
+    id: StableId,
+    centerLabel: Copy(36),
+    nodes: z.array(z.object({
+      label: Copy(40),
+      detail: Copy(80).optional(),
+    })).min(3).max(6),
+  }),
 ])
 
 export const CardBlockSchema = z.object({

@@ -116,23 +116,123 @@ function textSizesFor(size: Extract<BlockLeaf, { kind: 'text' }>['size']): numbe
   }
 }
 
+function resolveCardRadius(theme: DesignDirection): number {
+  const base = theme.cardRadius ?? 16
+  return theme.cardStyle === 'brutalist' ? Math.min(base, 6) : base
+}
+
+interface CardSurfaceStyle {
+  fill: string
+  stroke: string
+  strokeWidth: number
+  shadow: ShapeContent['shadow']
+  bg: string
+  glass?: boolean
+  backdropBlur?: number
+  cornerRadius: number
+}
+
 function resolveCardSurface(
   variant: CardBlock['variant'],
   theme: DesignDirection,
-): { fill: string; stroke: string; strokeWidth: number; shadow: ShapeContent['shadow']; bg: string } | null {
+): CardSurfaceStyle | null {
+  const style = theme.cardStyle ?? (isDarkColor(theme.canvas) ? 'glass' : 'elevated')
+  const cornerRadius = resolveCardRadius(theme)
+  const isBrutalist = style === 'brutalist'
+  const isGlass = style === 'glass'
+  const isHairline = style === 'hairline'
+  const isElevated = style === 'elevated'
+
   switch (variant) {
     case 'ghost':
       return null
     case 'bordered':
-      return { fill: theme.canvas, stroke: theme.border, strokeWidth: 1.5, shadow: 'none', bg: theme.canvas }
+      return {
+        fill: theme.canvas,
+        stroke: isBrutalist ? theme.ink : theme.border,
+        strokeWidth: isBrutalist ? 2 : isHairline ? 1 : 1.5,
+        shadow: isElevated ? 'sm' : 'none',
+        bg: theme.canvas,
+        cornerRadius,
+        ...(isGlass ? { glass: true, backdropBlur: 10 } : {}),
+      }
     case 'tinted':
-      return { fill: theme.secondary, stroke: theme.border, strokeWidth: 1, shadow: 'none', bg: theme.secondary }
+      return {
+        fill: theme.secondary,
+        stroke: isBrutalist ? theme.ink : theme.border,
+        strokeWidth: isBrutalist ? 2 : 1,
+        shadow: isElevated || isGlass ? 'sm' : 'none',
+        bg: theme.secondary,
+        cornerRadius,
+        ...(isGlass ? { glass: true, backdropBlur: 12 } : {}),
+      }
     case 'accent':
-      return { fill: theme.accent, stroke: 'transparent', strokeWidth: 0, shadow: 'sm', bg: theme.accent }
+      return {
+        fill: theme.accent,
+        stroke: isBrutalist ? theme.ink : 'transparent',
+        strokeWidth: isBrutalist ? 2 : 0,
+        shadow: isHairline || isBrutalist ? 'none' : isElevated ? 'md' : 'sm',
+        bg: theme.accent,
+        cornerRadius,
+        ...(isGlass ? { glass: true, backdropBlur: 12 } : {}),
+      }
     case 'elevated':
     default:
-      return { fill: theme.surface, stroke: theme.border, strokeWidth: 1, shadow: 'sm', bg: theme.surface }
+      return {
+        fill: theme.surface,
+        stroke: isBrutalist ? theme.ink : theme.border,
+        strokeWidth: isBrutalist ? 2 : 1,
+        shadow: isHairline || isBrutalist ? 'none' : isElevated ? 'md' : 'sm',
+        bg: theme.surface,
+        cornerRadius,
+        ...(isGlass ? { glass: true, backdropBlur: 14 } : {}),
+      }
   }
+}
+
+function pushCardShape(
+  ctx: EmitContext,
+  id: string,
+  box: Box,
+  surface: CardSurfaceStyle,
+  baseZ: number,
+  options?: { accentBar?: ShapeContent['accentBar']; accentColor?: string; cornerRadius?: number },
+): void {
+  ctx.elements.push({
+    id,
+    type: 'shape',
+    position: { x: Math.round(box.x), y: Math.round(box.y) },
+    size: { width: Math.max(24, Math.round(box.width)), height: Math.max(24, Math.round(box.height)) },
+    rotation: 0,
+    opacity: 1,
+    zIndex: baseZ,
+    animation: 'fade-in',
+    designRole: 'surface',
+    content: {
+      shapeType: 'rounded-rectangle',
+      fill: surface.fill,
+      stroke: surface.stroke,
+      strokeWidth: surface.strokeWidth,
+      cornerRadius: options?.cornerRadius ?? surface.cornerRadius,
+      shadow: surface.shadow,
+      ...(surface.glass ? { glass: true, backdropBlur: surface.backdropBlur } : {}),
+      ...(options?.accentBar ? { accentBar: options.accentBar, accentColor: options.accentColor } : {}),
+    } satisfies ShapeContent,
+  })
+}
+
+function resolveBlocksBackground(d: DesignDirection): string {
+  const texture = d.canvasTexture ?? (isDarkColor(d.canvas) ? 'spotlight' : 'clean')
+  if (texture === 'dot-grid') {
+    const dotColor = isDarkColor(d.canvas) ? 'rgba(255, 255, 255, 0.11)' : 'rgba(15, 23, 42, 0.10)'
+    return isDarkColor(d.canvas)
+      ? `radial-gradient(circle, ${dotColor} 1px, transparent 1px), radial-gradient(ellipse 85% 60% at 50% -10%, ${d.surface} 0%, ${d.canvas} 72%)`
+      : `radial-gradient(circle, ${dotColor} 1px, ${d.canvas} 1px)`
+  }
+  if (texture === 'spotlight') {
+    return `radial-gradient(ellipse 85% 60% at 50% -10%, ${d.surface} 0%, ${d.canvas} 72%)`
+  }
+  return d.canvas
 }
 
 function splitRowWidths(totalWidth: number, weights: number[], gap: number): number[] {
@@ -213,7 +313,90 @@ function measureLeaf(leaf: BlockLeaf, width: number, theme: DesignDirection): Me
       const height = Math.min(400, Math.max(120, Math.ceil(lines * fontSize * 1.45 + 56)))
       return { minHeight: height + (leaf.code.caption ? 30 : 0), isFlexible: false }
     }
+    case 'vs-comparison':
+      return { minHeight: measureVsComparison(leaf, safeW, theme), isFlexible: false }
+    case 'chevron-steps':
+      return { minHeight: measureChevronSteps(leaf, safeW, theme), isFlexible: false }
+    case 'pyramid':
+      return { minHeight: measurePyramid(leaf, safeW, theme), isFlexible: false }
+    case 'cycle-hub': {
+      const hasDetails = leaf.nodes.some(n => Boolean(n.detail))
+      return { minHeight: hasDetails ? 350 : 320, isFlexible: true }
+    }
   }
+}
+
+function measureVsComparison(
+  leaf: Extract<BlockLeaf, { kind: 'vs-comparison' }>,
+  width: number,
+  theme: DesignDirection,
+): number {
+  const showVsPill = width >= 480
+  const gap = showVsPill ? 48 : 16
+  const colW = Math.max(120, Math.floor((width - gap) / 2))
+  const padX = 18
+  const padY = 18
+  const innerW = Math.max(60, colW - padX * 2)
+
+  const measureSide = (title: string, points: string[], bullet: string) => {
+    const titleM = measureTextBlock(title, Math.max(50, innerW - 24), [17, 15], theme.headingFont, true, 2)
+    const pillH = Math.max(36, titleM.height + 14)
+    const ptsH = points.reduce((sum, pt, idx) => {
+      const m = measureTextBlock(`${bullet} ${pt}`, innerW, [15, 14, 13], theme.bodyFont, false, 3)
+      return sum + m.height + (idx > 0 ? 8 : 0)
+    }, 0)
+    return padY * 2 + pillH + 14 + ptsH
+  }
+
+  return Math.max(
+    measureSide(leaf.leftTitle, leaf.leftPoints, leaf.leftTone === 'muted' ? '×' : '✓'),
+    measureSide(leaf.rightTitle, leaf.rightPoints, leaf.rightTone === 'muted' ? '×' : '•'),
+  )
+}
+
+function measureChevronSteps(
+  leaf: Extract<BlockLeaf, { kind: 'chevron-steps' }>,
+  width: number,
+  theme: DesignDirection,
+): number {
+  const n = leaf.steps.length
+  const arrowGap = width < 760 ? 20 : 28
+  const stepW = Math.max(80, Math.floor((width - arrowGap * (n - 1)) / n))
+  const padX = 16
+  const padY = 16
+  const innerW = Math.max(48, stepW - padX * 2)
+  const heights = leaf.steps.map(step => {
+    const lblM = measureTextBlock(step.label, innerW, [18, 16, 14], theme.headingFont, true, 3)
+    const detM = step.detail ? measureTextBlock(step.detail, innerW, [14, 13], theme.bodyFont, false, 4) : null
+    return padY * 2 + 28 + 10 + lblM.height + (detM ? 6 + detM.height : 0)
+  })
+  return Math.max(...heights)
+}
+
+function measurePyramid(
+  leaf: Extract<BlockLeaf, { kind: 'pyramid' }>,
+  width: number,
+  theme: DesignDirection,
+): number {
+  const n = leaf.tiers.length
+  const hasDetails = leaf.tiers.some(t => Boolean(t.detail))
+  const rowGap = 10
+  const pyramidW = hasDetails ? Math.round(width * 0.52) : width
+  const descGap = 24
+  const descW = Math.max(120, width - pyramidW - descGap)
+  let total = Math.max(0, n - 1) * rowGap
+
+  for (let i = 0; i < n; i++) {
+    const tier = leaf.tiers[i]
+    const frac = (hasDetails ? 0.50 : 0.44) + ((hasDetails ? 0.50 : 0.56) * i) / Math.max(1, n - 1)
+    const tierW = Math.max(120, Math.round(pyramidW * frac))
+    const lblM = measureTextBlock(tier.label, Math.max(60, tierW - 28), hasDetails ? [16, 14, 13] : [18, 16, 14], theme.headingFont, true, 2)
+    const detM = hasDetails && tier.detail
+      ? measureTextBlock(tier.detail, Math.max(80, descW - 32), [14, 13], theme.bodyFont, false, 3)
+      : null
+    total += Math.max(48, lblM.height + 22, detM ? detM.height + 22 : 0)
+  }
+  return total
 }
 
 function measureStack(stack: StackLike, width: number, theme: DesignDirection, compact = false): MeasureResult {
@@ -567,7 +750,7 @@ async function emitLeaf(
           fill,
           stroke: leaf.tone === 'accent' ? 'transparent' : ctx.theme.border,
           strokeWidth: leaf.tone === 'accent' ? 0 : 1,
-          cornerRadius: 14,
+          cornerRadius: Math.min(resolveCardRadius(ctx.theme), 14),
           accentBar: 'left',
           accentColor: leaf.tone === 'accent' ? callInk : ctx.theme.accent,
         } satisfies ShapeContent,
@@ -841,6 +1024,518 @@ async function emitLeaf(
       }
       return
     }
+    case 'vs-comparison':
+      emitVsComparison(ctx, leaf, box, idPrefix, baseZ)
+      return
+    case 'chevron-steps':
+      emitChevronSteps(ctx, leaf, box, idPrefix, baseZ)
+      return
+    case 'pyramid':
+      emitPyramid(ctx, leaf, box, idPrefix, baseZ)
+      return
+    case 'cycle-hub':
+      emitCycleHub(ctx, leaf, box, idPrefix, baseZ)
+      return
+  }
+}
+
+function emitVsComparison(
+  ctx: EmitContext,
+  leaf: Extract<BlockLeaf, { kind: 'vs-comparison' }>,
+  box: Box,
+  idPrefix: string,
+  baseZ: number,
+): void {
+  const showVsPill = box.width >= 480
+  const gap = showVsPill ? 48 : 16
+  const colW = Math.max(120, Math.floor((box.width - gap) / 2))
+  const padX = 18
+  const padY = 18
+
+  const sides: Array<{
+    key: 'left' | 'right'
+    x: number
+    width: number
+    title: string
+    points: string[]
+    tone: 'accent' | 'neutral' | 'muted'
+  }> = [
+    { key: 'left', x: box.x, width: colW, title: leaf.leftTitle, points: leaf.leftPoints, tone: leaf.leftTone ?? 'accent' },
+    { key: 'right', x: box.x + colW + gap, width: Math.max(120, box.width - colW - gap), title: leaf.rightTitle, points: leaf.rightPoints, tone: leaf.rightTone ?? 'neutral' },
+  ]
+
+  for (const side of sides) {
+    const cardVariant = side.tone === 'muted' ? 'bordered' : 'elevated'
+    const cardSurface = resolveCardSurface(cardVariant, ctx.theme)!
+    const colBox: Box = { x: Math.round(side.x), y: Math.round(box.y), width: Math.round(side.width), height: Math.round(box.height) }
+    pushCardShape(ctx, `${idPrefix}-${side.key}-card`, colBox, cardSurface, baseZ, {
+      ...(side.tone === 'accent' ? { accentBar: 'top', accentColor: ctx.theme.accent } : {}),
+    })
+
+    const innerW = Math.max(60, colBox.width - padX * 2)
+    const pillFill = side.tone === 'accent' ? ctx.theme.accent : side.tone === 'neutral' ? ctx.theme.secondary : ctx.theme.surface
+    const pillInk = pickReadableInk(pillFill, ctx.theme)
+    const titleM = measureTextBlock(side.title, Math.max(50, innerW - 24), [17, 15], ctx.theme.headingFont, true, 2)
+    const pillH = Math.max(36, titleM.height + 14)
+    const pillBox: Box = { x: colBox.x + padX, y: colBox.y + padY, width: innerW, height: pillH }
+
+    pushCardShape(ctx, `${idPrefix}-${side.key}-pill`, pillBox, {
+      fill: pillFill,
+      stroke: side.tone === 'accent' ? 'transparent' : ctx.theme.border,
+      strokeWidth: side.tone === 'accent' ? 0 : 1,
+      shadow: 'none',
+      bg: pillFill,
+      cornerRadius: Math.min(cardSurface.cornerRadius, 12),
+    }, baseZ + 1)
+
+    ctx.elements.push(makeTextEl(ctx, `${idPrefix}-${side.key}-title`, {
+      x: pillBox.x + 12,
+      y: pillBox.y + Math.round((pillH - titleM.height) / 2),
+      width: Math.max(40, innerW - 24),
+      height: Math.min(titleM.height, pillH - 4),
+    }, side.title, {
+      fontSize: titleM.fontSize,
+      color: pillInk,
+      bold: true,
+      align: 'center',
+      lineHeight: titleM.lineHeight,
+      zIndex: baseZ + 2,
+      designRole: 'heading',
+    }))
+
+    const bulletChar = side.tone === 'accent' ? '✓' : side.tone === 'muted' ? '×' : '•'
+    const pointColor = side.tone === 'muted' ? pickReadableMuted(cardSurface.bg, ctx.theme) : pickReadableInk(cardSurface.bg, ctx.theme)
+    let py = pillBox.y + pillH + 14
+    const maxPy = colBox.y + colBox.height - padY
+    side.points.forEach((pt, idx) => {
+      if (py >= maxPy) return
+      const lineText = `${bulletChar} ${pt}`
+      const ptM = measureTextBlock(lineText, innerW, [15, 14, 13], ctx.theme.bodyFont, false, 3)
+      const ptH = Math.min(ptM.height, Math.max(18, maxPy - py))
+      ctx.elements.push(makeTextEl(ctx, `${idPrefix}-${side.key}-pt-${idx}`, { x: colBox.x + padX, y: py, width: innerW, height: ptH }, lineText, {
+        fontSize: ptM.fontSize,
+        color: pointColor,
+        bold: false,
+        lineHeight: ptM.lineHeight,
+        zIndex: baseZ + 2,
+        designRole: 'body',
+      }))
+      py += ptH + 8
+    })
+  }
+
+  if (showVsPill) {
+    const vsW = 36
+    const vsH = 28
+    const vsX = Math.round(box.x + colW + (gap - vsW) / 2)
+    const vsY = Math.round(box.y + (box.height - vsH) / 2)
+    const vsSurface = resolveCardSurface('elevated', ctx.theme)!
+    pushCardShape(ctx, `${idPrefix}-vs-bg`, { x: vsX, y: vsY, width: vsW, height: vsH }, vsSurface, baseZ, { cornerRadius: 999 })
+    ctx.elements.push(makeTextEl(ctx, `${idPrefix}-vs-text`, { x: vsX + 2, y: vsY + 5, width: vsW - 4, height: 18 }, 'VS', {
+      fontSize: 11,
+      color: pickReadableAccent(vsSurface.bg, ctx.theme),
+      bold: true,
+      align: 'center',
+      lineHeight: 1.2,
+      zIndex: baseZ + 2,
+      designRole: 'caption',
+    }))
+  }
+}
+
+function emitChevronSteps(
+  ctx: EmitContext,
+  leaf: Extract<BlockLeaf, { kind: 'chevron-steps' }>,
+  box: Box,
+  idPrefix: string,
+  baseZ: number,
+): void {
+  const n = leaf.steps.length
+  const arrowGap = box.width < 760 ? 20 : 28
+  const stepW = Math.max(80, Math.floor((box.width - arrowGap * (n - 1)) / n))
+  const padX = 16
+  const padY = 16
+  const cardSurface = resolveCardSurface('elevated', ctx.theme)!
+  const ink = pickReadableInk(cardSurface.bg, ctx.theme)
+  const muted = pickReadableMuted(cardSurface.bg, ctx.theme)
+  const badgeInk = pickReadableInk(ctx.theme.accent, ctx.theme)
+
+  for (let i = 0; i < n; i++) {
+    const step = leaf.steps[i]
+    const sx = Math.round(box.x + i * (stepW + arrowGap))
+    const w = Math.round(i === n - 1 ? Math.max(80, box.x + box.width - sx) : stepW)
+    const stepBox: Box = { x: sx, y: Math.round(box.y), width: w, height: Math.round(box.height) }
+    const stepCardId = `${idPrefix}-step-${i}`
+    pushCardShape(ctx, stepCardId, stepBox, cardSurface, baseZ, { accentBar: 'top', accentColor: ctx.theme.accent })
+
+    const numBox: Box = { x: stepBox.x + padX, y: stepBox.y + padY, width: 28, height: 28 }
+    pushCardShape(ctx, `${stepCardId}-num-bg`, numBox, {
+      fill: ctx.theme.accent,
+      stroke: 'transparent',
+      strokeWidth: 0,
+      shadow: 'none',
+      bg: ctx.theme.accent,
+      cornerRadius: 999,
+    }, baseZ + 1)
+
+    ctx.elements.push(makeTextEl(ctx, `${stepCardId}-num`, { x: numBox.x + 2, y: numBox.y + 4, width: 24, height: 20 }, String(i + 1), {
+      fontSize: 13,
+      color: badgeInk,
+      bold: true,
+      align: 'center',
+      lineHeight: 1.2,
+      zIndex: baseZ + 2,
+      designRole: 'heading',
+    }))
+
+    const innerW = Math.max(48, w - padX * 2)
+    const labelY = numBox.y + 38
+    const lblM = measureTextBlock(step.label, innerW, [18, 16, 14], ctx.theme.headingFont, true, 3)
+    const maxLabelH = Math.max(20, stepBox.y + stepBox.height - padY - labelY)
+    const labelH = Math.min(lblM.height, maxLabelH)
+    ctx.elements.push(makeTextEl(ctx, `${stepCardId}-label`, { x: stepBox.x + padX, y: labelY, width: innerW, height: labelH }, step.label, {
+      fontSize: lblM.fontSize,
+      color: ink,
+      bold: true,
+      lineHeight: lblM.lineHeight,
+      zIndex: baseZ + 2,
+      designRole: 'heading',
+    }))
+
+    if (step.detail) {
+      const detY = labelY + labelH + 6
+      const availDetH = stepBox.y + stepBox.height - padY - detY
+      if (availDetH >= 16) {
+        const detM = measureTextBlock(step.detail, innerW, [14, 13], ctx.theme.bodyFont, false, 4)
+        ctx.elements.push(makeTextEl(ctx, `${stepCardId}-detail`, {
+          x: stepBox.x + padX,
+          y: detY,
+          width: innerW,
+          height: Math.min(detM.height, availDetH),
+        }, step.detail, {
+          fontSize: detM.fontSize,
+          color: muted,
+          bold: false,
+          lineHeight: detM.lineHeight,
+          zIndex: baseZ + 2,
+          designRole: 'body',
+        }))
+      }
+    }
+
+    if (i < n - 1) {
+      const arrowY = Math.round(stepBox.y + stepBox.height / 2)
+      ctx.elements.push({
+        id: `${idPrefix}-arrow-${i}`,
+        type: 'line',
+        position: { x: stepBox.x + w, y: arrowY - 1 },
+        size: { width: Math.max(8, arrowGap), height: 2 },
+        rotation: 0,
+        opacity: 1,
+        zIndex: baseZ + 1,
+        animation: 'draw',
+        content: {
+          lineType: 'straight',
+          x1: 0,
+          y1: 0.5,
+          x2: 1,
+          y2: 0.5,
+          style: 'solid',
+          arrow: 'end',
+          color: ctx.theme.accent,
+          strokeWidth: 2,
+          startConnection: { elementId: stepCardId, handleId: 'right' },
+          endConnection: { elementId: `${idPrefix}-step-${i + 1}`, handleId: 'left' },
+        } satisfies LineContent,
+      })
+    }
+  }
+}
+
+function emitPyramid(
+  ctx: EmitContext,
+  leaf: Extract<BlockLeaf, { kind: 'pyramid' }>,
+  box: Box,
+  idPrefix: string,
+  baseZ: number,
+): void {
+  const n = leaf.tiers.length
+  const hasDetails = leaf.tiers.some(t => Boolean(t.detail))
+  const rowGap = 10
+  const pyramidW = hasDetails ? Math.round(box.width * 0.52) : box.width
+  const descGap = 24
+  const descW = Math.max(120, box.width - pyramidW - descGap)
+  const descX = Math.round(box.x + pyramidW + descGap)
+  const baseRadius = Math.min(resolveCardRadius(ctx.theme), 12)
+  const descSurface = resolveCardSurface('bordered', ctx.theme)!
+
+  const tierHeights = leaf.tiers.map((tier, i) => {
+    const frac = (hasDetails ? 0.50 : 0.44) + ((hasDetails ? 0.50 : 0.56) * i) / Math.max(1, n - 1)
+    const tierW = Math.max(120, Math.round(pyramidW * frac))
+    const lblM = measureTextBlock(tier.label, Math.max(60, tierW - 28), hasDetails ? [16, 14, 13] : [18, 16, 14], ctx.theme.headingFont, true, 2)
+    const detM = hasDetails && tier.detail
+      ? measureTextBlock(tier.detail, Math.max(80, descW - 32), [14, 13], ctx.theme.bodyFont, false, 3)
+      : null
+    return Math.max(48, lblM.height + 22, detM ? detM.height + 22 : 0)
+  })
+
+  const totalNatural = tierHeights.reduce((a, b) => a + b, 0) + Math.max(0, n - 1) * rowGap
+  const scale = totalNatural > box.height ? Math.max(0.7, (box.height - Math.max(0, n - 1) * rowGap) / Math.max(1, tierHeights.reduce((a, b) => a + b, 0))) : 1
+
+  let curY = box.y
+  for (let i = 0; i < n; i++) {
+    const tier = leaf.tiers[i]
+    const tierH = Math.max(40, Math.round(tierHeights[i] * scale))
+    const frac = (hasDetails ? 0.50 : 0.44) + ((hasDetails ? 0.50 : 0.56) * i) / Math.max(1, n - 1)
+    const tierW = Math.max(120, Math.round(pyramidW * frac))
+    const tierX = Math.round(box.x + (pyramidW - tierW) / 2)
+    const tierY = Math.round(curY)
+    const tierFill = i === 0 ? ctx.theme.accent : i === 1 ? ctx.theme.secondary : ctx.theme.surface
+    const tierSurface: CardSurfaceStyle = {
+      fill: tierFill,
+      stroke: i === 0 ? 'transparent' : ctx.theme.border,
+      strokeWidth: i === 0 ? 0 : 1,
+      shadow: i === 0 ? 'sm' : 'none',
+      bg: tierFill,
+      cornerRadius: baseRadius,
+    }
+    const tierId = `${idPrefix}-tier-${i}`
+    pushCardShape(ctx, tierId, { x: tierX, y: tierY, width: tierW, height: tierH }, tierSurface, baseZ)
+
+    const lblW = Math.max(40, tierW - 28)
+    const lblM = measureTextBlock(tier.label, lblW, hasDetails ? [16, 14, 13] : [18, 16, 14], ctx.theme.headingFont, true, 2)
+    const lblH = Math.min(lblM.height, Math.max(18, tierH - 8))
+    ctx.elements.push(makeTextEl(ctx, `${tierId}-label`, {
+      x: tierX + 14,
+      y: tierY + Math.round((tierH - lblH) / 2),
+      width: lblW,
+      height: lblH,
+    }, tier.label, {
+      fontSize: lblM.fontSize,
+      color: pickReadableInk(tierFill, ctx.theme),
+      bold: true,
+      align: 'center',
+      lineHeight: lblM.lineHeight,
+      zIndex: baseZ + 2,
+      designRole: 'heading',
+    }))
+
+    if (hasDetails) {
+      const descId = `${idPrefix}-desc-${i}`
+      const descBox: Box = { x: descX, y: tierY, width: Math.round(descW), height: tierH }
+      pushCardShape(ctx, descId, descBox, descSurface, baseZ, { cornerRadius: baseRadius })
+
+      const descText = tier.detail ?? tier.label
+      const textW = Math.max(60, descBox.width - 32)
+      const detM = measureTextBlock(descText, textW, [14, 13], ctx.theme.bodyFont, false, 3)
+      const detH = Math.min(detM.height, Math.max(18, tierH - 8))
+      ctx.elements.push(makeTextEl(ctx, `${descId}-text`, {
+        x: descBox.x + 16,
+        y: descBox.y + Math.round((tierH - detH) / 2),
+        width: textW,
+        height: detH,
+      }, descText, {
+        fontSize: detM.fontSize,
+        color: pickReadableInk(descSurface.bg, ctx.theme),
+        bold: false,
+        lineHeight: detM.lineHeight,
+        zIndex: baseZ + 2,
+        designRole: 'body',
+      }))
+
+      const lineX = tierX + tierW
+      const lineW = Math.max(8, descBox.x - lineX)
+      ctx.elements.push({
+        id: `${idPrefix}-conn-${i}`,
+        type: 'line',
+        position: { x: lineX, y: tierY + Math.round(tierH / 2) - 1 },
+        size: { width: lineW, height: 2 },
+        rotation: 0,
+        opacity: 1,
+        zIndex: baseZ + 1,
+        animation: 'draw',
+        content: {
+          lineType: 'straight',
+          x1: 0,
+          y1: 0.5,
+          x2: 1,
+          y2: 0.5,
+          style: 'dashed',
+          arrow: 'end',
+          color: ctx.theme.border,
+          strokeWidth: 1.5,
+          startConnection: { elementId: tierId, handleId: 'right' },
+          endConnection: { elementId: descId, handleId: 'left' },
+        } satisfies LineContent,
+      })
+    }
+
+    curY += tierH + rowGap
+  }
+}
+
+function pickCycleHandles(dx: number, dy: number): { out: 'top' | 'right' | 'bottom' | 'left'; into: 'top' | 'right' | 'bottom' | 'left' } {
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    return dx >= 0 ? { out: 'right', into: 'left' } : { out: 'left', into: 'right' }
+  }
+  return dy >= 0 ? { out: 'bottom', into: 'top' } : { out: 'top', into: 'bottom' }
+}
+
+function emitCycleHub(
+  ctx: EmitContext,
+  leaf: Extract<BlockLeaf, { kind: 'cycle-hub' }>,
+  box: Box,
+  idPrefix: string,
+  baseZ: number,
+): void {
+  const n = leaf.nodes.length
+  const cx = box.x + box.width / 2
+  const cy = box.y + box.height / 2
+  const hubW = Math.min(200, Math.max(120, Math.round(box.width * 0.21)))
+  const hubH = Math.min(96, Math.max(66, Math.round(box.height * 0.22)))
+
+  const maxHByHub = Math.floor((box.height - hubH - 36) / 2)
+  const maxHByOrbit = n >= 5 ? Math.floor((box.height - 24) / 3) : maxHByHub
+  const nodeH = Math.min(114, Math.max(62, Math.min(maxHByHub, maxHByOrbit)))
+
+  const maxWByHub = Math.floor((box.width - hubW - 40) / 2)
+  const maxWByGrid = Math.floor((box.width - 36) / 3)
+  const nodeW = Math.min(246, Math.max(130, Math.min(maxWByHub, maxWByGrid)))
+
+  const rx = Math.max(0, (box.width - nodeW) / 2)
+  const ry = Math.max(0, (box.height - nodeH) / 2)
+
+  const hubSurface = resolveCardSurface('accent', ctx.theme)!
+  const hubBox: Box = {
+    x: Math.round(cx - hubW / 2),
+    y: Math.round(cy - hubH / 2),
+    width: hubW,
+    height: hubH,
+  }
+  pushCardShape(ctx, `${idPrefix}-hub`, hubBox, hubSurface, baseZ + 2, {
+    cornerRadius: Math.min(24, hubSurface.cornerRadius + 4),
+  })
+  const hubInnerW = Math.max(60, hubW - 24)
+  const hubM = measureTextBlock(leaf.centerLabel, hubInnerW, [18, 16, 14], ctx.theme.headingFont, true, 3)
+  const hubTextH = Math.min(hubM.height, hubH - 12)
+  ctx.elements.push(makeTextEl(ctx, `${idPrefix}-hub-label`, {
+    x: hubBox.x + 12,
+    y: hubBox.y + Math.round((hubH - hubTextH) / 2),
+    width: hubInnerW,
+    height: hubTextH,
+  }, leaf.centerLabel, {
+    fontSize: hubM.fontSize,
+    color: pickReadableInk(hubSurface.bg, ctx.theme),
+    bold: true,
+    align: 'center',
+    lineHeight: hubM.lineHeight,
+    zIndex: baseZ + 3,
+    designRole: 'heading',
+  }))
+
+  const nodeSurface = resolveCardSurface('elevated', ctx.theme)!
+  const nodeInk = pickReadableInk(nodeSurface.bg, ctx.theme)
+  const nodeMuted = pickReadableMuted(nodeSurface.bg, ctx.theme)
+  const centers: Array<{ x: number; y: number }> = []
+
+  for (let i = 0; i < n; i++) {
+    const angle = -Math.PI / 2 + (2 * Math.PI * i) / n
+    const nxCenter = cx + rx * Math.cos(angle)
+    const nyCenter = cy + ry * Math.sin(angle)
+    centers.push({ x: nxCenter, y: nyCenter })
+
+    const nodeBox: Box = {
+      x: Math.round(Math.max(box.x, Math.min(box.x + box.width - nodeW, nxCenter - nodeW / 2))),
+      y: Math.round(Math.max(box.y, Math.min(box.y + box.height - nodeH, nyCenter - nodeH / 2))),
+      width: nodeW,
+      height: nodeH,
+    }
+    const nodeId = `${idPrefix}-node-${i}`
+    pushCardShape(ctx, nodeId, nodeBox, nodeSurface, baseZ + 2, { accentBar: 'top', accentColor: ctx.theme.accent })
+
+    const node = leaf.nodes[i]
+    const padX = 14
+    const padY = nodeH < 86 ? 8 : 11
+    const innerW = Math.max(60, nodeW - padX * 2)
+    const availH = Math.max(24, nodeH - padY * 2)
+    const lblM = measureTextBlock(node.label, innerW, [15, 14, 13], ctx.theme.headingFont, true, 2)
+    const lblH = Math.min(lblM.height, availH)
+
+    let detM: ReturnType<typeof measureTextBlock> | null = null
+    let detH = 0
+    if (node.detail && availH - lblH >= 18) {
+      detM = measureTextBlock(node.detail, innerW, [12, 11], ctx.theme.bodyFont, false, 2)
+      detH = Math.min(detM.height, availH - lblH - 4)
+    }
+
+    const totalTextH = lblH + (detH > 0 ? 4 + detH : 0)
+    const startY = nodeBox.y + Math.max(padY, Math.round((nodeH - totalTextH) / 2))
+
+    ctx.elements.push(makeTextEl(ctx, `${nodeId}-label`, {
+      x: nodeBox.x + padX,
+      y: startY,
+      width: innerW,
+      height: lblH,
+    }, node.label, {
+      fontSize: lblM.fontSize,
+      color: nodeInk,
+      bold: true,
+      align: 'center',
+      lineHeight: lblM.lineHeight,
+      zIndex: baseZ + 3,
+      designRole: 'heading',
+    }))
+
+    if (detM && detH > 0) {
+      ctx.elements.push(makeTextEl(ctx, `${nodeId}-detail`, {
+        x: nodeBox.x + padX,
+        y: startY + lblH + 4,
+        width: innerW,
+        height: detH,
+      }, node.detail!, {
+        fontSize: detM.fontSize,
+        color: nodeMuted,
+        bold: false,
+        align: 'center',
+        lineHeight: detM.lineHeight,
+        zIndex: baseZ + 3,
+        designRole: 'body',
+      }))
+    }
+  }
+
+  for (let i = 0; i < n; i++) {
+    const next = (i + 1) % n
+    const c1 = centers[i]
+    const c2 = centers[next]
+    const handles = pickCycleHandles(c2.x - c1.x, c2.y - c1.y)
+    const minX = Math.min(c1.x, c2.x)
+    const minY = Math.min(c1.y, c2.y)
+    const spanX = Math.max(10, Math.abs(c2.x - c1.x))
+    const spanY = Math.max(10, Math.abs(c2.y - c1.y))
+    ctx.elements.push({
+      id: `${idPrefix}-flow-${i}`,
+      type: 'line',
+      position: { x: Math.round(minX), y: Math.round(minY) },
+      size: { width: Math.round(spanX), height: Math.round(spanY) },
+      rotation: 0,
+      opacity: 1,
+      zIndex: baseZ + 1,
+      animation: 'draw',
+      content: {
+        lineType: 'curved',
+        x1: (c1.x - minX) / spanX,
+        y1: (c1.y - minY) / spanY,
+        x2: (c2.x - minX) / spanX,
+        y2: (c2.y - minY) / spanY,
+        style: 'solid',
+        arrow: 'end',
+        color: ctx.theme.accent,
+        strokeWidth: 2,
+        startConnection: { elementId: `${idPrefix}-node-${i}`, handleId: handles.out },
+        endConnection: { elementId: `${idPrefix}-node-${next}`, handleId: handles.into },
+      } satisfies LineContent,
+    })
   }
 }
 
@@ -859,26 +1554,9 @@ async function emitNode(
     const padY = compact ? 16 : 20
     const childGap = compact ? 8 : 12
     if (surface) {
-      ctx.elements.push({
-        id: `ms-compose-${ctx.slideId}-${node.id}`,
-        type: 'shape',
-        position: { x: Math.round(box.x), y: Math.round(box.y) },
-        size: { width: Math.max(40, Math.round(box.width)), height: Math.max(40, Math.round(box.height)) },
-        rotation: 0,
-        opacity: 1,
-        zIndex: baseZ,
-        animation: 'fade-in',
-        designRole: 'surface',
-        content: {
-          shapeType: 'rounded-rectangle',
-          fill: surface.fill,
-          stroke: surface.stroke,
-          strokeWidth: surface.strokeWidth,
-          cornerRadius: 16,
-          shadow: surface.shadow,
-          accentBar: node.accentBar,
-          accentColor: node.variant === 'accent' ? ctx.theme.accentInk : ctx.theme.accent,
-        } satisfies ShapeContent,
+      pushCardShape(ctx, `ms-compose-${ctx.slideId}-${node.id}`, box, surface, baseZ, {
+        accentBar: node.accentBar,
+        accentColor: node.variant === 'accent' ? ctx.theme.accentInk : ctx.theme.accent,
       })
     }
     const leftInset = padX + (node.accentBar === 'left' ? 6 : 0)
@@ -972,9 +1650,76 @@ export async function compileBlocksSlide(
     diagramCounter: 0,
   }
 
+  let safeX = 80
+  let safeW = 1120
   let headerY = 38
+  const accentImg = slide.accentImage?.src?.trim() ? slide.accentImage : undefined
+
+  if (accentImg) {
+    const resolvedAlt = accentImg.decorative ? '' : ((accentImg.alt ?? '').trim() || (accentImg.query ?? '').trim() || slide.title)
+    const pos = accentImg.position
+    const isBg = pos === 'background'
+    const imgBox: Box = pos === 'left'
+      ? { x: 0, y: 0, width: 460, height: 720 }
+      : pos === 'right'
+        ? { x: 820, y: 0, width: 460, height: 720 }
+        : pos === 'top'
+          ? { x: 0, y: 0, width: 1280, height: 180 }
+          : { x: 0, y: 0, width: 1280, height: 720 }
+
+    ctx.elements.push({
+      id: `ms-compose-${slide.id}-accent-image`,
+      type: 'image',
+      position: { x: imgBox.x, y: imgBox.y },
+      size: { width: imgBox.width, height: imgBox.height },
+      rotation: 0,
+      opacity: 1,
+      zIndex: isBg ? 0 : 1,
+      animation: 'fade-in',
+      ...(isBg ? { designRole: 'background' as const } : {}),
+      content: {
+        src: accentImg.src!.trim(),
+        alt: resolvedAlt,
+        decorative: Boolean(accentImg.decorative),
+        objectFit: 'cover',
+        focalPoint: { x: 0.5, y: 0.5 },
+        mask: 'none',
+        cornerRadius: 0,
+        ...(!isBg && accentImg.attribution ? { attribution: accentImg.attribution } : {}),
+      } satisfies ImageContent,
+    })
+
+    if (pos === 'left') {
+      safeX = 520
+      safeW = 700
+    } else if (pos === 'right') {
+      safeX = 72
+      safeW = 700
+    } else if (pos === 'top') {
+      headerY = 200
+    } else if (isBg) {
+      ctx.elements.push({
+        id: `ms-compose-${slide.id}-accent-scrim`,
+        type: 'shape',
+        position: { x: 0, y: 0 },
+        size: { width: 1280, height: 720 },
+        rotation: 0,
+        opacity: 0.86,
+        zIndex: 1,
+        animation: 'fade-in',
+        designRole: 'background',
+        content: {
+          shapeType: 'rectangle',
+          fill: d.canvas,
+          stroke: 'transparent',
+          strokeWidth: 0,
+        } satisfies ShapeContent,
+      })
+    }
+  }
+
   if (slide.kicker) {
-    ctx.elements.push(makeTextEl(ctx, `ms-compose-${slide.id}-kicker`, { x: 80, y: headerY, width: 320, height: 28 }, slide.kicker, {
+    ctx.elements.push(makeTextEl(ctx, `ms-compose-${slide.id}-kicker`, { x: safeX, y: headerY, width: Math.min(320, safeW), height: 28 }, slide.kicker, {
       fontSize: 12,
       color: d.accent,
       bold: true,
@@ -987,8 +1732,8 @@ export async function compileBlocksSlide(
     headerY += 38
   }
 
-  const titleM = measureTextBlock(slide.title, 1120, [40, 34, 28], d.headingFont, true, 2)
-  ctx.elements.push(makeTextEl(ctx, `ms-compose-${slide.id}-title`, { x: 80, y: headerY, width: 1120, height: titleM.height }, slide.title, {
+  const titleM = measureTextBlock(slide.title, safeW, [40, 34, 28], d.headingFont, true, 2)
+  ctx.elements.push(makeTextEl(ctx, `ms-compose-${slide.id}-title`, { x: safeX, y: headerY, width: safeW, height: titleM.height }, slide.title, {
     fontSize: titleM.fontSize,
     color: d.ink,
     bold: true,
@@ -999,8 +1744,8 @@ export async function compileBlocksSlide(
   headerY += titleM.height + 8
 
   if (slide.subtitle) {
-    const subM = measureTextBlock(slide.subtitle, 1120, [19, 17], d.bodyFont, false, 2)
-    ctx.elements.push(makeTextEl(ctx, `ms-compose-${slide.id}-subtitle`, { x: 80, y: headerY, width: 1120, height: subM.height }, slide.subtitle, {
+    const subM = measureTextBlock(slide.subtitle, safeW, [19, 17], d.bodyFont, false, 2)
+    ctx.elements.push(makeTextEl(ctx, `ms-compose-${slide.id}-subtitle`, { x: safeX, y: headerY, width: safeW, height: subM.height }, slide.subtitle, {
       fontSize: subM.fontSize,
       color: d.muted,
       bold: false,
@@ -1014,9 +1759,9 @@ export async function compileBlocksSlide(
   const contentTop = headerY + 12
   const contentBottom = slide.source ? 660 : 684
   const contentBox: Box = {
-    x: 80,
+    x: safeX,
     y: contentTop,
-    width: 1120,
+    width: safeW,
     height: Math.max(160, contentBottom - contentTop),
   }
 
@@ -1035,7 +1780,7 @@ export async function compileBlocksSlide(
   )
 
   if (slide.source) {
-    ctx.elements.push(makeTextEl(ctx, `ms-compose-${slide.id}-source`, { x: 80, y: 672, width: 1120, height: 30 }, slide.source, {
+    ctx.elements.push(makeTextEl(ctx, `ms-compose-${slide.id}-source`, { x: safeX, y: 672, width: safeW, height: 30 }, slide.source, {
       fontSize: 13,
       color: d.muted,
       bold: false,
@@ -1044,9 +1789,7 @@ export async function compileBlocksSlide(
     }))
   }
 
-  const background = isDarkColor(d.canvas)
-    ? `radial-gradient(ellipse 85% 60% at 50% -10%, ${d.surface} 0%, ${d.canvas} 72%)`
-    : d.canvas
+  const background = resolveBlocksBackground(d)
 
   return { elements: ctx.elements, background }
 }

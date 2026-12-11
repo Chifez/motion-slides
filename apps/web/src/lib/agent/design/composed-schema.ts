@@ -1,9 +1,9 @@
 import { z } from 'zod'
 import { DeckSlideSchema } from '../tools/deck-synthesis-tools'
 import { BlocksLayoutSchema } from './block-schema'
-import { ComposedImageSchema, Copy, StableId } from './schema-primitives'
+import { AccentImageSchema, ComposedImageSchema, Copy, StableId } from './schema-primitives'
 
-export { StableId, Copy, ComposedImageSchema }
+export { StableId, Copy, ComposedImageSchema, AccentImageSchema }
 
 export const GridCellSchema = z.object({
   id: StableId,
@@ -61,7 +61,9 @@ export const ComposedSlideSchema = DeckSlideSchema.pick({
     yHigh: Copy(32),
   }).optional().describe('Axis pole labels for quadrant-2x2. Items map to [top-left, top-right, bottom-left, bottom-right]; top is yHigh and right is xHigh.'),
   image: ComposedImageSchema.optional().describe('Optional image asset for hero, closing, statement, split, metric and quote-portrait slides; required for full-bleed-image.'),
+  accentImage: AccentImageSchema.optional().describe('Optional edge-to-edge accent image slot (left, right, top, or full background scrim) for blocks slides.'),
   images: z.array(ComposedImageSchema).max(3).default([]).describe('Two or three images for image-gallery.'),
+  diagramDirection: z.enum(['LR', 'TB', 'RL', 'BT']).optional().describe('Optional ELK flow direction for architecture slides.'),
   grid: CustomGridSpecSchema.optional().describe('12-column by 8-row native composition; required for custom-grid.'),
   blocks: BlocksLayoutSchema.optional().describe('Gamma-style composable flex blocks (row/column stacks, elevated cards, badges, icon items, progress bars, stats, callouts, and embedded ELK diagrams/charts/tables/code). Required for layout="blocks".'),
   source: Copy(160).optional().describe('Top-level slide source attribution. Required for metric, multi-metric, numeric funnel, and quote-portrait (speaker). For back-of-the-envelope calculations, use e.g. "Illustrative back-of-the-envelope estimate"; never invent real-world citations.'),
@@ -70,6 +72,7 @@ export const ComposedSlideSchema = DeckSlideSchema.pick({
 
 export type ComposedSlide = z.infer<typeof ComposedSlideSchema>
 export type ComposedImage = z.infer<typeof ComposedImageSchema>
+export type AccentImage = z.infer<typeof AccentImageSchema>
 
 export const EXTENDED_LAYOUTS = [
   'quadrant-2x2', 'funnel', 'timeline', 'pricing-tiers', 'quote-portrait', 'multi-metric',

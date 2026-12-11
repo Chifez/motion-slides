@@ -16,3 +16,12 @@ export const ComposedImageSchema = z.object({
   caption: Copy(160).optional(),
   attribution: Copy(160).optional(),
 })
+
+export const AccentImageSchema = z.object({
+  position: z.enum(['left', 'right', 'top', 'background']),
+  query: Copy(120).optional(),
+  src: z.string().trim().min(1).max(262144).optional(),
+  alt: z.string().trim().max(240).optional(),
+  attribution: Copy(160).optional(),
+  decorative: z.boolean().optional().default(false),
+})

@@ -2,6 +2,9 @@
 export const DESIGN_DIRECTION_IDS = ['editorial', 'vibrant', 'studio', 'botanical', 'technical', 'minimal'] as const
 export type DesignDirectionId = typeof DESIGN_DIRECTION_IDS[number]
 
+export type CardStyle = 'glass' | 'elevated' | 'hairline' | 'brutalist'
+export type CanvasTexture = 'clean' | 'spotlight' | 'dot-grid'
+
 export interface DesignDirection {
   name: string
   suitableFor: string
@@ -17,6 +20,9 @@ export interface DesignDirection {
   border: string
   headingFont: string
   bodyFont: string
+  cardStyle?: CardStyle
+  cardRadius?: number
+  canvasTexture?: CanvasTexture
 }
 
 export const DESIGN_DIRECTIONS: Record<DesignDirectionId, DesignDirection> = {
@@ -27,6 +33,7 @@ export const DESIGN_DIRECTIONS: Record<DesignDirectionId, DesignDirection> = {
     canvas: '#F6F1E8', surface: '#EAE2D6', ink: '#24231F', muted: '#625B52',
     accent: '#A43D2D', accentInk: '#FFFFFF', secondary: '#315C51', border: '#C7BBAA',
     headingFont: 'Playfair Display', bodyFont: 'Inter',
+    cardStyle: 'hairline', cardRadius: 10, canvasTexture: 'clean',
   },
   vibrant: {
     name: 'Vibrant launch', suitableFor: 'Creative launches, consumer products, education, energetic storytelling',
@@ -35,6 +42,7 @@ export const DESIGN_DIRECTIONS: Record<DesignDirectionId, DesignDirection> = {
     canvas: '#FFF9ED', surface: '#EEE5FF', ink: '#271341', muted: '#695578',
     accent: '#6836CC', accentInk: '#FFFFFF', secondary: '#E7FA77', border: '#C9B5E4',
     headingFont: 'Outfit', bodyFont: 'Inter',
+    cardStyle: 'elevated', cardRadius: 22, canvasTexture: 'spotlight',
   },
   studio: {
     name: 'Midnight studio', suitableFor: 'Cinematic product stories, events, bold executive presentations',
@@ -43,6 +51,7 @@ export const DESIGN_DIRECTIONS: Record<DesignDirectionId, DesignDirection> = {
     canvas: '#171522', surface: '#292538', ink: '#FAF7FF', muted: '#C4BACC',
     accent: '#FFB19A', accentInk: '#291810', secondary: '#C7B9FF', border: '#665B78',
     headingFont: 'Outfit', bodyFont: 'Inter',
+    cardStyle: 'glass', cardRadius: 18, canvasTexture: 'spotlight',
   },
   botanical: {
     name: 'Botanical fieldnotes', suitableFor: 'Sustainability, culture, healthcare, human-centered stories',
@@ -51,6 +60,7 @@ export const DESIGN_DIRECTIONS: Record<DesignDirectionId, DesignDirection> = {
     canvas: '#F0F3E8', surface: '#DDE7D1', ink: '#203A30', muted: '#506451',
     accent: '#295C43', accentInk: '#FFFFFF', secondary: '#D9A867', border: '#A8B9A1',
     headingFont: 'Playfair Display', bodyFont: 'Inter',
+    cardStyle: 'hairline', cardRadius: 16, canvasTexture: 'clean',
   },
   technical: {
     name: 'Technical blueprint', suitableFor: 'Architecture, engineering walkthroughs, developer education',
@@ -59,6 +69,7 @@ export const DESIGN_DIRECTIONS: Record<DesignDirectionId, DesignDirection> = {
     canvas: '#101B2C', surface: '#1C2D43', ink: '#F1F7FF', muted: '#B0C2DA',
     accent: '#7DDCE8', accentInk: '#122B35', secondary: '#FFC989', border: '#60738D',
     headingFont: 'Space Grotesk', bodyFont: 'Inter',
+    cardStyle: 'glass', cardRadius: 14, canvasTexture: 'dot-grid',
   },
   minimal: {
     name: 'Precise minimal', suitableFor: 'Enterprise reports, analytical comparisons, formal briefings',
@@ -67,6 +78,7 @@ export const DESIGN_DIRECTIONS: Record<DesignDirectionId, DesignDirection> = {
     canvas: '#FFFFFF', surface: '#EEF2F7', ink: '#172338', muted: '#556279',
     accent: '#254FC5', accentInk: '#FFFFFF', secondary: '#C9D8FF', border: '#B9C5D6',
     headingFont: 'Inter', bodyFont: 'Inter',
+    cardStyle: 'hairline', cardRadius: 12, canvasTexture: 'clean',
   },
 }
 

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import type { Project } from '@motionslides/shared'
+import type { ImageContent, LineContent, Project, ShapeContent, TextContent } from '@motionslides/shared'
 import { applyAgentTool, agentToolSchemas } from '../tools'
-import { DESIGN_DIRECTION_IDS } from './directions'
+import { compileBrandTokens } from './brand-compiler'
+import { DESIGN_DIRECTIONS, DESIGN_DIRECTION_IDS } from './directions'
 import { designFixture } from './fixtures'
-import { evaluateSlideAccessibility, evaluateSlideGeometry } from '../evaluation/static-evaluator'
+import { evaluateSlideAccessibility, evaluateSlideGeometry, evaluateSlideTopology } from '../evaluation/static-evaluator'
 
 function emptyProject(): Project {
   return {
@@ -319,5 +320,327 @@ describe('Gamma-style composable block layout engine', () => {
     )
     expect(restyled.result.success).toBe(true)
     expect(evaluateSlideAccessibility(restyled.project.slides[0], 0).issues).toEqual([])
+  })
+
+  it('applies per-theme personalities (cardStyle, cardRadius, canvasTexture) and custom BrandKit overrides', async () => {
+    for (const direction of DESIGN_DIRECTION_IDS) {
+      const d = DESIGN_DIRECTIONS[direction]
+      expect(d.cardStyle).toBeDefined()
+      expect(d.cardRadius).toBeGreaterThan(0)
+      expect(d.canvasTexture).toBeDefined()
+    }
+
+    const techRes = await applyAgentTool(
+      { project: emptyProject(), activeSlideIndex: 0 },
+      'composeDeck',
+      {
+        documentTitle: 'Tech Personality',
+        brief: designFixture('technical').brief,
+        slides: [
+          {
+            id: 'tech-card',
+            layout: 'blocks',
+            title: 'Glass Card & Dot-Grid Canvas',
+            blocks: {
+              direction: 'column',
+              children: [
+                {
+                  kind: 'card',
+                  id: 'g-card',
+                  variant: 'elevated',
+                  children: [{ kind: 'heading', id: 'h1', text: 'Blueprint Layer' }],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    )
+    expect(techRes.result.success, JSON.stringify(techRes.result)).toBe(true)
+    const techSlide = techRes.project.slides[0]
+    expect(techSlide.background).toContain('radial-gradient(circle,')
+    expect(techSlide.background).toContain(DESIGN_DIRECTIONS.technical.canvas)
+    const techCardShape = techSlide.elements.find(el => el.id === 'ms-compose-tech-card-g-card')!.content as ShapeContent
+    expect(techCardShape.glass).toBe(true)
+    expect(techCardShape.cornerRadius).toBe(DESIGN_DIRECTIONS.technical.cardRadius)
+
+    const brutalTokens = compileBrandTokens({
+      name: 'Brutalist Brand',
+      primaryHex: '#E11D48',
+      mode: 'light',
+      headingFont: 'Space Grotesk',
+      bodyFont: 'Inter',
+      cardStyle: 'brutalist',
+      cardRadius: 4,
+      canvasTexture: 'clean',
+    })
+    expect(brutalTokens.cardStyle).toBe('brutalist')
+    expect(brutalTokens.cardRadius).toBe(4)
+
+    const brutalRes = await applyAgentTool(
+      { project: emptyProject(), activeSlideIndex: 0 },
+      'composeDeck',
+      {
+        documentTitle: 'Brutalist Deck',
+        brief: { ...designFixture('minimal').brief, brandKit: { name: 'Brutalist Brand', primaryHex: '#E11D48', mode: 'light', headingFont: 'Space Grotesk', bodyFont: 'Inter', cardStyle: 'brutalist', cardRadius: 4, canvasTexture: 'clean' } },
+        slides: [
+          {
+            id: 'brutal-slide',
+            layout: 'blocks',
+            title: 'Sharp Brutalist Surface',
+            blocks: {
+              direction: 'column',
+              children: [
+                {
+                  kind: 'card',
+                  id: 'b-card',
+                  variant: 'elevated',
+                  children: [{ kind: 'text', id: 't1', text: 'High contrast 2px ink borders with sharp corners.' }],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    )
+    expect(brutalRes.result.success, JSON.stringify(brutalRes.result)).toBe(true)
+    const brutalSlide = brutalRes.project.slides[0]
+    const bShape = brutalSlide.elements.find(el => el.id === 'ms-compose-brutal-slide-b-card')!.content as ShapeContent
+    expect(bShape.strokeWidth).toBe(2)
+    expect(bShape.cornerRadius).toBe(4)
+    expect(bShape.shadow).toBe('none')
+    expect(evaluateSlideAccessibility(brutalSlide, 0).issues).toEqual([])
+    expect(evaluateSlideGeometry(brutalSlide, 0).issues).toEqual([])
+  })
+
+  it.each(DESIGN_DIRECTION_IDS)('compiles all 4 Gamma Smart Blocks cleanly in %s with zero contrast, geometry, or topology issues', async (direction) => {
+    const result = await applyAgentTool(
+      { project: emptyProject(), activeSlideIndex: 0 },
+      'composeDeck',
+      {
+        documentTitle: 'Smart Blocks Suite',
+        brief: designFixture(direction).brief,
+        slides: [
+          {
+            id: 'vs-slide',
+            layout: 'blocks',
+            kicker: 'Tradeoff',
+            title: 'Active-Active vs Active-Passive Failover',
+            blocks: {
+              direction: 'column',
+              children: [
+                {
+                  kind: 'vs-comparison',
+                  id: 'failover-vs',
+                  leftTitle: 'Active-Active Multi-Region',
+                  leftPoints: ['Sub-second regional failover', 'Full utilization across AZs', 'Zero cold-standby capacity'],
+                  rightTitle: 'Active-Passive Standby',
+                  rightPoints: ['DNS TTL propagation lag', 'Idle standby compute waste', 'Cold cache on evacuation'],
+                  leftTone: 'accent',
+                  rightTone: 'muted',
+                },
+              ],
+            },
+          },
+          {
+            id: 'chevron-slide',
+            layout: 'blocks',
+            kicker: 'Pipeline',
+            title: 'Request Steering Lifecycle',
+            blocks: {
+              direction: 'column',
+              children: [
+                {
+                  kind: 'chevron-steps',
+                  id: 'steer-steps',
+                  steps: [
+                    { label: 'DNS Resolve', detail: 'Route user to nearest healthy edge POP.' },
+                    { label: 'Token Auth', detail: 'Verify playback entitlement at Zuul.' },
+                    { label: 'Manifest Build', detail: 'Rank CDN OCA URLs by RTT & load.' },
+                    { label: 'Stream Start', detail: 'Client fetches initial 2s segment.' },
+                  ],
+                },
+              ],
+            },
+          },
+          {
+            id: 'pyramid-slide',
+            layout: 'blocks',
+            kicker: 'Caching Tiers',
+            title: 'Latency & Offload Hierarchy',
+            blocks: {
+              direction: 'column',
+              children: [
+                {
+                  kind: 'pyramid',
+                  id: 'cache-pyr',
+                  tiers: [
+                    { label: 'Client Buffer', detail: 'Local MSE segments prevent micro-stalls.' },
+                    { label: 'ISP Open Connect', detail: 'Serves 95% of peak video bytes inside ISP.' },
+                    { label: 'Regional POP', detail: 'Long-tail catalog & manifest assembly.' },
+                    { label: 'S3 Origin', detail: 'Durable master media archive across regions.' },
+                  ],
+                },
+              ],
+            },
+          },
+          {
+            id: 'cycle-slide',
+            layout: 'blocks',
+            kicker: 'Flywheel',
+            title: 'Adaptive Quality Feedback Loop',
+            blocks: {
+              direction: 'column',
+              children: [
+                {
+                  kind: 'cycle-hub',
+                  id: 'qoe-loop',
+                  centerLabel: 'Playback QoE',
+                  nodes: [
+                    { label: 'Measure RTT', detail: 'Per-chunk throughput' },
+                    { label: 'Pick Bitrate', detail: 'ABR ladder switch' },
+                    { label: 'Steer CDN', detail: 'Fallback on stalls' },
+                    { label: 'Emit Telemetry', detail: 'Kafka QoE stream' },
+                    { label: 'Retrain Policy', detail: 'Nightly model tune' },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    )
+
+    expect(result.result.success, JSON.stringify(result.result)).toBe(true)
+    expect(result.project.slides).toHaveLength(4)
+
+    for (const [idx, slide] of result.project.slides.entries()) {
+      expect(evaluateSlideAccessibility(slide, idx).issues, `${direction} slide ${slide.id}`).toEqual([])
+      expect(evaluateSlideGeometry(slide, idx).issues, `${direction} slide ${slide.id}`).toEqual([])
+      expect(evaluateSlideTopology(slide, idx).issues, `${direction} slide ${slide.id}`).toEqual([])
+    }
+
+    const vsSlide = result.project.slides[0]
+    expect(vsSlide.elements.some(el => el.type === 'text' && (el.content as TextContent).value === 'VS')).toBe(true)
+    expect(vsSlide.elements.some(el => el.type === 'text' && (el.content as TextContent).value.startsWith('✓ '))).toBe(true)
+    expect(vsSlide.elements.some(el => el.type === 'text' && (el.content as TextContent).value.startsWith('× '))).toBe(true)
+
+    const chevronSlide = result.project.slides[1]
+    expect(chevronSlide.elements.filter(el => el.type === 'line')).toHaveLength(3)
+
+    const pyramidSlide = result.project.slides[2]
+    const tier0 = pyramidSlide.elements.find(el => el.id === 'ms-compose-pyramid-slide-cache-pyr-tier-0')!
+    const tier3 = pyramidSlide.elements.find(el => el.id === 'ms-compose-pyramid-slide-cache-pyr-tier-3')!
+    expect(tier0.size.width).toBeLessThan(tier3.size.width)
+
+    const cycleSlide = result.project.slides[3]
+    expect(cycleSlide.elements.filter(el => el.type === 'line')).toHaveLength(5)
+    expect(cycleSlide.elements.find(el => el.id === 'ms-compose-cycle-slide-qoe-loop-hub')).toBeDefined()
+  })
+
+  it.each([3, 4, 5, 6] as const)('keeps cycle-hub symmetric and overlap-free with %d nodes', async (count) => {
+    const nodes = Array.from({ length: count }, (_, i) => ({
+      label: `Stage ${i + 1}`,
+      detail: `Step ${i + 1} telemetry`,
+    }))
+    const result = await applyAgentTool(
+      { project: emptyProject(), activeSlideIndex: 0 },
+      'composeDeck',
+      {
+        documentTitle: `Cycle ${count}`,
+        brief: designFixture('studio').brief,
+        slides: [
+          {
+            id: `cycle-${count}`,
+            layout: 'blocks',
+            title: `${count}-Node Cycle`,
+            blocks: {
+              direction: 'column',
+              children: [
+                { kind: 'cycle-hub', id: 'hub', centerLabel: 'Core Loop', nodes },
+              ],
+            },
+          },
+        ],
+      },
+    )
+    expect(result.result.success, JSON.stringify(result.result)).toBe(true)
+    const slide = result.project.slides[0]
+    expect(evaluateSlideAccessibility(slide, 0).issues).toEqual([])
+    expect(evaluateSlideGeometry(slide, 0).issues).toEqual([])
+    expect(evaluateSlideTopology(slide, 0).issues).toEqual([])
+    expect(slide.elements.filter(el => el.type === 'line' && (el.content as LineContent).lineType === 'curved')).toHaveLength(count)
+  })
+
+  it.each(['left', 'right', 'top', 'background'] as const)('renders accentImage at position=%s and passes accessibility & geometry', async (position) => {
+    const result = await applyAgentTool(
+      { project: emptyProject(), activeSlideIndex: 0 },
+      'composeDeck',
+      {
+        documentTitle: 'Accent Image Deck',
+        brief: designFixture('editorial').brief,
+        slides: [
+          {
+            id: `img-${position}`,
+            layout: 'blocks',
+            kicker: 'Visual Anchor',
+            title: 'Edge-to-Edge Media Integration',
+            subtitle: 'Reflows headers and blocks cleanly around the accent image.',
+            accentImage: {
+              position,
+              src: '/api/uploads/sample-architecture.webp',
+              alt: 'Data center fiber interconnects',
+              attribution: 'Photo: MotionSlides Studio',
+            },
+            blocks: {
+              direction: 'column',
+              children: [
+                {
+                  kind: 'card',
+                  id: 'summary-card',
+                  variant: 'elevated',
+                  children: [
+                    { kind: 'heading', id: 'h', text: 'Regional Edge Placement' },
+                    { kind: 'text', id: 'b', text: 'Keeps latency below 40ms across metro regions.' },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    )
+
+    expect(result.result.success, JSON.stringify(result.result)).toBe(true)
+    const slide = result.project.slides[0]
+    const imgEl = slide.elements.find(el => el.type === 'image')!
+    expect(imgEl).toBeDefined()
+    expect((imgEl.content as ImageContent).mask).toBe('none')
+
+    const titleEl = slide.elements.find(el => el.id.endsWith('-title'))!
+    if (position === 'left') {
+      expect(imgEl.size).toEqual({ width: 460, height: 720 })
+      expect(imgEl.position).toEqual({ x: 0, y: 0 })
+      expect(titleEl.position.x).toBe(520)
+      expect(titleEl.size.width).toBe(700)
+    } else if (position === 'right') {
+      expect(imgEl.size).toEqual({ width: 460, height: 720 })
+      expect(imgEl.position).toEqual({ x: 820, y: 0 })
+      expect(titleEl.position.x).toBe(72)
+      expect(titleEl.size.width).toBe(700)
+    } else if (position === 'top') {
+      expect(imgEl.size).toEqual({ width: 1280, height: 180 })
+      expect(imgEl.position).toEqual({ x: 0, y: 0 })
+      expect(titleEl.position.y).toBeGreaterThanOrEqual(200)
+    } else {
+      expect(imgEl.size).toEqual({ width: 1280, height: 720 })
+      expect(imgEl.designRole).toBe('background')
+      const scrim = slide.elements.find(el => el.id.endsWith('-accent-scrim'))!
+      expect(scrim).toBeDefined()
+      expect(scrim.opacity).toBeGreaterThanOrEqual(0.8)
+    }
+
+    expect(evaluateSlideAccessibility(slide, 0).issues).toEqual([])
+    expect(evaluateSlideGeometry(slide, 0).issues).toEqual([])
   })
 })
