@@ -1637,6 +1637,67 @@ async function emitStack(
   }
 }
 
+function createAccentImageElements(
+  slide: ComposedSlide,
+  accentImg: NonNullable<ComposedSlide['accentImage']>,
+  canvasHex: string,
+): { pos: NonNullable<ComposedSlide['accentImage']>['position']; imageEl: SceneElement; scrimEl?: SceneElement } {
+  const pos = accentImg.position
+  const isBg = pos === 'background'
+  const resolvedAlt = accentImg.decorative ? '' : ((accentImg.alt ?? '').trim() || (accentImg.query ?? '').trim() || slide.title)
+  const imgBox: Box = pos === 'left'
+    ? { x: 0, y: 0, width: 460, height: 720 }
+    : pos === 'right'
+      ? { x: 820, y: 0, width: 460, height: 720 }
+      : pos === 'top'
+        ? { x: 0, y: 0, width: 1280, height: 180 }
+        : { x: 0, y: 0, width: 1280, height: 720 }
+
+  const imageEl: SceneElement = {
+    id: `ms-compose-${slide.id}-accent-image`,
+    type: 'image',
+    position: { x: imgBox.x, y: imgBox.y },
+    size: { width: imgBox.width, height: imgBox.height },
+    rotation: 0,
+    opacity: 1,
+    zIndex: isBg ? 0 : 1,
+    animation: 'fade-in',
+    ...(isBg ? { designRole: 'background' as const } : {}),
+    content: {
+      src: accentImg.src!.trim(),
+      alt: resolvedAlt,
+      decorative: Boolean(accentImg.decorative),
+      objectFit: 'cover',
+      focalPoint: { x: 0.5, y: 0.5 },
+      mask: 'none',
+      cornerRadius: 0,
+      ...(!isBg && accentImg.attribution ? { attribution: accentImg.attribution } : {}),
+    } satisfies ImageContent,
+  }
+
+  const scrimEl: SceneElement | undefined = isBg
+    ? {
+        id: `ms-compose-${slide.id}-accent-scrim`,
+        type: 'shape',
+        position: { x: 0, y: 0 },
+        size: { width: 1280, height: 720 },
+        rotation: 0,
+        opacity: 0.86,
+        zIndex: 1,
+        animation: 'fade-in',
+        designRole: 'background',
+        content: {
+          shapeType: 'rectangle',
+          fill: canvasHex,
+          stroke: 'transparent',
+          strokeWidth: 0,
+        } satisfies ShapeContent,
+      }
+    : undefined
+
+  return { pos, imageEl, scrimEl }
+}
+
 export async function compileBlocksSlide(
   slide: ComposedSlide,
   d: DesignDirection,
@@ -1656,38 +1717,9 @@ export async function compileBlocksSlide(
   const accentImg = slide.accentImage?.src?.trim() ? slide.accentImage : undefined
 
   if (accentImg) {
-    const resolvedAlt = accentImg.decorative ? '' : ((accentImg.alt ?? '').trim() || (accentImg.query ?? '').trim() || slide.title)
-    const pos = accentImg.position
-    const isBg = pos === 'background'
-    const imgBox: Box = pos === 'left'
-      ? { x: 0, y: 0, width: 460, height: 720 }
-      : pos === 'right'
-        ? { x: 820, y: 0, width: 460, height: 720 }
-        : pos === 'top'
-          ? { x: 0, y: 0, width: 1280, height: 180 }
-          : { x: 0, y: 0, width: 1280, height: 720 }
-
-    ctx.elements.push({
-      id: `ms-compose-${slide.id}-accent-image`,
-      type: 'image',
-      position: { x: imgBox.x, y: imgBox.y },
-      size: { width: imgBox.width, height: imgBox.height },
-      rotation: 0,
-      opacity: 1,
-      zIndex: isBg ? 0 : 1,
-      animation: 'fade-in',
-      ...(isBg ? { designRole: 'background' as const } : {}),
-      content: {
-        src: accentImg.src!.trim(),
-        alt: resolvedAlt,
-        decorative: Boolean(accentImg.decorative),
-        objectFit: 'cover',
-        focalPoint: { x: 0.5, y: 0.5 },
-        mask: 'none',
-        cornerRadius: 0,
-        ...(!isBg && accentImg.attribution ? { attribution: accentImg.attribution } : {}),
-      } satisfies ImageContent,
-    })
+    const { pos, imageEl, scrimEl } = createAccentImageElements(slide, accentImg, d.canvas)
+    ctx.elements.push(imageEl)
+    if (scrimEl) ctx.elements.push(scrimEl)
 
     if (pos === 'left') {
       safeX = 520
@@ -1697,24 +1729,6 @@ export async function compileBlocksSlide(
       safeW = 700
     } else if (pos === 'top') {
       headerY = 200
-    } else if (isBg) {
-      ctx.elements.push({
-        id: `ms-compose-${slide.id}-accent-scrim`,
-        type: 'shape',
-        position: { x: 0, y: 0 },
-        size: { width: 1280, height: 720 },
-        rotation: 0,
-        opacity: 0.86,
-        zIndex: 1,
-        animation: 'fade-in',
-        designRole: 'background',
-        content: {
-          shapeType: 'rectangle',
-          fill: d.canvas,
-          stroke: 'transparent',
-          strokeWidth: 0,
-        } satisfies ShapeContent,
-      })
     }
   }
 
@@ -1792,4 +1806,99 @@ export async function compileBlocksSlide(
   const background = resolveBlocksBackground(d)
 
   return { elements: ctx.elements, background }
+}
+
+/**
+ * Applies `slide.accentImage` (when `src` is resolved) onto any compiled slide layout.
+ * Idempotent: leaves slides unchanged when `accent-image` is already emitted (e.g. `blocks` layout).
+ */
+export function attachAccentImage(
+  compiled: Pick<Slide, 'elements' | 'background'>,
+  slide: ComposedSlide,
+  d: DesignDirection,
+): Pick<Slide, 'elements' | 'background'> {
+  const accentImg = slide.accentImage?.src?.trim() ? slide.accentImage : undefined
+  if (!accentImg) return compiled
+
+  const imageId = `ms-compose-${slide.id}-accent-image`
+  if (compiled.elements.some(el => el.id === imageId)) return compiled
+
+  const { pos, imageEl, scrimEl } = createAccentImageElements(slide, accentImg, d.canvas)
+
+  if (scrimEl) {
+    const liftedElements = compiled.elements.map(el => ({
+      ...el,
+      zIndex: Math.max(2, el.zIndex + 2),
+    }))
+    return {
+      ...compiled,
+      elements: [imageEl, scrimEl, ...liftedElements],
+    }
+  }
+
+  const offsetX = pos === 'left' ? 460 : 0
+  const offsetY = pos === 'top' ? 180 : 0
+  const sx = pos === 'left' || pos === 'right' ? 820 / 1280 : 1
+  const sy = pos === 'top' ? 540 / 720 : 1
+  const fontScale = Math.max(0.78, Math.min(sx, sy))
+
+  const mapX = (x: number) => offsetX + Math.round(x * sx)
+  const mapY = (y: number) => offsetY + Math.round(y * sy)
+
+  const shiftedElements = compiled.elements.map((el) => {
+    const nextX = mapX(el.position.x)
+    const nextY = mapY(el.position.y)
+    const nextRight = mapX(el.position.x + el.size.width)
+    const nextBottom = mapY(el.position.y + el.size.height)
+    let nextW = Math.max(1, nextRight - nextX)
+    let nextH = Math.max(1, nextBottom - nextY)
+
+    if (el.type === 'shape') {
+      const sc = el.content as ShapeContent
+      if ((sc.shapeType === 'circle' || sc.uiIcon) && el.size.width === el.size.height) {
+        const sq = Math.max(12, Math.min(nextW, nextH))
+        nextW = sq
+        nextH = sq
+      }
+    }
+
+    if (el.type === 'text') {
+      const tc = el.content as TextContent
+      return {
+        ...el,
+        position: { x: nextX, y: nextY },
+        size: { width: nextW, height: nextH },
+        content: {
+          ...tc,
+          fontSize: Math.max(12, Math.round(tc.fontSize * fontScale)),
+        },
+      }
+    }
+
+    if (el.type === 'line') {
+      const lc = el.content as LineContent
+      return {
+        ...el,
+        position: { x: nextX, y: nextY },
+        size: { width: nextW, height: nextH },
+        content: {
+          ...lc,
+          ...(lc.routedPoints
+            ? { routedPoints: lc.routedPoints.map(pt => ({ x: mapX(pt.x), y: mapY(pt.y) })) }
+            : {}),
+        },
+      }
+    }
+
+    return {
+      ...el,
+      position: { x: nextX, y: nextY },
+      size: { width: nextW, height: nextH },
+    }
+  })
+
+  return {
+    ...compiled,
+    elements: [imageEl, ...shiftedElements],
+  }
 }

@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import type { ImageContent, LineContent, Project, ShapeContent, TextContent } from '@motionslides/shared'
 import { applyAgentTool, agentToolSchemas } from '../tools'
+import { attachAccentImage } from './block-compiler'
 import { compileBrandTokens } from './brand-compiler'
+import { ComposedSlideSchema } from './composed-schema'
 import { DESIGN_DIRECTIONS, DESIGN_DIRECTION_IDS } from './directions'
+import { composeExtended } from './extended-layouts'
 import { designFixture } from './fixtures'
+import { layoutText } from './text-metrics'
 import { evaluateSlideAccessibility, evaluateSlideGeometry, evaluateSlideTopology } from '../evaluation/static-evaluator'
 
 function emptyProject(): Project {
@@ -642,5 +646,98 @@ describe('Gamma-style composable block layout engine', () => {
 
     expect(evaluateSlideAccessibility(slide, 0).issues).toEqual([])
     expect(evaluateSlideGeometry(slide, 0).issues).toEqual([])
+  })
+
+  it('prevents multi-metric KPI values like 260M and 15,000 from wrapping or clipping in Studio Outfit font', async () => {
+    const kpiValues = ['260M', '100B+', '15,000', '1s']
+    const result = await applyAgentTool(
+      { project: emptyProject(), activeSlideIndex: 0 },
+      'composeDeck',
+      {
+        documentTitle: 'Studio KPI Scale',
+        brief: designFixture('studio').brief,
+        slides: [
+          {
+            id: 'studio-kpis',
+            layout: 'multi-metric',
+            title: 'Global Streaming Scale',
+            source: 'Illustrative back-of-the-envelope estimate',
+            items: kpiValues.map((value, idx) => ({
+              value,
+              heading: `Metric ${idx + 1}`,
+              body: 'Sustained global delivery footprint.',
+              featured: idx === 0,
+            })),
+          },
+        ],
+      },
+    )
+
+    expect(result.result.success, JSON.stringify(result.result)).toBe(true)
+    const slide = result.project.slides[0]
+    const studio = DESIGN_DIRECTIONS.studio
+    for (let i = 0; i < kpiValues.length; i++) {
+      const valEl = slide.elements.find(el => el.id === `ms-compose-studio-kpis-item-${i}-value`)!
+      const tc = valEl.content as TextContent
+      expect(valEl.size.width).toBeGreaterThanOrEqual(200)
+      const wrapped = layoutText(tc.value, valEl.size.width, tc.fontSize, {
+        fontFamily: studio.headingFont,
+        bold: true,
+        letterSpacingEm: -0.02,
+      })
+      expect(wrapped.lines).toHaveLength(1)
+      expect(valEl.size.height).toBeGreaterThanOrEqual(Math.ceil(tc.fontSize * 1.25) + 12)
+    }
+    expect(evaluateSlideAccessibility(slide, 0).issues).toEqual([])
+    expect(evaluateSlideGeometry(slide, 0).issues).toEqual([])
+  })
+
+  it.each(['left', 'right', 'top', 'background'] as const)('attachAccentImage applies %s cleanly to non-blocks layouts like multi-metric', (position) => {
+    const studio = DESIGN_DIRECTIONS.studio
+    const rawSlide = ComposedSlideSchema.parse({
+      id: `mm-${position}`,
+      layout: 'multi-metric',
+      title: 'Regional Capacity Budget',
+      source: 'Illustrative estimate',
+      accentImage: {
+        position,
+        src: '/api/uploads/sample-cdn.webp',
+        alt: 'Fiber network backbone',
+        attribution: 'Photo: Test',
+      },
+      items: [
+        { value: '260M', heading: 'Subscribers', body: 'Active global households.', featured: true },
+        { value: '100B+', heading: 'Daily Events', body: 'Telemetry ingested per day.' },
+      ],
+    })
+    const compiled = composeExtended(rawSlide, studio)
+    const withImg = attachAccentImage(compiled, rawSlide, studio)
+    const imgEl = withImg.elements.find(el => el.id === `ms-compose-mm-${position}-accent-image`)!
+    expect(imgEl).toBeDefined()
+
+    const slideObj = {
+      id: `s-${position}`,
+      name: rawSlide.title,
+      elements: withImg.elements,
+      background: withImg.background,
+      design: { version: 1 as const, direction: 'studio', layout: 'multi-metric', audience: 'Eng', purpose: 'Deck', tone: 'Studio', rationale: 'Test', assumptions: [] },
+    }
+    if (position === 'left') {
+      expect(imgEl.size).toEqual({ width: 460, height: 720 })
+      expect(withImg.elements.filter(el => el.id !== imgEl.id).every(el => el.position.x >= 460)).toBe(true)
+    } else if (position === 'right') {
+      expect(imgEl.position).toEqual({ x: 820, y: 0 })
+      expect(withImg.elements.filter(el => el.id !== imgEl.id).every(el => el.position.x + el.size.width <= 820)).toBe(true)
+    } else if (position === 'top') {
+      expect(imgEl.size).toEqual({ width: 1280, height: 180 })
+      expect(withImg.elements.filter(el => el.id !== imgEl.id).every(el => el.position.y >= 180)).toBe(true)
+    } else {
+      const scrim = withImg.elements.find(el => el.id === `ms-compose-mm-${position}-accent-scrim`)!
+      expect(scrim).toBeDefined()
+      expect(scrim.zIndex).toBe(1)
+      expect(withImg.elements.filter(el => el.id !== imgEl.id && el.id !== scrim.id).every(el => el.zIndex >= 2)).toBe(true)
+    }
+    expect(evaluateSlideAccessibility(slideObj, 0).issues).toEqual([])
+    expect(evaluateSlideGeometry(slideObj, 0).issues).toEqual([])
   })
 })

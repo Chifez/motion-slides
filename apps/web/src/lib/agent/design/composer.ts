@@ -66,7 +66,8 @@ export function composer(slide: { id: string; title: string }, direction: Design
   function text(role: string, value: string | undefined, box: Box, size: number, color = direction.ink, display = false) {
     if (!value) return
     const { lineHeight } = fit(role, value, box, size, display)
-    const width = display && size >= 40 ? balanceFrameWidth(value, box[2], size, metricsFor(display)) : box[2]
+    const isKpiValue = role === 'value' || role.endsWith('-value') || value.trim().split(/\s+/).length < 2
+    const width = display && size >= 40 && !isKpiValue ? balanceFrameWidth(value, box[2], size, metricsFor(display)) : box[2]
     push(role, value, [box[0], box[1], width, box[3]], size, color, display, lineHeight)
   }
 

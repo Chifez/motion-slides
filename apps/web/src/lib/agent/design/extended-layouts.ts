@@ -130,11 +130,11 @@ function composeMultiMetric(c: Composer, slide: ComposedSlide, d: DesignDirectio
   const baseSize = n === 2 ? 72 : n === 3 ? 60 : 52
   const valueMetrics = { fontFamily: d.headingFont, bold: true, letterSpacingEm: -0.02 }
   const maxLinesAt = (size: number) => Math.max(1, ...slide.items.map(item =>
-    item.value ? layoutText(item.value, textWidth, size, valueMetrics).lines.length : 1,
+    item.value ? layoutText(item.value, textWidth - 12, size, valueMetrics).lines.length : 1,
   ))
-  const valueSize = [baseSize, 48, 40, 36, 32].find(size => size <= baseSize && maxLinesAt(size) === 1) ?? 32
+  const valueSize = [baseSize, 44, 36, 32, 28].find(size => size <= baseSize && maxLinesAt(size) === 1) ?? 28
   const valueLines = Math.min(2, maxLinesAt(valueSize))
-  const valueH = Math.ceil(valueSize * 1.12 * valueLines) + 4
+  const valueH = Math.ceil(valueSize * 1.25 * valueLines) + 12
   const featuredIndex = Math.max(0, slide.items.findIndex(item => item.featured))
   slide.items.forEach((item, i) => {
     const x = 80 + i * (w + gap)
