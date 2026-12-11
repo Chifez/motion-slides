@@ -10,6 +10,9 @@ import { ThemeToggle } from '@/components/ui/theme-toggle'
 import { ShareMenu } from './toolbar/share-menu'
 import { UserMenu } from '@/components/auth/user-menu'
 import { DeckScoreBadge } from './ai/deck-score-badge'
+import { BrandKitModal } from './brand-kit-modal'
+import { TasteStudioModal } from './ai/taste-studio-modal'
+import { recordMaturedPreferenceSignals } from '@/lib/agent/design/preference-signals-client'
 
 import { motion, AnimatePresence } from 'framer-motion'
 import { useOnlineStatus } from '@/hooks/use-online-status'
@@ -96,6 +99,8 @@ export function EditorToolbar({ projectId }: Props) {
   const canShare = project ? (isAuthenticated && project.ownerId === user?.id && !isBranch) : false
 
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false)
+  const [brandKitOpen, setBrandKitOpen] = useState(false)
+  const [tasteStudioOpen, setTasteStudioOpen] = useState(false)
   const mobileMoreRef = useRef<HTMLDivElement>(null)
   const isMobile = useIsMobile()
 
@@ -115,6 +120,8 @@ export function EditorToolbar({ projectId }: Props) {
 
   return (
     <>
+      {brandKitOpen && <BrandKitModal onClose={() => setBrandKitOpen(false)} />}
+      {tasteStudioOpen && <TasteStudioModal onClose={() => setTasteStudioOpen(false)} />}
       {!isOnline && (
         <div className="w-full shrink-0 bg-amber-500/90 text-white flex items-center justify-center gap-2 py-1 px-4 text-[11px] md:text-xs font-medium z-[60] shadow-sm">
           <WifiOff size={12} className="shrink-0" />
@@ -406,6 +413,8 @@ export function EditorToolbar({ projectId }: Props) {
                     )}
 
                     <div className="space-y-0.5">
+                      {mode === 'edit' && <button onClick={() => { setMobileMoreOpen(false); setBrandKitOpen(true) }} className="w-full h-10 px-3 text-left text-sm text-(--ms-text-secondary)">Brand kits</button>}
+                      {mode === 'edit' && <button onClick={() => { setMobileMoreOpen(false); setTasteStudioOpen(true) }} className="w-full h-10 px-3 text-left text-sm text-(--ms-text-secondary)">Taste & Brand Memory</button>}
                       <div className="relative h-10 w-full flex items-center gap-2.5 px-3 rounded-lg hover:bg-(--ms-border) transition-colors">
                         <Settings size={16} className="text-(--ms-text-muted)" />
                         <span className="text-sm text-(--ms-text-secondary)">Settings</span>
@@ -451,7 +460,7 @@ export function EditorToolbar({ projectId }: Props) {
             <button
               id="tour-present-button"
               className="inline-flex items-center justify-center gap-1 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-lg transition-colors cursor-pointer border-none shadow-sm shrink-0 active:scale-95"
-              onClick={() => startPresentation()}
+              onClick={() => { void recordMaturedPreferenceSignals(project).catch(() => {}); startPresentation() }}
               title="Start Presentation"
             >
               <Play size={13} fill="currentColor" />
@@ -459,6 +468,8 @@ export function EditorToolbar({ projectId }: Props) {
           </div>
         ) : (
           <div className="flex items-center gap-1.5 md:gap-2">
+            {mode === 'edit' && <button onClick={() => setBrandKitOpen(true)} className="rounded-md border border-(--ms-border) px-3 py-1.5 text-xs text-(--ms-text-secondary) hover:text-(--ms-text-primary)">Brand kit</button>}
+            {mode === 'edit' && <button onClick={() => setTasteStudioOpen(true)} className="rounded-md border border-(--ms-border) px-3 py-1.5 text-xs text-(--ms-text-secondary) hover:text-(--ms-text-primary)">Taste</button>}
             {/*
               Copilot toggle. Deliberately a sibling of Share / Export (same height, border,
               and neutral ink) rather than a tinted call-to-action: the agent is a tool in the
@@ -507,7 +518,7 @@ export function EditorToolbar({ projectId }: Props) {
             <button
               id="tour-present-button"
               className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition-all hover:shadow-md cursor-pointer border-none shadow-sm active:scale-95 ml-1"
-              onClick={() => startPresentation()}
+              onClick={() => { void recordMaturedPreferenceSignals(project).catch(() => {}); startPresentation() }}
               title="Start Presentation (Full Screen)"
             >
               <Play size={12} fill="currentColor" />

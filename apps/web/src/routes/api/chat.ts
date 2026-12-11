@@ -11,6 +11,8 @@ import { agentToolSchemas } from '@/lib/agent/tools'
 import { isDevelopmentQuotaBypass } from '@/lib/development-quota'
 import { MOTION_SLIDES_ART_DIRECTION_PROMPT } from '@/lib/agent/prompts/art-direction'
 import { prepareChatMessages } from '@/lib/agent/chat-messages'
+import { serverMediaTools } from '@/lib/media/agent-tools'
+import { getDesignMemoryPrompt } from '@/lib/agent/design/design-memory'
 
 // Model IDs served locally by Ollama or accelerated in production via Groq
 const OPEN_SOURCE_MODELS = new Set([
@@ -172,11 +174,12 @@ export const Route = createFileRoute('/api/chat')({
 
         // ── Stream the response with registered tools & maxSteps ─────
         const userId = session?.user?.id
+        const designMemory = userId ? await getDesignMemoryPrompt(userId, typeof raw.projectId === 'string' ? raw.projectId : undefined).catch(() => '') : ''
         const result = streamText({
           model: providerModel,
-          system: MOTION_SLIDES_ART_DIRECTION_PROMPT,
+          system: MOTION_SLIDES_ART_DIRECTION_PROMPT + designMemory,
           messages: modelMessages,
-          tools: agentToolSchemas,
+          tools: session?.user?.id ? { ...agentToolSchemas, ...serverMediaTools(request, userHasOpenAIKey ? openaiApiKey : undefined) } : agentToolSchemas,
           // Clarification and dependent mutations must occupy separate tool steps.
           providerOptions: {
             openai: { parallelToolCalls: false },

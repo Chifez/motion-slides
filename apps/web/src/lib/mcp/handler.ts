@@ -132,7 +132,7 @@ export async function handleMcpPost(request: Request): Promise<Response> {
       requiredScope = requiredScopeForToolCall(name, args)
       const context = await verifyMcpBearer(request, requiredScope, projectId)
       try {
-        const result = enrichProjectLinks(request, name, args, await callMcpTool(context, name, args))
+        const result = enrichProjectLinks(request, name, args, await callMcpTool(context, name, args, request))
         const response: Record<string, unknown> = {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
           isError: false,

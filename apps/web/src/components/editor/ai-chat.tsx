@@ -5,10 +5,12 @@ import { ArrowDown, XCircle } from 'lucide-react'
 import { useChat } from '@ai-sdk/react'
 import { lastAssistantMessageIsCompleteWithToolCalls } from 'ai'
 import { motion, AnimatePresence } from 'framer-motion'
+import { useQuery } from '@tanstack/react-query'
 import { useEditorStore } from '@/store/editor-store'
 import type { AgentToolName } from '@/lib/agent/tools'
 import { executeAgentTool } from '@/lib/agent/execute-in-editor'
 import { AgentChatHeader } from './ai/agent-chat-header'
+import { TasteStudioModal } from './ai/taste-studio-modal'
 import { AgentInput } from './ai/agent-input'
 import { AgentMessage } from './ai/agent-message'
 import { AgentWelcome } from './ai/agent-welcome'
@@ -30,6 +32,16 @@ import {
 
 export function AIChat() {
   const isChatOpen = useEditorStore((s) => s.isChatOpen)
+  const [tasteStudioOpen, setTasteStudioOpen] = useState(false)
+  const { data: pendingTasteSignals = 0, refetch: refetchTasteSignals } = useQuery({
+    queryKey: ['design-memory-signals'], enabled: isChatOpen,
+    queryFn: async () => {
+      const response = await fetch('/api/design/memory')
+      if (!response.ok) return 0
+      const data = await response.json()
+      return Number(data.preferences?.pendingSignals?.length ?? 0)
+    },
+  })
   const setChatOpen = useEditorStore((s) => s.setChatOpen)
   const selectedModel = useEditorStore((s) => s.selectedModel)
   const activeProjectId = useEditorStore((s) => s.activeProjectId)
@@ -50,7 +62,7 @@ export function AIChat() {
   // Thread management state
   const [threads, setThreads] = useState<ChatThread[]>([])
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null)
-  const [transport] = useState(() => createAgentChatTransport(() => useEditorStore.getState().selectedModel))
+  const [transport] = useState(() => createAgentChatTransport(() => useEditorStore.getState().selectedModel, undefined, () => useEditorStore.getState().activeProjectId))
 
   const { messages, setMessages, sendMessage, status, stop, addToolOutput, error } = useChat({
     transport,
@@ -414,6 +426,8 @@ export function AIChat() {
         onNewThread={handleNewThread}
         onDeleteThread={handleDeleteThread}
       />
+      {pendingTasteSignals > 0 && <button onClick={() => setTasteStudioOpen(true)} className="mx-3 mt-2 rounded-md border border-(--ms-border) bg-(--ms-bg-elevated) px-3 py-2 text-left text-xs text-(--ms-text-secondary)">Noticed {pendingTasteSignals} design preference{pendingTasteSignals === 1 ? '' : 's'} in your edits · Review</button>}
+      {tasteStudioOpen && <TasteStudioModal onClose={() => { setTasteStudioOpen(false); void refetchTasteSignals() }} />}
 
       <div className="relative min-h-0 flex-1">
         <div

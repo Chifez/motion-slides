@@ -7,6 +7,7 @@ import { downloadBlob } from '@/lib/export-engine'
 import { SOCIAL_PRESETS, type SocialPreset } from '@/lib/social-export'
 import { ExportProgressToast } from './export-progress-toast'
 import { useIsMobile } from '@/hooks/use-media-query'
+import { recordMaturedPreferenceSignals } from '@/lib/agent/design/preference-signals-client'
 
 const btnBase = "inline-flex items-center gap-1.5 text-xs font-medium px-2 md:px-2.5 py-1.5 rounded-md transition-colors cursor-pointer border border-(--ms-border) bg-(--ms-bg-elevated) text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border)"
 
@@ -74,6 +75,8 @@ export function ExportDropdown({ isMobile }: { isMobile?: boolean }) {
 
   const handleExportFormat = useCallback(async (format: 'mp4' | 'webm' | 'gif' | 'pdf') => {
     setOpen(false)
+    const project = useEditorStore.getState().activeProject()
+    if (project) void recordMaturedPreferenceSignals(project).catch(() => {})
     await startExport(format, (p) => setProgress(p))
     setTimeout(() => setProgress(null), 5000)
   }, [])

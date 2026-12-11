@@ -29,6 +29,13 @@ import { Route as ApiUploadAudioRouteImport } from './routes/api/upload/audio'
 import { Route as ApiOauthTokenRouteImport } from './routes/api/oauth/token'
 import { Route as ApiOauthRevokeRouteImport } from './routes/api/oauth/revoke'
 import { Route as ApiOauthRegisterRouteImport } from './routes/api/oauth/register'
+import { Route as ApiMediaStockSearchRouteImport } from './routes/api/media/stock-search'
+import { Route as ApiMediaStockImportRouteImport } from './routes/api/media/stock-import'
+import { Route as ApiDesignVisualReviewRouteImport } from './routes/api/design/visual-review'
+import { Route as ApiDesignSignalsRouteImport } from './routes/api/design/signals'
+import { Route as ApiDesignMemoryRouteImport } from './routes/api/design/memory'
+import { Route as ApiDesignExtractTasteRouteImport } from './routes/api/design/extract-taste'
+import { Route as ApiDesignBrandKitsRouteImport } from './routes/api/design/brand-kits'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 import { Route as DotwellKnownOauthProtectedResourceApiMcpRouteImport } from './routes/[.]well-known.oauth-protected-resource_.api.mcp'
 
@@ -134,6 +141,41 @@ const ApiOauthRegisterRoute = ApiOauthRegisterRouteImport.update({
   path: '/api/oauth/register',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMediaStockSearchRoute = ApiMediaStockSearchRouteImport.update({
+  id: '/api/media/stock-search',
+  path: '/api/media/stock-search',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMediaStockImportRoute = ApiMediaStockImportRouteImport.update({
+  id: '/api/media/stock-import',
+  path: '/api/media/stock-import',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDesignVisualReviewRoute = ApiDesignVisualReviewRouteImport.update({
+  id: '/api/design/visual-review',
+  path: '/api/design/visual-review',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDesignSignalsRoute = ApiDesignSignalsRouteImport.update({
+  id: '/api/design/signals',
+  path: '/api/design/signals',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDesignMemoryRoute = ApiDesignMemoryRouteImport.update({
+  id: '/api/design/memory',
+  path: '/api/design/memory',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDesignExtractTasteRoute = ApiDesignExtractTasteRouteImport.update({
+  id: '/api/design/extract-taste',
+  path: '/api/design/extract-taste',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDesignBrandKitsRoute = ApiDesignBrandKitsRouteImport.update({
+  id: '/api/design/brand-kits',
+  path: '/api/design/brand-kits',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -162,6 +204,13 @@ export interface FileRoutesByFullPath {
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/reset-password/': typeof ResetPasswordIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/design/brand-kits': typeof ApiDesignBrandKitsRoute
+  '/api/design/extract-taste': typeof ApiDesignExtractTasteRoute
+  '/api/design/memory': typeof ApiDesignMemoryRoute
+  '/api/design/signals': typeof ApiDesignSignalsRoute
+  '/api/design/visual-review': typeof ApiDesignVisualReviewRoute
+  '/api/media/stock-import': typeof ApiMediaStockImportRoute
+  '/api/media/stock-search': typeof ApiMediaStockSearchRoute
   '/api/oauth/register': typeof ApiOauthRegisterRoute
   '/api/oauth/revoke': typeof ApiOauthRevokeRoute
   '/api/oauth/token': typeof ApiOauthTokenRoute
@@ -186,6 +235,13 @@ export interface FileRoutesByTo {
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/reset-password': typeof ResetPasswordIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/design/brand-kits': typeof ApiDesignBrandKitsRoute
+  '/api/design/extract-taste': typeof ApiDesignExtractTasteRoute
+  '/api/design/memory': typeof ApiDesignMemoryRoute
+  '/api/design/signals': typeof ApiDesignSignalsRoute
+  '/api/design/visual-review': typeof ApiDesignVisualReviewRoute
+  '/api/media/stock-import': typeof ApiMediaStockImportRoute
+  '/api/media/stock-search': typeof ApiMediaStockSearchRoute
   '/api/oauth/register': typeof ApiOauthRegisterRoute
   '/api/oauth/revoke': typeof ApiOauthRevokeRoute
   '/api/oauth/token': typeof ApiOauthTokenRoute
@@ -211,6 +267,13 @@ export interface FileRoutesById {
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/reset-password/': typeof ResetPasswordIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/design/brand-kits': typeof ApiDesignBrandKitsRoute
+  '/api/design/extract-taste': typeof ApiDesignExtractTasteRoute
+  '/api/design/memory': typeof ApiDesignMemoryRoute
+  '/api/design/signals': typeof ApiDesignSignalsRoute
+  '/api/design/visual-review': typeof ApiDesignVisualReviewRoute
+  '/api/media/stock-import': typeof ApiMediaStockImportRoute
+  '/api/media/stock-search': typeof ApiMediaStockSearchRoute
   '/api/oauth/register': typeof ApiOauthRegisterRoute
   '/api/oauth/revoke': typeof ApiOauthRevokeRoute
   '/api/oauth/token': typeof ApiOauthTokenRoute
@@ -237,6 +300,13 @@ export interface FileRouteTypes {
     | '/reset-password/$token'
     | '/reset-password/'
     | '/api/auth/$'
+    | '/api/design/brand-kits'
+    | '/api/design/extract-taste'
+    | '/api/design/memory'
+    | '/api/design/signals'
+    | '/api/design/visual-review'
+    | '/api/media/stock-import'
+    | '/api/media/stock-search'
     | '/api/oauth/register'
     | '/api/oauth/revoke'
     | '/api/oauth/token'
@@ -261,6 +331,13 @@ export interface FileRouteTypes {
     | '/reset-password/$token'
     | '/reset-password'
     | '/api/auth/$'
+    | '/api/design/brand-kits'
+    | '/api/design/extract-taste'
+    | '/api/design/memory'
+    | '/api/design/signals'
+    | '/api/design/visual-review'
+    | '/api/media/stock-import'
+    | '/api/media/stock-search'
     | '/api/oauth/register'
     | '/api/oauth/revoke'
     | '/api/oauth/token'
@@ -285,6 +362,13 @@ export interface FileRouteTypes {
     | '/reset-password/$token'
     | '/reset-password/'
     | '/api/auth/$'
+    | '/api/design/brand-kits'
+    | '/api/design/extract-taste'
+    | '/api/design/memory'
+    | '/api/design/signals'
+    | '/api/design/visual-review'
+    | '/api/media/stock-import'
+    | '/api/media/stock-search'
     | '/api/oauth/register'
     | '/api/oauth/revoke'
     | '/api/oauth/token'
@@ -310,6 +394,13 @@ export interface RootRouteChildren {
   ResetPasswordTokenRoute: typeof ResetPasswordTokenRoute
   ResetPasswordIndexRoute: typeof ResetPasswordIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiDesignBrandKitsRoute: typeof ApiDesignBrandKitsRoute
+  ApiDesignExtractTasteRoute: typeof ApiDesignExtractTasteRoute
+  ApiDesignMemoryRoute: typeof ApiDesignMemoryRoute
+  ApiDesignSignalsRoute: typeof ApiDesignSignalsRoute
+  ApiDesignVisualReviewRoute: typeof ApiDesignVisualReviewRoute
+  ApiMediaStockImportRoute: typeof ApiMediaStockImportRoute
+  ApiMediaStockSearchRoute: typeof ApiMediaStockSearchRoute
   ApiOauthRegisterRoute: typeof ApiOauthRegisterRoute
   ApiOauthRevokeRoute: typeof ApiOauthRevokeRoute
   ApiOauthTokenRoute: typeof ApiOauthTokenRoute
@@ -461,6 +552,55 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiOauthRegisterRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/media/stock-search': {
+      id: '/api/media/stock-search'
+      path: '/api/media/stock-search'
+      fullPath: '/api/media/stock-search'
+      preLoaderRoute: typeof ApiMediaStockSearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/media/stock-import': {
+      id: '/api/media/stock-import'
+      path: '/api/media/stock-import'
+      fullPath: '/api/media/stock-import'
+      preLoaderRoute: typeof ApiMediaStockImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/design/visual-review': {
+      id: '/api/design/visual-review'
+      path: '/api/design/visual-review'
+      fullPath: '/api/design/visual-review'
+      preLoaderRoute: typeof ApiDesignVisualReviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/design/signals': {
+      id: '/api/design/signals'
+      path: '/api/design/signals'
+      fullPath: '/api/design/signals'
+      preLoaderRoute: typeof ApiDesignSignalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/design/memory': {
+      id: '/api/design/memory'
+      path: '/api/design/memory'
+      fullPath: '/api/design/memory'
+      preLoaderRoute: typeof ApiDesignMemoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/design/extract-taste': {
+      id: '/api/design/extract-taste'
+      path: '/api/design/extract-taste'
+      fullPath: '/api/design/extract-taste'
+      preLoaderRoute: typeof ApiDesignExtractTasteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/design/brand-kits': {
+      id: '/api/design/brand-kits'
+      path: '/api/design/brand-kits'
+      fullPath: '/api/design/brand-kits'
+      preLoaderRoute: typeof ApiDesignBrandKitsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -496,6 +636,13 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordTokenRoute: ResetPasswordTokenRoute,
   ResetPasswordIndexRoute: ResetPasswordIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiDesignBrandKitsRoute: ApiDesignBrandKitsRoute,
+  ApiDesignExtractTasteRoute: ApiDesignExtractTasteRoute,
+  ApiDesignMemoryRoute: ApiDesignMemoryRoute,
+  ApiDesignSignalsRoute: ApiDesignSignalsRoute,
+  ApiDesignVisualReviewRoute: ApiDesignVisualReviewRoute,
+  ApiMediaStockImportRoute: ApiMediaStockImportRoute,
+  ApiMediaStockSearchRoute: ApiMediaStockSearchRoute,
   ApiOauthRegisterRoute: ApiOauthRegisterRoute,
   ApiOauthRevokeRoute: ApiOauthRevokeRoute,
   ApiOauthTokenRoute: ApiOauthTokenRoute,

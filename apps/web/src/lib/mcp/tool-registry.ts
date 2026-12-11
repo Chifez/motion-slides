@@ -5,8 +5,14 @@ import { hasRequiredScope, PatAuthError, type PatScope, type VerifiedPatContext 
 import { applyExternalAgentOperations, type ExternalOperation } from '@/lib/agent/server-runner'
 import { agentToolSchemas, type AgentToolName } from '@/lib/agent/tools'
 import { db, withDbRetry } from '@/lib/db'
-import { projectCommits, projects } from '@/lib/db/schema'
+import { projectCommits, projects, brandKits, tasteProfiles, userDesignPreferences } from '@/lib/db/schema'
 import { uuid } from '@/lib/uuid'
+import { SearchVisualAssetsSchema, ImportVisualAssetSchema } from '@/lib/media/agent-tools'
+import { searchStockImages, importStockImage } from '@/lib/media/stock-images'
+import { getDesignMemoryPrompt } from '@/lib/agent/design/design-memory'
+import { TasteProfileSchema } from '@/lib/agent/design/taste-extractor'
+import { inferDesignGenre } from '@/lib/agent/design/preference-signals'
+import { contrastRatio } from '@/lib/agent/design/brand-compiler'
 
 const readOnlyContextSchema = z.object({
   projectId: z.string(),
@@ -36,11 +42,39 @@ const readOnlyTools = new Set<AgentToolName>([
   'exportPresentation',
 ])
 
+async function resolveBrandArgs(name: string, args: Record<string, unknown>, userId: string, projectId?: string): Promise<Record<string, unknown>> {
+  const target = name === 'composeDeck' ? args.brief as Record<string, unknown> | undefined : name === 'updateDesignSystem' ? args : undefined
+  const id = target?.brandKitId
+  if (name === 'composeDeck' && target && !target.brandKit && !id && target.useTasteProfile !== false) {
+    try {
+      const prefs = await db.query.userDesignPreferences.findFirst({ where: eq(userDesignPreferences.userId, userId) })
+      const profileId = (projectId && prefs?.projectProfiles?.[projectId]) || prefs?.defaultProfileId
+      const saved = profileId ? await db.query.tasteProfiles.findFirst({ where: and(eq(tasteProfiles.id, profileId), eq(tasteProfiles.ownerId, userId)) }) : null
+      const parsed = saved ? TasteProfileSchema.safeParse(saved.profileJson) : null
+      if (parsed?.success) {
+        const profile = parsed.data
+        const genre = inferDesignGenre(`${target.audience ?? ''} ${target.purpose ?? ''}`)
+        if (profile.applicableGenres.includes(genre as typeof profile.applicableGenres[number]) || profile.applicableGenres.includes('general')) {
+          const palette = profile.tokens
+          return { ...args, brief: { ...target, brandKit: { name: profile.name, primaryHex: palette.accent, secondaryHex: palette.secondary, canvasHex: palette.canvas, mode: contrastRatio('#FFFFFF', palette.canvas) > contrastRatio('#000000', palette.canvas) ? 'dark' : 'light', headingFont: palette.headingFont, bodyFont: palette.bodyFont } } }
+        }
+      }
+    } catch { /* Design memory is optional until its migration has been applied. */ }
+  }
+  if (typeof id !== 'string' || target?.brandKit) return args
+  const kit = await db.query.brandKits.findFirst({ where: and(eq(brandKits.id, id), eq(brandKits.ownerId, userId)) })
+  if (!kit) throw new Error('Saved brand kit not found.')
+  const brandKit = { name: kit.name, primaryHex: kit.primaryHex, secondaryHex: kit.secondaryHex ?? undefined, canvasHex: kit.canvasHex ?? undefined, mode: kit.mode, headingFont: kit.headingFont, bodyFont: kit.bodyFont, logoAssetId: kit.logoAssetId ?? undefined }
+  return name === 'composeDeck' ? { ...args, brief: { ...target, brandKit } } : { ...args, brandKit }
+}
+
 export function isReadOnlyAgentTool(name: AgentToolName, args: Record<string, unknown>): boolean {
   return readOnlyTools.has(name) || (name === 'auditPresentationQuality' && args.autoFix !== true)
 }
 
 export function requiredScopeForToolCall(name: string, args: Record<string, unknown>): PatScope {
+  if (name === 'searchVisualAssets') return 'read'
+  if (name === 'importVisualAsset') return 'write'
   if (name === 'list_projects') return 'read'
   if (name === 'create_project') return 'write'
   if (name === 'batch_operations') {
@@ -90,6 +124,8 @@ export function listMcpTools() {
       description: 'Apply several MotionSlides tools atomically, with optimistic revision safety and a final quality audit.',
       inputSchema: jsonSchema(batchOperationsSchema),
     },
+    { name: 'searchVisualAssets', description: 'Search Pexels or the first-party editorial library for visual assets.', inputSchema: jsonSchema(SearchVisualAssetsSchema) },
+    { name: 'importVisualAsset', description: 'Import one selected visual asset into MotionSlides storage for use in editable slides.', inputSchema: jsonSchema(ImportVisualAssetSchema) },
   ]
 
   for (const [name, definition] of Object.entries(agentToolSchemas)) {
@@ -169,22 +205,31 @@ async function createProject(context: VerifiedPatContext, args: Record<string, u
   return { id: projectId, name: parsed.name, revision: 1, headCommitId: commitId }
 }
 
-export async function callMcpTool(context: VerifiedPatContext, name: string, args: Record<string, unknown>) {
+export async function callMcpTool(context: VerifiedPatContext, name: string, args: Record<string, unknown>, request?: Request) {
+  if (name === 'searchVisualAssets') {
+    const input = SearchVisualAssetsSchema.parse(args)
+    return { candidates: await searchStockImages(input.query, input.orientation, input.direction) }
+  }
+  if (name === 'importVisualAsset') {
+    if (!hasRequiredScope(context.scopes, 'write')) throw new PatAuthError('PAT_FORBIDDEN', 403, 'This token does not grant asset import access.')
+    const input = ImportVisualAssetSchema.parse(args)
+    return importStockImage(input.assetRef, request)
+  }
   if (name === 'list_projects') return listProjects(context)
   if (name === 'create_project') return createProject(context, args)
 
   if (name === 'batch_operations') {
     const parsed = batchOperationsSchema.parse(args)
     const mode = chooseDeliveryMode(context, parsed.deliveryMode)
-    const operations: ExternalOperation[] = parsed.operations.map(operation => {
+    const operations: ExternalOperation[] = await Promise.all(parsed.operations.map(async operation => {
       if (!(operation.tool in agentToolSchemas) || operation.tool === 'startPresentationMode') {
         throw new Error(`Unknown or browser-only tool: ${operation.tool}`)
       }
       const toolName = operation.tool as AgentToolName
       const definition = agentToolSchemas[toolName] as unknown as { inputSchema: z.ZodType }
-      const validatedArgs = definition.inputSchema.parse(operation.args) as Record<string, unknown>
+      const validatedArgs = definition.inputSchema.parse(await resolveBrandArgs(operation.tool, operation.args, context.userId, parsed.projectId)) as Record<string, unknown>
       return { tool: toolName, args: validatedArgs }
-    })
+    }))
     const auditedOperations: ExternalOperation[] = [
       ...operations,
       { tool: 'auditPresentationQuality', args: { autoFix: false } },
@@ -211,10 +256,10 @@ export async function callMcpTool(context: VerifiedPatContext, name: string, arg
   const { projectId, activeSlideIndex, expectedRevision, deliveryMode, commitMessage, ...toolArgs } = args
   if (typeof projectId !== 'string') throw new Error('projectId is required.')
   const definition = agentToolSchemas[name as AgentToolName] as unknown as { inputSchema: z.ZodType }
-  const validatedArgs = definition.inputSchema.parse(toolArgs) as Record<string, unknown>
+  const validatedArgs = definition.inputSchema.parse(await resolveBrandArgs(name, toolArgs, context.userId, projectId)) as Record<string, unknown>
   const readOnly = isReadOnlyAgentTool(name as AgentToolName, validatedArgs)
   const mode = readOnly ? 'propose' : chooseDeliveryMode(context, deliveryMode)
-  return applyExternalAgentOperations({
+  const result = await applyExternalAgentOperations({
     projectId,
     userId: context.userId,
     actorName: `Agent (${context.keyName})`,
@@ -224,4 +269,5 @@ export async function callMcpTool(context: VerifiedPatContext, name: string, arg
     commitMessage: typeof commitMessage === 'string' ? commitMessage : undefined,
     activeSlideIndex: typeof activeSlideIndex === 'number' ? activeSlideIndex : undefined,
   })
+  return name === 'getDesignGuidance' ? { ...result, designMemory: await getDesignMemoryPrompt(context.userId, projectId).catch(() => '') } : result
 }
