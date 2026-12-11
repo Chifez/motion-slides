@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Settings, X, Sun, Moon } from 'lucide-react'
+import { Settings, X, Sun, Moon, Palette, SlidersHorizontal } from 'lucide-react'
 import { useEditorStore } from '@/store/editor-store'
 import { useClickOutside } from '@/hooks/use-click-outside'
 import {
@@ -15,7 +15,15 @@ const btnBase = "inline-flex items-center gap-1.5 text-xs font-medium px-2 md:px
 const labelCls = "text-[10px] text-(--ms-text-muted) uppercase tracking-wider block mb-1"
 const selectCls = "w-full bg-(--ms-bg-base) border border-(--ms-border) rounded-md px-2 py-1 text-[11px] text-(--ms-text-primary) focus:outline-none"
 
-export function SettingsDropdown({ isMobile }: { isMobile?: boolean }) {
+export function SettingsDropdown({
+  isMobile,
+  onOpenBrandKits,
+  onOpenTasteStudio,
+}: {
+  isMobile?: boolean
+  onOpenBrandKits?: () => void
+  onOpenTasteStudio?: () => void
+}) {
   const playbackSettings = useEditorStore(s => s.playbackSettings)
   const theme = useEditorStore(s => s.theme)
   const updatePlaybackSettings = useEditorStore(s => s.updatePlaybackSettings)
@@ -202,6 +210,38 @@ export function SettingsDropdown({ isMobile }: { isMobile?: boolean }) {
                 {resolutionsForRatio.map((r) => <option key={r.label} value={r.label}>{r.label} ({r.width}×{r.height})</option>)}
               </select>
             </div>
+
+            {(onOpenBrandKits || onOpenTasteStudio) && (
+              <div className="border-t border-(--ms-border) pt-3 space-y-1.5">
+                <span className={labelCls}>Design System & AI</span>
+                {onOpenBrandKits && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false)
+                      onOpenBrandKits()
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-md border border-(--ms-border) bg-(--ms-bg-base) px-2.5 py-1.5 text-left text-[11px] text-(--ms-text-primary) transition-colors hover:bg-(--ms-border) active:scale-[0.98]"
+                  >
+                    <Palette size={12} className="text-(--ms-text-muted)" />
+                    <span>Brand Kits…</span>
+                  </button>
+                )}
+                {onOpenTasteStudio && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false)
+                      onOpenTasteStudio()
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-md border border-(--ms-border) bg-(--ms-bg-base) px-2.5 py-1.5 text-left text-[11px] text-(--ms-text-primary) transition-colors hover:bg-(--ms-border) active:scale-[0.98]"
+                  >
+                    <SlidersHorizontal size={12} className="text-(--ms-text-muted)" />
+                    <span>AI Taste & Memory…</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

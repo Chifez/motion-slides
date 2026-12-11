@@ -1,5 +1,5 @@
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ArrowLeft, Play, PenSquare, GitBranch, Film, Sparkles, MoreVertical, Settings, Download, Users, WifiOff, ChevronDown, Search, X, Plus, Loader2, Check } from 'lucide-react'
+import { ArrowLeft, Play, PenSquare, GitBranch, Film, Sparkles, MoreVertical, Settings, Download, Users, WifiOff, ChevronDown, Search, X, Plus, Loader2, Check, Palette, SlidersHorizontal } from 'lucide-react'
 import { useEffect, useState, useRef } from 'react'
 import { useEditorStore } from '@/store/editor-store'
 import { SettingsDropdown } from './toolbar/settings-dropdown'
@@ -413,8 +413,26 @@ export function EditorToolbar({ projectId }: Props) {
                     )}
 
                     <div className="space-y-0.5">
-                      {mode === 'edit' && <button onClick={() => { setMobileMoreOpen(false); setBrandKitOpen(true) }} className="w-full h-10 px-3 text-left text-sm text-(--ms-text-secondary)">Brand kits</button>}
-                      {mode === 'edit' && <button onClick={() => { setMobileMoreOpen(false); setTasteStudioOpen(true) }} className="w-full h-10 px-3 text-left text-sm text-(--ms-text-secondary)">Taste & Brand Memory</button>}
+                      {mode === 'edit' && (
+                        <button
+                          type="button"
+                          onClick={() => { setMobileMoreOpen(false); setBrandKitOpen(true) }}
+                          className="w-full h-10 flex items-center gap-2.5 px-3 rounded-lg hover:bg-(--ms-border) transition-colors text-left text-sm text-(--ms-text-secondary) border-none bg-transparent cursor-pointer"
+                        >
+                          <Palette size={16} className="text-(--ms-text-muted)" />
+                          <span>Brand Kits</span>
+                        </button>
+                      )}
+                      {mode === 'edit' && (
+                        <button
+                          type="button"
+                          onClick={() => { setMobileMoreOpen(false); setTasteStudioOpen(true) }}
+                          className="w-full h-10 flex items-center gap-2.5 px-3 rounded-lg hover:bg-(--ms-border) transition-colors text-left text-sm text-(--ms-text-secondary) border-none bg-transparent cursor-pointer"
+                        >
+                          <SlidersHorizontal size={16} className="text-(--ms-text-muted)" />
+                          <span>AI Taste & Memory</span>
+                        </button>
+                      )}
                       <div className="relative h-10 w-full flex items-center gap-2.5 px-3 rounded-lg hover:bg-(--ms-border) transition-colors">
                         <Settings size={16} className="text-(--ms-text-muted)" />
                         <span className="text-sm text-(--ms-text-secondary)">Settings</span>
@@ -468,8 +486,6 @@ export function EditorToolbar({ projectId }: Props) {
           </div>
         ) : (
           <div className="flex items-center gap-1.5 md:gap-2">
-            {mode === 'edit' && <button onClick={() => setBrandKitOpen(true)} className="rounded-md border border-(--ms-border) px-3 py-1.5 text-xs text-(--ms-text-secondary) hover:text-(--ms-text-primary)">Brand kit</button>}
-            {mode === 'edit' && <button onClick={() => setTasteStudioOpen(true)} className="rounded-md border border-(--ms-border) px-3 py-1.5 text-xs text-(--ms-text-secondary) hover:text-(--ms-text-primary)">Taste</button>}
             {/*
               Copilot toggle. Deliberately a sibling of Share / Export (same height, border,
               and neutral ink) rather than a tinted call-to-action: the agent is a tool in the
@@ -508,7 +524,10 @@ export function EditorToolbar({ projectId }: Props) {
             {/* Deck Health / Critic Score Badge */}
             <DeckScoreBadge />
 
-            <SettingsDropdown />
+            <SettingsDropdown
+              onOpenBrandKits={mode === 'edit' ? () => setBrandKitOpen(true) : undefined}
+              onOpenTasteStudio={mode === 'edit' ? () => setTasteStudioOpen(true) : undefined}
+            />
             <ExportDropdown />
             {canShare && <ShareMenu project={project} />}
             <ThemeToggle />

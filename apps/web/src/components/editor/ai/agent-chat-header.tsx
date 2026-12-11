@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { X, Plus, Check, Trash2, ChevronDown } from 'lucide-react'
+import { X, Plus, Check, Trash2, ChevronDown, SlidersHorizontal } from 'lucide-react'
 import type { ChatThread } from '@/store/chat-history-store'
 
 /**
@@ -17,6 +17,8 @@ interface Props {
   onSelectThread: (threadId: string) => void
   onNewThread: () => void
   onDeleteThread: (threadId: string) => void
+  onOpenTasteStudio?: () => void
+  pendingTasteSignals?: number
 }
 
 function formatRelativeTime(timestamp: number): string {
@@ -39,6 +41,8 @@ export function AgentChatHeader({
   onSelectThread,
   onNewThread,
   onDeleteThread,
+  onOpenTasteStudio,
+  pendingTasteSignals = 0,
 }: Props) {
   const [showThreadMenu, setShowThreadMenu] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -137,6 +141,20 @@ export function AgentChatHeader({
       </div>
 
       <div className="flex shrink-0 items-center">
+        {onOpenTasteStudio && (
+          <button
+            type="button"
+            onClick={onOpenTasteStudio}
+            className={`relative ${ICON_BUTTON}`}
+            title="AI Taste & Memory"
+            aria-label="AI Taste & Memory"
+          >
+            <SlidersHorizontal size={14} />
+            {pendingTasteSignals > 0 && (
+              <span className="absolute top-1 right-1 size-1.5 rounded-full bg-(--ms-accent)" />
+            )}
+          </button>
+        )}
         <button type="button" onClick={onNewThread} className={ICON_BUTTON} title="New conversation" aria-label="New conversation">
           <Plus size={15} />
         </button>

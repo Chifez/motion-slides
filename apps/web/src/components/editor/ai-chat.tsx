@@ -32,9 +32,11 @@ import {
 
 export function AIChat() {
   const isChatOpen = useEditorStore((s) => s.isChatOpen)
+  const user = useEditorStore((s) => s.user)
   const [tasteStudioOpen, setTasteStudioOpen] = useState(false)
   const { data: pendingTasteSignals = 0, refetch: refetchTasteSignals } = useQuery({
-    queryKey: ['design-memory-signals'], enabled: isChatOpen,
+    queryKey: ['design-memory-signals', user?.id ?? 'guest'],
+    enabled: isChatOpen && Boolean(user),
     queryFn: async () => {
       const response = await fetch('/api/design/memory')
       if (!response.ok) return 0
@@ -425,6 +427,8 @@ export function AIChat() {
         onSelectThread={handleSelectThread}
         onNewThread={handleNewThread}
         onDeleteThread={handleDeleteThread}
+        onOpenTasteStudio={() => setTasteStudioOpen(true)}
+        pendingTasteSignals={pendingTasteSignals}
       />
       {pendingTasteSignals > 0 && <button onClick={() => setTasteStudioOpen(true)} className="mx-3 mt-2 rounded-md border border-(--ms-border) bg-(--ms-bg-elevated) px-3 py-2 text-left text-xs text-(--ms-text-secondary)">Noticed {pendingTasteSignals} design preference{pendingTasteSignals === 1 ? '' : 's'} in your edits · Review</button>}
       {tasteStudioOpen && <TasteStudioModal onClose={() => { setTasteStudioOpen(false); void refetchTasteSignals() }} />}

@@ -2,7 +2,10 @@ import { memo, useState } from 'react'
 import { useEditorStore } from '@/store/editor-store'
 import { AudioRecorder } from '../audio/audio-recorder'
 import { AudioTimelineEditor } from '../audio/audio-timeline-editor'
-import { Music, Presentation, CheckSquare, Square, Palette } from 'lucide-react'
+import { Music, Presentation, CheckSquare, Square, Palette, Sparkles } from 'lucide-react'
+import { DESIGN_DIRECTIONS, DESIGN_DIRECTION_IDS, type DesignDirectionId } from '@/lib/agent/design/directions'
+import { executeAgentTool } from '@/lib/agent/execute-in-editor'
+import { BrandKitModal } from '../brand-kit-modal'
 
 const sectionCls = "px-3 py-3 border-b border-(--ms-border)"
 
@@ -24,8 +27,20 @@ export const EmptyInspector = memo(function EmptyInspector() {
   const playbackSettings = useEditorStore(s => s.playbackSettings)
   const updatePlaybackSettings = useEditorStore(s => s.updatePlaybackSettings)
   const [customImageUrl, setCustomImageUrl] = useState('')
+  const [brandKitOpen, setBrandKitOpen] = useState(false)
+  const [applyingDirection, setApplyingDirection] = useState<DesignDirectionId | null>(null)
 
   const slideBg = slide?.background || '#0a0a0a'
+  const activeDirection = slide?.design?.direction
+
+  async function handleSelectDirection(direction: DesignDirectionId) {
+    setApplyingDirection(direction)
+    try {
+      await executeAgentTool('updateDesignSystem', { direction })
+    } finally {
+      setApplyingDirection(null)
+    }
+  }
 
   const handleSlideAudioChange = (newAudio: any) => {
     updateSlide({ audio: newAudio })
@@ -57,6 +72,7 @@ export const EmptyInspector = memo(function EmptyInspector() {
 
   return (
     <div className="flex-1 overflow-y-auto custom-scrollbar">
+      {brandKitOpen && <BrandKitModal onClose={() => setBrandKitOpen(false)} />}
       <div className={sectionCls}>
         <span className="text-[10px] font-semibold uppercase tracking-widest text-(--ms-text-muted) mb-1.5 block">
           Presentation Details
@@ -78,6 +94,59 @@ export const EmptyInspector = memo(function EmptyInspector() {
             className="w-full bg-(--ms-bg-base)/50 border border-(--ms-border) rounded px-2.5 py-1.5 text-xs text-(--ms-text-primary) focus:outline-none focus:border-(--ms-accent) transition"
             placeholder="Slide Name"
           />
+        </div>
+      )}
+
+      {slide && (
+        <div className={sectionCls}>
+          <div className="flex items-center justify-between mb-2.5">
+            <div className="flex items-center gap-1.5">
+              <Sparkles size={13} className="text-(--ms-text-muted)" />
+              <span className="text-[10px] text-(--ms-text-muted) uppercase tracking-wider font-semibold">
+                Deck Style & Brand
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 mb-2.5">
+            {DESIGN_DIRECTION_IDS.map((dirId) => {
+              const dir = DESIGN_DIRECTIONS[dirId]
+              const isSelected = activeDirection === dirId
+              const isApplying = applyingDirection === dirId
+              return (
+                <button
+                  key={dirId}
+                  type="button"
+                  disabled={Boolean(applyingDirection)}
+                  onClick={() => void handleSelectDirection(dirId)}
+                  className={`flex items-center gap-2 rounded-md border px-2 py-1.5 text-left text-[11px] transition-colors cursor-pointer active:scale-[0.98] disabled:opacity-60 ${
+                    isSelected
+                      ? 'border-blue-500 bg-blue-500/10 text-(--ms-text-primary)'
+                      : 'border-(--ms-border) bg-(--ms-bg-base)/45 text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-bg-base)'
+                  }`}
+                  title={dir.suitableFor}
+                >
+                  <span className="flex shrink-0 items-center -space-x-1">
+                    <span className="size-2.5 rounded-full border border-black/20" style={{ background: dir.canvas }} />
+                    <span className="size-2.5 rounded-full border border-black/20" style={{ background: dir.surface }} />
+                    <span className="size-2.5 rounded-full border border-black/20" style={{ background: dir.accent }} />
+                  </span>
+                  <span className="truncate capitalize font-medium">
+                    {isApplying ? 'Applying…' : dirId}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setBrandKitOpen(true)}
+            className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-(--ms-border) bg-(--ms-bg-base)/50 py-1.5 text-[11px] font-medium text-(--ms-text-secondary) transition-colors hover:bg-(--ms-bg-base) hover:text-(--ms-text-primary) active:scale-[0.98]"
+          >
+            <Palette size={12} />
+            <span>Custom Brand Kits…</span>
+          </button>
         </div>
       )}
 

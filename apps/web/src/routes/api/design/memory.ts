@@ -6,7 +6,16 @@ import { db } from '@/lib/db'
 import { tasteProfiles, userDesignPreferences, projects } from '@/lib/db/schema'
 import { TasteProfileSchema } from '@/lib/agent/design/taste-extractor'
 
-const Update = z.object({ defaultProfileId: z.string().uuid().nullable().optional(), confirmedRules: z.array(z.string().trim().min(1).max(140)).max(10).optional(), projectId: z.string().uuid().optional(), projectProfileId: z.string().uuid().nullable().optional() })
+const Update = z.object({
+  defaultProfileId: z.string().uuid().nullable().optional(),
+  confirmedRules: z.array(z.string().trim().min(1).max(140)).max(10).optional(),
+  projectId: z.string().uuid().optional(),
+  projectProfileId: z.string().uuid().nullable().optional(),
+  dismissSignal: z.object({
+    genre: z.string().trim().min(1).max(30),
+    rule: z.string().trim().min(1).max(140),
+  }).optional(),
+})
 const EditProfile = z.object({ id: z.string().uuid(), name: z.string().trim().min(1).max(80).optional(), maxWordsPerSlide: z.number().int().min(25).max(85).optional(), cornerStyle: z.enum(['sharp', 'crisp', 'rounded', 'pill']).optional(), whitespaceTarget: z.enum(['airy', 'balanced', 'analytical']).optional() })
 
 export const Route = createFileRoute('/api/design/memory')({ server: { handlers: {
@@ -41,7 +50,12 @@ export const Route = createFileRoute('/api/design/memory')({ server: { handlers:
       else delete projectProfiles[parsed.data.projectId]
     }
     const confirmedRules = parsed.data.confirmedRules ?? current?.confirmedRules ?? []
-    const pendingSignals = (current?.pendingSignals ?? []).filter(signal => !confirmedRules.includes(`${signal.genre}: ${signal.rule}`))
+    const dismiss = parsed.data.dismissSignal
+    const pendingSignals = (current?.pendingSignals ?? []).filter(signal => {
+      if (confirmedRules.includes(`${signal.genre}: ${signal.rule}`)) return false
+      if (dismiss && signal.genre === dismiss.genre && signal.rule === dismiss.rule) return false
+      return true
+    })
     const [preferences] = await db.insert(userDesignPreferences).values({ userId: session.user.id, defaultProfileId, confirmedRules, pendingSignals, projectProfiles, updatedAt: Date.now() })
       .onConflictDoUpdate({ target: userDesignPreferences.userId, set: { defaultProfileId, confirmedRules, pendingSignals, projectProfiles, updatedAt: Date.now() } }).returning()
     if (parsed.data.defaultProfileId !== undefined) {

@@ -51,6 +51,8 @@ export const FONT_FAMILIES = [
   { value: 'Inter', label: 'Inter', category: 'sans-serif' },
   { value: 'Outfit', label: 'Outfit', category: 'sans-serif' },
   { value: 'Playfair Display', label: 'Playfair Display', category: 'serif' },
+  { value: 'Instrument Serif', label: 'Instrument Serif', category: 'serif' },
+  { value: 'Plus Jakarta Sans', label: 'Plus Jakarta Sans', category: 'sans-serif' },
   { value: 'Space Grotesk', label: 'Space Grotesk', category: 'sans-serif' },
   { value: 'JetBrains Mono', label: 'JetBrains Mono', category: 'monospace' },
   { value: 'Georgia', label: 'Georgia', category: 'serif' },
