@@ -16,7 +16,7 @@ import { getStorageDir, getStorageProvider } from './storage.js'
 
 const REDIS_URL = process.env.REDIS_URL || 'redis://127.0.0.1:6379'
 const OUTPUT_DIR = process.env.OUTPUT_DIR || path.join(getStorageDir(), 'exports')
-const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000'
+const FRONTEND_URL = process.env.INTERNAL_FRONTEND_URL || process.env.AUTH_SERVICE_URL || process.env.FRONTEND_URL || 'http://localhost:3000'
 const CHROME_EXECUTABLE = process.env.CHROME_EXECUTABLE
 const MAX_CONCURRENT = parseInt(process.env.MAX_CONCURRENT_EXPORTS ?? '2')
 

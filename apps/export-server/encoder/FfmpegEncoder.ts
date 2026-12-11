@@ -128,9 +128,10 @@ export class FfmpegEncoder {
   }
 
   private async downloadFile(url: string, destPath: string): Promise<void> {
-    const absoluteUrl = url.startsWith('http') 
-      ? url 
-      : `${process.env.FRONTEND_URL || 'http://localhost:3000'}${url}`
+    const baseFrontendUrl = process.env.INTERNAL_FRONTEND_URL || process.env.AUTH_SERVICE_URL || process.env.FRONTEND_URL || 'http://localhost:3000'
+    const absoluteUrl = url.startsWith('http')
+      ? url
+      : `${baseFrontendUrl}${url}`
 
     const res = await fetch(absoluteUrl)
     if (!res.ok) {

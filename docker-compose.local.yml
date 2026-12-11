@@ -12,6 +12,8 @@ x-web-environment: &web-environment
   STORAGE_PROVIDER: local
   STORAGE_DIR: /app/.storage
   VITE_EXPORT_SERVER_URL: http://localhost:3001
+  EXPORT_SERVER_URL: http://export-server:3001
+  EXPORT_INTERNAL_SECRET: ${EXPORT_INTERNAL_SECRET:-local-dev-snapshot-secret}
   VITE_PWA_DEV: "false"
   DEFAULT_TOKEN_QUOTA: "100000"
   # Allows repeatable local agent testing without mutating a user's quota.
@@ -89,7 +91,9 @@ services:
       PORT: "3001"
       REDIS_URL: redis://redis:6379
       FRONTEND_URL: ${MOTION_SLIDES_ORIGIN:-http://localhost:3100}
+      INTERNAL_FRONTEND_URL: http://web:3000
       AUTH_SERVICE_URL: http://web:3000
+      EXPORT_INTERNAL_SECRET: ${EXPORT_INTERNAL_SECRET:-local-dev-snapshot-secret}
       STORAGE_PROVIDER: local
       STORAGE_DIR: /app/.storage
       OUTPUT_DIR: /app/.storage/exports

@@ -35,9 +35,10 @@ import type { ExportProject } from '@motionslides/shared'
 
 const app        = express()
 const PORT       = process.env.PORT ?? 3001
+const INTERNAL_FRONTEND_URL = process.env.INTERNAL_FRONTEND_URL || process.env.AUTH_SERVICE_URL || process.env.FRONTEND_URL || 'http://localhost:3000'
 const OUTPUT_DIR = process.env.OUTPUT_DIR || path.join(getStorageDir(), 'exports')
 const EXPORT_TIMEOUT = parseInt(process.env.EXPORT_TIMEOUT_MS ?? '300000')
-const snapshotPool = new SnapshotPool(process.env.FRONTEND_URL ?? 'http://localhost:3000', process.env.CHROME_EXECUTABLE)
+const snapshotPool = new SnapshotPool(INTERNAL_FRONTEND_URL, process.env.CHROME_EXECUTABLE)
 
 fs.mkdirSync(OUTPUT_DIR, { recursive: true })
 
@@ -97,7 +98,7 @@ async function verifySession(req: express.Request, res: express.Response, next: 
   const cookie = req.headers.cookie
   const authorization = req.headers.authorization
 
-  const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:3000'
+  const frontendUrl = INTERNAL_FRONTEND_URL
 
   try {
     const response = await fetch(`${frontendUrl}/api/auth/get-session`, {
@@ -347,6 +348,7 @@ if (!process.env.ADMIN_USER || !process.env.ADMIN_PASS) {
 app.listen(PORT, () => {
   console.log(`[ExportServer] http://localhost:${PORT}`)
   console.log(`[ExportServer] Frontend: ${process.env.FRONTEND_URL ?? 'http://localhost:3000'}`)
+  console.log(`[ExportServer] Internal: ${INTERNAL_FRONTEND_URL}`)
   console.log(`[ExportServer] Chrome:   ${process.env.CHROME_EXECUTABLE ?? 'default puppeteer'}`)
 })
 
