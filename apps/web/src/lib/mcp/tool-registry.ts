@@ -9,6 +9,7 @@ import { projectCommits, projects, brandKits, tasteProfiles, userDesignPreferenc
 import { uuid } from '@/lib/uuid'
 import { SearchVisualAssetsSchema, ImportVisualAssetSchema } from '@/lib/media/agent-tools'
 import { searchStockImages, importStockImage } from '@/lib/media/stock-images'
+import { resolveToolAccentImages } from '@/lib/media/resolve-accent-images'
 import { getDesignMemoryPrompt } from '@/lib/agent/design/design-memory'
 import { TasteProfileSchema } from '@/lib/agent/design/taste-extractor'
 import { inferDesignGenre } from '@/lib/agent/design/preference-signals'
@@ -227,7 +228,9 @@ export async function callMcpTool(context: VerifiedPatContext, name: string, arg
       }
       const toolName = operation.tool as AgentToolName
       const definition = agentToolSchemas[toolName] as unknown as { inputSchema: z.ZodType }
-      const validatedArgs = definition.inputSchema.parse(await resolveBrandArgs(operation.tool, operation.args, context.userId, parsed.projectId)) as Record<string, unknown>
+      const withBrand = await resolveBrandArgs(operation.tool, operation.args, context.userId, parsed.projectId)
+      const withMedia = await resolveToolAccentImages(toolName, withBrand, request)
+      const validatedArgs = definition.inputSchema.parse(withMedia) as Record<string, unknown>
       return { tool: toolName, args: validatedArgs }
     }))
     const auditedOperations: ExternalOperation[] = [
@@ -256,7 +259,9 @@ export async function callMcpTool(context: VerifiedPatContext, name: string, arg
   const { projectId, activeSlideIndex, expectedRevision, deliveryMode, commitMessage, ...toolArgs } = args
   if (typeof projectId !== 'string') throw new Error('projectId is required.')
   const definition = agentToolSchemas[name as AgentToolName] as unknown as { inputSchema: z.ZodType }
-  const validatedArgs = definition.inputSchema.parse(await resolveBrandArgs(name, toolArgs, context.userId, projectId)) as Record<string, unknown>
+  const withBrand = await resolveBrandArgs(name, toolArgs, context.userId, projectId)
+  const withMedia = await resolveToolAccentImages(name, withBrand, request)
+  const validatedArgs = definition.inputSchema.parse(withMedia) as Record<string, unknown>
   const readOnly = isReadOnlyAgentTool(name as AgentToolName, validatedArgs)
   const mode = readOnly ? 'propose' : chooseDeliveryMode(context, deliveryMode)
   const result = await applyExternalAgentOperations({

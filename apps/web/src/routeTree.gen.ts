@@ -31,6 +31,7 @@ import { Route as ApiOauthRevokeRouteImport } from './routes/api/oauth/revoke'
 import { Route as ApiOauthRegisterRouteImport } from './routes/api/oauth/register'
 import { Route as ApiMediaStockSearchRouteImport } from './routes/api/media/stock-search'
 import { Route as ApiMediaStockImportRouteImport } from './routes/api/media/stock-import'
+import { Route as ApiMediaResolveBatchRouteImport } from './routes/api/media/resolve-batch'
 import { Route as ApiDesignVisualReviewRouteImport } from './routes/api/design/visual-review'
 import { Route as ApiDesignSignalsRouteImport } from './routes/api/design/signals'
 import { Route as ApiDesignMemoryRouteImport } from './routes/api/design/memory'
@@ -151,6 +152,11 @@ const ApiMediaStockImportRoute = ApiMediaStockImportRouteImport.update({
   path: '/api/media/stock-import',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMediaResolveBatchRoute = ApiMediaResolveBatchRouteImport.update({
+  id: '/api/media/resolve-batch',
+  path: '/api/media/resolve-batch',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiDesignVisualReviewRoute = ApiDesignVisualReviewRouteImport.update({
   id: '/api/design/visual-review',
   path: '/api/design/visual-review',
@@ -209,6 +215,7 @@ export interface FileRoutesByFullPath {
   '/api/design/memory': typeof ApiDesignMemoryRoute
   '/api/design/signals': typeof ApiDesignSignalsRoute
   '/api/design/visual-review': typeof ApiDesignVisualReviewRoute
+  '/api/media/resolve-batch': typeof ApiMediaResolveBatchRoute
   '/api/media/stock-import': typeof ApiMediaStockImportRoute
   '/api/media/stock-search': typeof ApiMediaStockSearchRoute
   '/api/oauth/register': typeof ApiOauthRegisterRoute
@@ -240,6 +247,7 @@ export interface FileRoutesByTo {
   '/api/design/memory': typeof ApiDesignMemoryRoute
   '/api/design/signals': typeof ApiDesignSignalsRoute
   '/api/design/visual-review': typeof ApiDesignVisualReviewRoute
+  '/api/media/resolve-batch': typeof ApiMediaResolveBatchRoute
   '/api/media/stock-import': typeof ApiMediaStockImportRoute
   '/api/media/stock-search': typeof ApiMediaStockSearchRoute
   '/api/oauth/register': typeof ApiOauthRegisterRoute
@@ -272,6 +280,7 @@ export interface FileRoutesById {
   '/api/design/memory': typeof ApiDesignMemoryRoute
   '/api/design/signals': typeof ApiDesignSignalsRoute
   '/api/design/visual-review': typeof ApiDesignVisualReviewRoute
+  '/api/media/resolve-batch': typeof ApiMediaResolveBatchRoute
   '/api/media/stock-import': typeof ApiMediaStockImportRoute
   '/api/media/stock-search': typeof ApiMediaStockSearchRoute
   '/api/oauth/register': typeof ApiOauthRegisterRoute
@@ -305,6 +314,7 @@ export interface FileRouteTypes {
     | '/api/design/memory'
     | '/api/design/signals'
     | '/api/design/visual-review'
+    | '/api/media/resolve-batch'
     | '/api/media/stock-import'
     | '/api/media/stock-search'
     | '/api/oauth/register'
@@ -336,6 +346,7 @@ export interface FileRouteTypes {
     | '/api/design/memory'
     | '/api/design/signals'
     | '/api/design/visual-review'
+    | '/api/media/resolve-batch'
     | '/api/media/stock-import'
     | '/api/media/stock-search'
     | '/api/oauth/register'
@@ -367,6 +378,7 @@ export interface FileRouteTypes {
     | '/api/design/memory'
     | '/api/design/signals'
     | '/api/design/visual-review'
+    | '/api/media/resolve-batch'
     | '/api/media/stock-import'
     | '/api/media/stock-search'
     | '/api/oauth/register'
@@ -399,6 +411,7 @@ export interface RootRouteChildren {
   ApiDesignMemoryRoute: typeof ApiDesignMemoryRoute
   ApiDesignSignalsRoute: typeof ApiDesignSignalsRoute
   ApiDesignVisualReviewRoute: typeof ApiDesignVisualReviewRoute
+  ApiMediaResolveBatchRoute: typeof ApiMediaResolveBatchRoute
   ApiMediaStockImportRoute: typeof ApiMediaStockImportRoute
   ApiMediaStockSearchRoute: typeof ApiMediaStockSearchRoute
   ApiOauthRegisterRoute: typeof ApiOauthRegisterRoute
@@ -566,6 +579,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMediaStockImportRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/media/resolve-batch': {
+      id: '/api/media/resolve-batch'
+      path: '/api/media/resolve-batch'
+      fullPath: '/api/media/resolve-batch'
+      preLoaderRoute: typeof ApiMediaResolveBatchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/design/visual-review': {
       id: '/api/design/visual-review'
       path: '/api/design/visual-review'
@@ -641,6 +661,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiDesignMemoryRoute: ApiDesignMemoryRoute,
   ApiDesignSignalsRoute: ApiDesignSignalsRoute,
   ApiDesignVisualReviewRoute: ApiDesignVisualReviewRoute,
+  ApiMediaResolveBatchRoute: ApiMediaResolveBatchRoute,
   ApiMediaStockImportRoute: ApiMediaStockImportRoute,
   ApiMediaStockSearchRoute: ApiMediaStockSearchRoute,
   ApiOauthRegisterRoute: ApiOauthRegisterRoute,
