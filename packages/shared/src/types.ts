@@ -325,6 +325,18 @@ export interface Slide {
     rationale: string
     assumptions: string[]
     source?: string
+    /** Validated composition input retained for bounded visual recomposition. */
+    sourceSpec?: string
+    brandKit?: {
+      name: string
+      primaryHex: string
+      secondaryHex?: string
+      canvasHex?: string
+      mode: 'light' | 'dark'
+      headingFont: 'Inter' | 'Outfit' | 'Playfair Display' | 'Space Grotesk' | 'JetBrains Mono' | 'Instrument Serif' | 'Plus Jakarta Sans'
+      bodyFont: 'Inter' | 'Outfit' | 'Playfair Display' | 'Space Grotesk' | 'JetBrains Mono' | 'Instrument Serif' | 'Plus Jakarta Sans'
+      logoAssetId?: string
+    }
   }
 }
 

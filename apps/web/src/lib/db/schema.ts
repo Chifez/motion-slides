@@ -1,4 +1,6 @@
-import { pgTable, text, timestamp, boolean, jsonb, bigint, doublePrecision } from 'drizzle-orm/pg-core'
+import { pgTable, text, timestamp, boolean, jsonb, bigint, doublePrecision, index } from 'drizzle-orm/pg-core'
+import type { DesignDirection } from '../agent/design/directions'
+import type { PreferenceSignal } from '../agent/design/preference-signals'
 
 // ─────────────────────────────────────────────
 // Authentication Tables (Better-auth)
@@ -78,6 +80,42 @@ export const projects = pgTable('projects', {
   revision:        bigint('revision', { mode: 'number' }).notNull().default(1),
   forkedFromId:    text('forkedFromId'), // Parent project if this is a fork/branch
   headCommitId:    text('headCommitId'), // Active head commit hash
+})
+
+export const brandKits = pgTable('brand_kits', {
+  id: text('id').primaryKey(),
+  ownerId: text('ownerId').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  primaryHex: text('primaryHex').notNull(),
+  secondaryHex: text('secondaryHex'),
+  canvasHex: text('canvasHex'),
+  mode: text('mode').notNull().default('light'),
+  headingFont: text('headingFont').notNull().default('Inter'),
+  bodyFont: text('bodyFont').notNull().default('Inter'),
+  logoAssetId: text('logoAssetId'),
+  tokensJson: jsonb('tokensJson').$type<DesignDirection>().notNull(),
+  createdAt: bigint('createdAt', { mode: 'number' }).notNull(),
+  updatedAt: bigint('updatedAt', { mode: 'number' }).notNull(),
+}, table => [index('brand_kits_owner_idx').on(table.ownerId)])
+
+export const tasteProfiles = pgTable('taste_profiles', {
+  id: text('id').primaryKey(),
+  ownerId: text('ownerId').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  sourceKind: text('sourceKind').notNull(),
+  isDefault: boolean('isDefault').notNull().default(false),
+  profileJson: jsonb('profileJson').$type<Record<string, unknown>>().notNull(),
+  createdAt: bigint('createdAt', { mode: 'number' }).notNull(),
+  updatedAt: bigint('updatedAt', { mode: 'number' }).notNull(),
+}, table => [index('taste_profiles_owner_idx').on(table.ownerId)])
+
+export const userDesignPreferences = pgTable('user_design_preferences', {
+  userId: text('userId').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+  defaultProfileId: text('defaultProfileId').references(() => tasteProfiles.id, { onDelete: 'set null' }),
+  confirmedRules: jsonb('confirmedRules').$type<string[]>().notNull().default([]),
+  pendingSignals: jsonb('pendingSignals').$type<PreferenceSignal[]>().notNull().default([]),
+  projectProfiles: jsonb('projectProfiles').$type<Record<string, string>>().notNull().default({}),
+  updatedAt: bigint('updatedAt', { mode: 'number' }).notNull(),
 })
 
 export type PatScope = 'read' | 'propose' | 'write'
