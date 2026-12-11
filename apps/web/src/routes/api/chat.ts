@@ -218,9 +218,16 @@ export const Route = createFileRoute('/api/chat')({
         // ── Stream the response with registered tools & maxSteps ─────
         const userId = session?.user?.id
         const designMemory = userId ? await getDesignMemoryPrompt(userId, typeof raw.projectId === 'string' ? raw.projectId : undefined).catch(() => '') : ''
+        const requestedMode = raw.mode === 'deck' || raw.mode === 'diagram' ? raw.mode : 'auto'
+        const modeDirective =
+          requestedMode === 'deck'
+            ? '\n\n## Active Intent Mode: Deck\nThe user selected Deck mode. Strongly prefer `composeDeck` combining Gamma-style composable `blocks`, ELK `architecture`, and `multi-metric` layouts to build a cohesive multi-slide presentation.'
+            : requestedMode === 'diagram'
+              ? '\n\n## Active Intent Mode: Diagram\nThe user selected Diagram mode. Strongly prefer `generateDiagram` (for a new topology) or `patchDiagram` (when updating an existing diagram) on the active slide with Eraser-style layered topology rather than replacing the full deck.'
+              : ''
         const result = streamText({
           model: providerModel,
-          system: MOTION_SLIDES_ART_DIRECTION_PROMPT + designMemory,
+          system: MOTION_SLIDES_ART_DIRECTION_PROMPT + designMemory + modeDirective,
           messages: modelMessages,
           tools: session?.user?.id ? { ...agentToolSchemas, ...serverMediaTools(request, userHasOpenAIKey ? openaiApiKey : undefined) } : agentToolSchemas,
           // Clarification and dependent mutations must occupy separate tool steps.

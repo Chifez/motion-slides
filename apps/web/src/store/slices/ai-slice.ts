@@ -7,7 +7,19 @@ export const CHAT_PANEL_MAX_WIDTH = 560
 export const CHAT_PANEL_DEFAULT_WIDTH = 384
 const CHAT_PANEL_WIDTH_KEY = 'ms:copilot-width'
 const CHAT_MODEL_KEY = 'ms:copilot-model'
+const CHAT_COPILOT_MODE_KEY = 'ms:copilot-mode'
 export const DEFAULT_COPILOT_MODEL = 'gpt-4.1'
+
+export type CopilotMode = 'auto' | 'deck' | 'diagram'
+
+function normalizeCopilotMode(mode: string | null | undefined): CopilotMode {
+  if (mode === 'deck' || mode === 'diagram') return mode
+  return 'auto'
+}
+
+function readPersistedCopilotMode(): CopilotMode {
+  return normalizeCopilotMode(getStorageItem(CHAT_COPILOT_MODE_KEY))
+}
 
 function normalizeCopilotModel(model: string): string {
   if (!model.trim()) return DEFAULT_COPILOT_MODEL
@@ -61,6 +73,10 @@ export interface AISlice {
   selectedModel: string
   setSelectedModel: (model: string) => void
 
+  /** Copilot intent routing mode ('auto' | 'deck' | 'diagram') */
+  copilotMode: CopilotMode
+  setCopilotMode: (mode: CopilotMode) => void
+
   /** Currently active chat thread ID */
   activeThreadId: string | null
   setActiveThreadId: (id: string | null) => void
@@ -93,6 +109,13 @@ export const createAISlice: StateCreator<EditorState, [], [], AISlice> = (set, g
     const normalized = normalizeCopilotModel(model)
     setStorageItem(CHAT_MODEL_KEY, normalized)
     set({ selectedModel: normalized })
+  },
+
+  copilotMode: readPersistedCopilotMode(),
+  setCopilotMode: (mode) => {
+    const normalized = normalizeCopilotMode(mode)
+    setStorageItem(CHAT_COPILOT_MODE_KEY, normalized)
+    set({ copilotMode: normalized })
   },
 
   activeThreadId: null,

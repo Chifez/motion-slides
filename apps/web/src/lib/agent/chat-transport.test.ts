@@ -4,19 +4,27 @@ import { createAgentChatTransport } from './chat-transport'
 import { prepareChatMessages } from './chat-messages'
 
 describe('agent request continuity', () => {
-  it('sends the currently selected model on initial requests and automatic follow-ups', async () => {
-    const bodies: Array<{ model: string; messages: UIMessage[] }> = []
+  it('sends the currently selected model and copilot mode on initial requests and automatic follow-ups', async () => {
+    const bodies: Array<{ model: string; mode: string; messages: UIMessage[] }> = []
     const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
       bodies.push(JSON.parse(init!.body as string))
       return new Response('data: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
     })
     let model = 'gpt-4o'
-    const transport = createAgentChatTransport(() => model, fetch)
+    let mode: 'auto' | 'deck' | 'diagram' = 'auto'
+    const transport = createAgentChatTransport(() => model, fetch, undefined, () => mode)
     const options = { chatId: 'thread', trigger: 'submit-message' as const, messageId: undefined, abortSignal: undefined, messages: [] }
     await transport.sendMessages(options)
     model = 'claude-test-model'
+    mode = 'deck'
     await transport.sendMessages(options)
-    expect(bodies.map(body => body.model)).toEqual(['gpt-4o', 'claude-test-model'])
+    mode = 'diagram'
+    await transport.sendMessages(options)
+    expect(bodies.map(body => ({ model: body.model, mode: body.mode }))).toEqual([
+      { model: 'gpt-4o', mode: 'auto' },
+      { model: 'claude-test-model', mode: 'deck' },
+      { model: 'claude-test-model', mode: 'diagram' },
+    ])
   })
 
   it('keeps completed mutation results and the answered brief while excluding interrupted arguments', async () => {

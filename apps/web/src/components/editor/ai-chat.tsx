@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useEffect, useState, useCallback } from 'react'
+import { useRef, useEffect, useState } from 'react'
 import { ArrowDown, XCircle } from 'lucide-react'
 import { useChat } from '@ai-sdk/react'
 import { lastAssistantMessageIsCompleteWithToolCalls } from 'ai'
@@ -12,6 +12,7 @@ import { executeAgentTool } from '@/lib/agent/execute-in-editor'
 import { AgentChatHeader } from './ai/agent-chat-header'
 import { TasteStudioModal } from './ai/taste-studio-modal'
 import { AgentInput } from './ai/agent-input'
+import { DeckOutlineCard } from './ai/deck-outline-card'
 import { AgentMessage } from './ai/agent-message'
 import { AgentWelcome } from './ai/agent-welcome'
 import { AgentThinking } from './ai/agent-thinking'
@@ -65,7 +66,15 @@ export function AIChat() {
   // Thread management state
   const [threads, setThreads] = useState<ChatThread[]>([])
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null)
-  const [transport] = useState(() => createAgentChatTransport(() => useEditorStore.getState().selectedModel, undefined, () => useEditorStore.getState().activeProjectId))
+  const [outlineBuilderOpen, setOutlineBuilderOpen] = useState(false)
+  const [transport] = useState(() =>
+    createAgentChatTransport(
+      () => useEditorStore.getState().selectedModel,
+      undefined,
+      () => useEditorStore.getState().activeProjectId,
+      () => useEditorStore.getState().copilotMode,
+    ),
+  )
 
   const { messages, setMessages, sendMessage, status, stop, addToolOutput, error } = useChat({
     transport,
@@ -191,7 +200,7 @@ export function AIChat() {
   }, [messages, status])
 
   // Persist thread when messages change and stream finishes
-  const persistActiveThread = useCallback(async (customMessages?: typeof messages) => {
+  const persistActiveThread = async (customMessages?: typeof messages) => {
     if (!activeProjectId || !activeThreadId) return
     const msgs = customMessages || messages
     const currentThread = threads.find((t) => t.id === activeThreadId)
@@ -225,7 +234,7 @@ export function AIChat() {
     setThreads((prev) =>
       prev.map((t) => (t.id === activeThreadId ? updatedThread : t))
     )
-  }, [activeProjectId, activeThreadId, messages, threads])
+  }
 
   const isLoading =
     status === 'streaming' ||
@@ -240,16 +249,16 @@ export function AIChat() {
   }
 
   // Thread Switcher Handlers
-  const handleSelectThread = useCallback(async (threadId: string) => {
+  const handleSelectThread = async (threadId: string) => {
     const target = threads.find((t) => t.id === threadId)
     if (!target) return
     setActiveThreadId(target.id)
     setMessages(target.messages)
     messageSnapshotMap.current = target.messageSnapshotMap || {}
     messageDurationMap.current = target.messageDurationMap || {}
-  }, [threads, setMessages])
+  }
 
-  const handleNewThread = useCallback(async () => {
+  const handleNewThread = async () => {
     if (!activeProjectId) return
     const fresh = await createNewThread(activeProjectId)
     setThreads((prev) => [fresh, ...prev])
@@ -257,9 +266,9 @@ export function AIChat() {
     setMessages([])
     messageSnapshotMap.current = {}
     messageDurationMap.current = {}
-  }, [activeProjectId, setMessages])
+  }
 
-  const handleDeleteThread = useCallback(async (threadId: string) => {
+  const handleDeleteThread = async (threadId: string) => {
     if (!activeProjectId) return
     await deleteThread(activeProjectId, threadId)
     const remaining = threads.filter((t) => t.id !== threadId)
@@ -281,7 +290,7 @@ export function AIChat() {
         messageDurationMap.current = {}
       }
     }
-  }, [activeProjectId, activeThreadId, threads, setMessages])
+  }
 
   const handleSendMessage = async (text: string) => {
     if (!text.trim() || isLoading) return
@@ -513,6 +522,14 @@ export function AIChat() {
         </button>
       </div>
 
+      {outlineBuilderOpen && (
+        <DeckOutlineCard
+          onClose={() => setOutlineBuilderOpen(false)}
+          onGenerate={(prompt) => void handleSendMessage(prompt)}
+          disabled={isLoading}
+        />
+      )}
+
       <AgentInput
         input={input}
         isLoading={isLoading}
@@ -523,6 +540,8 @@ export function AIChat() {
           handleSendMessage(message)
         }}
         onStop={stop}
+        onToggleOutlineBuilder={() => setOutlineBuilderOpen((open) => !open)}
+        isOutlineBuilderOpen={outlineBuilderOpen}
       />
     </>
   )

@@ -1,4 +1,4 @@
-import { memo, useState } from 'react'
+import { useState } from 'react'
 import { useEditorStore } from '@/store/editor-store'
 import { AudioRecorder } from '../audio/audio-recorder'
 import { AudioTimelineEditor } from '../audio/audio-timeline-editor'
@@ -6,6 +6,7 @@ import { Music, Presentation, CheckSquare, Square, Palette, Sparkles } from 'luc
 import { DESIGN_DIRECTIONS, DESIGN_DIRECTION_IDS, type DesignDirectionId } from '@/lib/agent/design/directions'
 import { executeAgentTool } from '@/lib/agent/execute-in-editor'
 import { BrandKitModal } from '../brand-kit-modal'
+import { LayoutSwitcher } from './layout-switcher'
 
 const sectionCls = "px-3 py-3 border-b border-(--ms-border)"
 
@@ -21,7 +22,7 @@ const PRESET_IMAGES = [
   'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=600&q=80'
 ]
 
-export const EmptyInspector = memo(function EmptyInspector() {
+export function EmptyInspector() {
   const slide = useEditorStore(s => s.activeSlide())
   const updateSlide = useEditorStore(s => s.updateSlide)
   const playbackSettings = useEditorStore(s => s.playbackSettings)
@@ -96,6 +97,8 @@ export const EmptyInspector = memo(function EmptyInspector() {
           />
         </div>
       )}
+
+      <LayoutSwitcher />
 
       {slide && (
         <div className={sectionCls}>
@@ -388,4 +391,4 @@ export const EmptyInspector = memo(function EmptyInspector() {
       </div>
     </div>
   )
-})
+}

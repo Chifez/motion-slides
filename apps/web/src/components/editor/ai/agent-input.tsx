@@ -1,7 +1,8 @@
 import { useRef, useState, useEffect, type FormEvent, type ChangeEvent, type DragEvent } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ArrowUp, Square, Mic, ChevronsUpDown, Check, Paperclip, FileText, X, Loader2 } from 'lucide-react'
+import { ArrowUp, Square, Mic, ChevronsUpDown, Check, Paperclip, FileText, X, Loader2, ListTree } from 'lucide-react'
 import { useEditorStore } from '@/store/editor-store'
+import type { CopilotMode } from '@/store/slices/ai-slice'
 import { transcribeAudioAction } from '@/lib/actions/ai-studio'
 import { buildDocumentPrompt, DocumentExtractionError, extractDocumentContent, type ExtractedDocument } from '@/lib/generation/doc-extractor'
 
@@ -28,6 +29,12 @@ const MODEL_GROUPS: Array<{ title: string; provider: ModelDef['provider'] }> = [
   { title: 'Open source (Groq / Ollama)', provider: 'local' },
 ]
 
+const COPILOT_MODES: Array<{ id: CopilotMode; label: string; title: string }> = [
+  { id: 'auto', label: 'Auto', title: 'Automatically pick deck composition or slide/diagram tools' },
+  { id: 'deck', label: 'Deck', title: 'Favor full multi-slide composeDeck (Gamma blocks + ELK architecture + metrics)' },
+  { id: 'diagram', label: 'Diagram', title: 'Favor generateDiagram / patchDiagram on the active slide' },
+]
+
 interface Props {
   input: string
   isLoading: boolean
@@ -35,6 +42,8 @@ interface Props {
   onInputChange: (e: ChangeEvent<HTMLTextAreaElement>) => void
   onSubmit: (e: FormEvent<HTMLFormElement>, message: string) => void
   onStop: () => void
+  onToggleOutlineBuilder?: () => void
+  isOutlineBuilderOpen?: boolean
 }
 
 interface AttachedFileState {
@@ -44,8 +53,19 @@ interface AttachedFileState {
 
 type VoiceInputState = 'idle' | 'requesting-permission' | 'recording' | 'transcribing'
 
-export function AgentInput({ input, isLoading, selectedModel, onInputChange, onSubmit, onStop }: Props) {
+export function AgentInput({
+  input,
+  isLoading,
+  selectedModel,
+  onInputChange,
+  onSubmit,
+  onStop,
+  onToggleOutlineBuilder,
+  isOutlineBuilderOpen,
+}: Props) {
   const setSelectedModel = useEditorStore((s) => s.setSelectedModel)
+  const copilotMode = useEditorStore((s) => s.copilotMode)
+  const setCopilotMode = useEditorStore((s) => s.setCopilotMode)
   const [showModelMenu, setShowModelMenu] = useState(false)
   const [voiceInputState, setVoiceInputState] = useState<VoiceInputState>('idle')
   const [recordingSeconds, setRecordingSeconds] = useState(0)
@@ -379,14 +399,14 @@ export function AgentInput({ input, isLoading, selectedModel, onInputChange, onS
             disabled={isTranscribing}
           />
 
-          <div className="flex items-center justify-between px-1.5 pt-0.5 pb-1.5">
-            <div className="flex items-center gap-0.5">
+          <div className="flex items-center justify-between gap-1 px-1.5 pt-0.5 pb-1.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-0.5">
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 aria-label="Attach a document"
                 title="Attach a document"
-                className="ms-focus-ring flex size-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-(--ms-text-muted) transition-[transform,background-color,color] duration-150 hover:bg-(--ms-bg-surface) hover:text-(--ms-text-primary) active:scale-[0.95]"
+                className="ms-focus-ring flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-(--ms-text-muted) transition-[transform,background-color,color] duration-150 hover:bg-(--ms-bg-surface) hover:text-(--ms-text-primary) active:scale-[0.95]"
               >
                 <Paperclip size={14} />
               </button>
@@ -397,7 +417,7 @@ export function AgentInput({ input, isLoading, selectedModel, onInputChange, onS
                 disabled={voiceInputState === 'requesting-permission' || isTranscribing}
                 aria-label={isRecording ? 'Stop recording' : 'Dictate'}
                 title={isRecording ? 'Stop recording' : 'Dictate'}
-                className={`ms-focus-ring flex size-7 cursor-pointer items-center justify-center rounded-md border-none transition-[transform,background-color,color] duration-150 active:scale-[0.95] disabled:cursor-wait disabled:opacity-60 ${
+                className={`ms-focus-ring flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-none transition-[transform,background-color,color] duration-150 active:scale-[0.95] disabled:cursor-wait disabled:opacity-60 ${
                   isRecording
                     ? 'bg-rose-500/15 text-rose-400'
                     : 'bg-transparent text-(--ms-text-muted) hover:bg-(--ms-bg-surface) hover:text-(--ms-text-primary)'
@@ -406,20 +426,20 @@ export function AgentInput({ input, isLoading, selectedModel, onInputChange, onS
                 <Mic size={14} />
               </button>
 
-              <div className="relative ml-1" ref={modelMenuRef} onKeyDown={(e) => e.key === 'Escape' && setShowModelMenu(false)}>
+              <div className="relative ml-0.5 min-w-0" ref={modelMenuRef} onKeyDown={(e) => e.key === 'Escape' && setShowModelMenu(false)}>
                 <button
                   type="button"
                   onClick={() => setShowModelMenu((open) => !open)}
                   aria-haspopup="listbox"
                   aria-expanded={showModelMenu}
-                  className={`ms-focus-ring flex h-7 cursor-pointer items-center gap-1 rounded-md border-none px-2 text-xs transition-colors duration-150 ${
+                  className={`ms-focus-ring flex h-7 max-w-[120px] cursor-pointer items-center gap-1 rounded-md border-none px-1.5 text-xs transition-colors duration-150 ${
                     showModelMenu
                       ? 'bg-(--ms-bg-surface) text-(--ms-text-primary)'
                       : 'bg-transparent text-(--ms-text-muted) hover:bg-(--ms-bg-surface) hover:text-(--ms-text-primary)'
                   }`}
                 >
-                  <span>{activeModel.label}</span>
-                  <ChevronsUpDown size={11} />
+                  <span className="truncate">{activeModel.label}</span>
+                  <ChevronsUpDown size={11} className="shrink-0" />
                 </button>
 
                 {showModelMenu && (
@@ -460,6 +480,33 @@ export function AgentInput({ input, isLoading, selectedModel, onInputChange, onS
                   </>
                 )}
               </div>
+
+              <div
+                role="radiogroup"
+                aria-label="Copilot mode"
+                className="ml-1 inline-flex shrink-0 items-center rounded-md border border-(--ms-border) bg-(--ms-bg-base)/70 p-0.5"
+              >
+                {COPILOT_MODES.map((option) => {
+                  const isActive = copilotMode === option.id
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={isActive}
+                      title={option.title}
+                      onClick={() => setCopilotMode(option.id)}
+                      className={`ms-focus-ring cursor-pointer rounded border-none px-1.5 py-0.5 text-[11px] leading-4 font-medium transition-colors duration-150 ${
+                        isActive
+                          ? 'bg-(--ms-bg-surface) text-(--ms-text-primary) shadow-2xs'
+                          : 'bg-transparent text-(--ms-text-muted) hover:text-(--ms-text-primary)'
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
 
             {isLoading ? (
@@ -491,11 +538,28 @@ export function AgentInput({ input, isLoading, selectedModel, onInputChange, onS
         </div>
       </form>
 
-      <div className="flex items-center justify-between px-1 pt-1.5 text-[11px] leading-4 text-(--ms-text-muted) select-none">
+      <div className="flex items-center justify-between gap-2 px-1 pt-1.5 text-[11px] leading-4 text-(--ms-text-muted) select-none">
         <span>Editing slide {activeSlideNumber}</span>
-        <span className="hidden sm:inline">
-          <kbd className="font-sans">↵</kbd> send · <kbd className="font-sans">⇧↵</kbd> new line
-        </span>
+        <div className="flex items-center gap-2">
+          {onToggleOutlineBuilder && (
+            <button
+              type="button"
+              onClick={onToggleOutlineBuilder}
+              aria-expanded={Boolean(isOutlineBuilderOpen)}
+              className={`ms-focus-ring inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium transition-colors duration-150 ${
+                isOutlineBuilderOpen
+                  ? 'border-(--ms-accent)/60 bg-(--ms-accent)/10 text-(--ms-text-primary)'
+                  : 'border-(--ms-border) bg-(--ms-bg-elevated) text-(--ms-text-secondary) hover:border-(--ms-border-strong) hover:text-(--ms-text-primary)'
+              }`}
+            >
+              <ListTree size={11} />
+              <span>Outline builder</span>
+            </button>
+          )}
+          <span className="hidden sm:inline">
+            <kbd className="font-sans">↵</kbd> send
+          </span>
+        </div>
       </div>
     </div>
   )
