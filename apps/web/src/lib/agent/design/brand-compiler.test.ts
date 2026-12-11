@@ -80,4 +80,23 @@ describe('brand token compilation', () => {
       }
     }
   })
+
+  it('lifts dark-on-dark surfaces so cards remain visibly distinct from pure black canvas', () => {
+    const d = compileBrandTokens({
+      name: 'Sleek Milestone',
+      primaryHex: '#16343A',
+      secondaryHex: '#08083A',
+      canvasHex: '#000000',
+      mode: 'dark',
+      headingFont: 'Space Grotesk',
+      bodyFont: 'Inter',
+    })
+    expect(contrastRatio(d.surface, d.canvas)).toBeGreaterThanOrEqual(1.15)
+    for (const bg of [d.canvas, d.surface]) {
+      expect(contrastRatio(d.ink, bg)).toBeGreaterThanOrEqual(7)
+      expect(contrastRatio(d.muted, bg)).toBeGreaterThanOrEqual(4.5)
+      expect(contrastRatio(d.accent, bg)).toBeGreaterThanOrEqual(4.5)
+    }
+    expect(contrastRatio(d.accentInk, d.accent)).toBeGreaterThanOrEqual(4.5)
+  })
 })

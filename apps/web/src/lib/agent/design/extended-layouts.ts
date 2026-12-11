@@ -2,6 +2,7 @@ import type { Slide } from '@motionslides/shared'
 import type { ComposedSlide } from './composed-schema'
 import { composer, type Box, type Composer } from './composer'
 import type { DesignDirection } from './directions'
+import { layoutText } from './text-metrics'
 
 /**
  * Eight universal archetypes. Every one compiles to native, individually editable elements on the
@@ -125,8 +126,15 @@ function composeMultiMetric(c: Composer, slide: ComposedSlide, d: DesignDirectio
   const n = slide.items.length
   const gap = 24
   const w = Math.floor((1120 - gap * (n - 1)) / n)
-  const valueSize = n === 2 ? 72 : n === 3 ? 60 : 52
-  const valueH = Math.ceil(valueSize * 1.12) + 4
+  const textWidth = w - 56
+  const baseSize = n === 2 ? 72 : n === 3 ? 60 : 52
+  const valueMetrics = { fontFamily: d.headingFont, bold: true, letterSpacingEm: -0.02 }
+  const maxLinesAt = (size: number) => Math.max(1, ...slide.items.map(item =>
+    item.value ? layoutText(item.value, textWidth, size, valueMetrics).lines.length : 1,
+  ))
+  const valueSize = [baseSize, 48, 40, 36, 32].find(size => size <= baseSize && maxLinesAt(size) === 1) ?? 32
+  const valueLines = Math.min(2, maxLinesAt(valueSize))
+  const valueH = Math.ceil(valueSize * 1.12 * valueLines) + 4
   const featuredIndex = Math.max(0, slide.items.findIndex(item => item.featured))
   slide.items.forEach((item, i) => {
     const x = 80 + i * (w + gap)

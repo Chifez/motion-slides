@@ -136,6 +136,14 @@ export function TasteStudioModal({ onClose }: { onClose: () => void }) {
         rationale: `Applied taste profile "${profile.name}".`,
       })
       if (!res.success) throw new Error(String(res.error ?? 'Could not apply taste profile.'))
+      if (projectId) {
+        await fetch('/api/design/memory', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ projectId, projectProfileId: profile.id }),
+        }).catch(() => {})
+        await reload()
+      }
       onClose()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not apply taste profile.')
@@ -291,6 +299,11 @@ export function TasteStudioModal({ onClose }: { onClose: () => void }) {
                             <span className="size-3 rounded-full border border-black/25" style={{ background: tokens.secondary }} />
                           </span>
                           <span className="truncate font-semibold">{profile.name}</span>
+                          {isPinned && (
+                            <span className="shrink-0 rounded-full border border-blue-500/30 bg-blue-500/15 px-1.5 py-0.5 text-[10px] font-medium text-blue-300">
+                              Active on deck
+                            </span>
+                          )}
                         </div>
                         <button
                           type="button"

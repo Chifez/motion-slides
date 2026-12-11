@@ -20,6 +20,7 @@ import { DesignQuestionSchema } from '@/lib/agent/design/brief'
 import { pendingDesignQuestions } from '@/lib/agent/design/pending-question'
 import { createAgentChatTransport } from '@/lib/agent/chat-transport'
 import { useIsMobile } from '@/hooks/use-media-query'
+import { useChatDraft } from '@/hooks/use-chat-draft'
 import { CHAT_PANEL_DEFAULT_WIDTH, CHAT_PANEL_MAX_WIDTH, CHAT_PANEL_MIN_WIDTH } from '@/store/slices/ai-slice'
 import {
   getProjectThreads,
@@ -48,7 +49,7 @@ export function AIChat() {
   const selectedModel = useEditorStore((s) => s.selectedModel)
   const activeProjectId = useEditorStore((s) => s.activeProjectId)
 
-  const [input, setInput] = useState('')
+  const [input, setInput] = useChatDraft(activeProjectId)
   const chatPanelWidth = useEditorStore((s) => s.chatPanelWidth)
   const setAgentBusy = useEditorStore((s) => s.setAgentBusy)
   const isMobile = useIsMobile()

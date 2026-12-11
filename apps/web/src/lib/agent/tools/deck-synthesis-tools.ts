@@ -30,7 +30,7 @@ const SHAPE_TYPES = [
   'aws-icon', 'gcp-icon', 'icon',
 ] as const satisfies readonly ShapeType[]
 
-const ChartSchema = z.object({
+export const ChartSchema = z.object({
   id: ELEMENT_ID_SCHEMA.optional().describe('Stable chart ID when it should Magic Move across slides.'),
   title: z.string().trim().min(1).max(100).describe('Short, decision-oriented chart title, e.g. "Upload success rate".'),
   chartType: z.enum(['bar', 'line', 'pie', 'area']).default('bar')
@@ -96,7 +96,7 @@ const ChartSchema = z.object({
   }
 })
 
-const CodeBlockSchema = z.object({
+export const CodeBlockSchema = z.object({
   id: ELEMENT_ID_SCHEMA.optional().describe('Stable code block ID when it should Magic Move across slides.'),
   title: z.string().trim().min(1).max(100).describe('Filename or short label shown in the code window.'),
   language: z.string().trim().min(1).max(40).describe('Syntax language such as typescript, python, json, yaml, bash, or sql.'),
@@ -119,7 +119,7 @@ const TableCellSchema = z.union([
   }),
 ])
 
-const TableSchema = z.object({
+export const TableSchema = z.object({
   id: ELEMENT_ID_SCHEMA.optional().describe('Stable table ID when it should Magic Move across slides.'),
   title: optionalText(100),
   subtitle: optionalText(100),
@@ -192,7 +192,7 @@ const DeckSynthesisInputSchema = z.object({
 
 export const deckSynthesisToolSchemas = {
   synthesizeDeckFromDocument: {
-    description: 'Synthesize a cohesive multi-slide presentation deck from document text or architecture specs. Use intent="architecture" with nodes/edges for one focused system diagram. Use intent="metrics" or "comparison" with charts or structured tables for measurable trade-offs. Use intent="code" with codeBlocks (and optional highlightLines) for implementation walkthroughs. The executor creates real native chart, table, and code elements with presentation-safe sizing and positions.',
+    description: 'Legacy compatibility tool for raw document synthesis. Prefer `composeDeck` for all new presentations (including architecture diagrams, charts, tables, code, and metrics) so design directions, Taste profiles, Brand Kits, and text-fit validation apply automatically.',
     inputSchema: DeckSynthesisInputSchema,
   },
 }
@@ -229,7 +229,7 @@ type DeckChart = DeckSlide['charts'][number]
 type DeckCodeBlock = DeckSlide['codeBlocks'][number]
 type DeckTable = DeckSlide['tables'][number]
 
-function normalizeChart(chart: DeckChart): Pick<ChartContent, 'data' | 'series'> {
+export function normalizeChart(chart: DeckChart): Pick<ChartContent, 'data' | 'series'> {
   if (Array.isArray(chart.categories) && chart.categories.length >= 2 && Array.isArray(chart.series) && chart.series.length >= 1) {
     const series = chart.series.map((entry, index) => ({ key: `s${index}`, name: entry.name, color: entry.color }))
     const data = chart.categories.map((label, i) => ({

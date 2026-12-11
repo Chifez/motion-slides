@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dominantSwatches, normalizeTasteProfile } from './taste-extractor'
+import { dominantSwatches, normalizeTasteProfile, TasteProfileExtractionSchema, TasteProfileSchema } from './taste-extractor'
 import { contrastRatio } from './brand-compiler'
 import { diffPreferenceSignals, type SlideFingerprint } from './preference-signals'
 
@@ -60,5 +60,99 @@ describe('taste extraction and preference learning', () => {
       'Avoid stacked heavy drop shadows.',
       'Avoid copying words, logos, or imagery from the reference screenshots.',
     ])
+  })
+  it('clamps and normalizes the exact gpt-4o Tech Flow response that violated maxWordsPerSlide >= 25', () => {
+    const parsed = TasteProfileExtractionSchema.parse({
+      version: 1,
+      name: 'Tech Flow',
+      applicableGenres: ['technical', 'editorial'],
+      tokens: {
+        canvas: '#000000',
+        surface: '#131134',
+        ink: '#FEFEFE',
+        muted: '#03030B',
+        accent: '#16343A',
+        accentInk: '#FEFEFE',
+        secondary: '#08083A',
+        border: '#03030B',
+        headingFont: 'Outfit',
+        bodyFont: 'Space Grotesk',
+      },
+      geometry: {
+        cornerStyle: 'rounded',
+        surfaceTreatment: 'solid-color-block',
+        borderWeight: 'none',
+        whitespaceTarget: 'balanced',
+        alignmentBias: 'asymmetric-left',
+      },
+      typography: {
+        displayScale: 'editorial',
+        kickerStyle: 'none',
+        maxWordsPerSlide: 15,
+      },
+      preferredLayouts: ['timeline', 'roadmap', 'section', 'statement'],
+      doRules: [
+        'Use a dark canvas to create contrast with light text.',
+        'Incorporate accent colors for highlights and emphasis.',
+        'Maintain a balanced whitespace to ensure readability.',
+      ],
+      avoidRules: [
+        'Avoid using multiple fonts; stick to one for headings and one for body text.',
+        "Don't overcrowd slides with text; keep information concise.",
+      ],
+    })
+    const profile = TasteProfileSchema.parse(normalizeTasteProfile(parsed))
+    expect(profile.typography.maxWordsPerSlide).toBe(25)
+    expect(contrastRatio(profile.tokens.ink, profile.tokens.canvas)).toBeGreaterThanOrEqual(7)
+    expect(contrastRatio(profile.tokens.muted, profile.tokens.surface)).toBeGreaterThanOrEqual(4.5)
+  })
+  it('normalizes 3-char/unprefixed hex colors, empty genres, short layout lists, and oversized rules', () => {
+    const longRule = 'Maintain clear typographic hierarchy across every slide by limiting each card to one short headline, a concise label, and balanced vertical whitespace without visual clutter or dense paragraphs.'
+    const parsed = TasteProfileExtractionSchema.parse({
+      version: 1,
+      name: 'Swiss Precision',
+      applicableGenres: [],
+      tokens: {
+        canvas: 'fff',
+        surface: '#eee',
+        ink: '111111',
+        muted: '666',
+        accent: '254fc5',
+        accentInk: '#fff',
+        secondary: 'abc',
+        border: '#ccc',
+        headingFont: 'Inter',
+        bodyFont: 'Inter',
+      },
+      geometry: {
+        cornerStyle: 'crisp',
+        surfaceTreatment: 'flat-hairline',
+        borderWeight: 'hairline-1px',
+        whitespaceTarget: 'balanced',
+        alignmentBias: 'swiss-grid',
+      },
+      typography: {
+        displayScale: 'restrained',
+        kickerStyle: 'sentence-subtle',
+        maxWordsPerSlide: 120.4,
+      },
+      preferredLayouts: ['split'],
+      doRules: [
+        longRule,
+        'Rule two',
+        'Rule three',
+        'Rule four',
+        'Rule five',
+        'Rule six should be dropped',
+      ],
+      avoidRules: [],
+    })
+    const profile = TasteProfileSchema.parse(normalizeTasteProfile(parsed))
+    expect(profile.applicableGenres).toEqual(['general'])
+    expect(profile.typography.maxWordsPerSlide).toBe(85)
+    expect(profile.preferredLayouts).toEqual(['split', 'hero', 'statement'])
+    expect(profile.doRules).toHaveLength(5)
+    expect(profile.doRules[0].length).toBeLessThanOrEqual(140)
+    expect(profile.tokens.secondary).toBe('#AABBCC')
   })
 })

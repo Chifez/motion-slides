@@ -156,6 +156,7 @@ export interface ShapeContent {
   iconPath?:     string
   iconCategory?: string
   iconLabel?:    string
+  uiIcon?:       string
   strokeWidth?: number
   sublabel?: string
   // Cluster support

@@ -2,10 +2,24 @@ import { z } from 'zod'
 import { AllowedFontFamily, HexColor, compileBrandTokens, contrastRatio } from './brand-compiler'
 import { COMPOSITION_IDS } from './directions'
 
+export const TasteGenreSchema = z.enum(['pitch', 'product', 'technical', 'editorial', 'marketing', 'general'])
+export const TasteLayoutSchema = z.enum(COMPOSITION_IDS as [typeof COMPOSITION_IDS[number], ...typeof COMPOSITION_IDS[number][]])
+
+const TasteGeometrySchema = z.object({
+  cornerStyle: z.enum(['sharp', 'crisp', 'rounded', 'pill']),
+  surfaceTreatment: z.enum(['flat-hairline', 'solid-color-block', 'tinted-card', 'minimal-unboxed']),
+  borderWeight: z.enum(['none', 'hairline-1px', 'structural-2px']),
+  whitespaceTarget: z.enum(['airy', 'balanced', 'analytical']),
+  alignmentBias: z.enum(['asymmetric-left', 'editorial-columns', 'swiss-grid']),
+})
+
+const TasteDisplayScaleSchema = z.enum(['restrained', 'editorial', 'oversized'])
+const TasteKickerStyleSchema = z.enum(['none', 'sentence-subtle', 'uppercase-tracked'])
+
 export const TasteProfileSchema = z.object({
   version: z.literal(1),
   name: z.string().trim().min(1).max(80),
-  applicableGenres: z.array(z.enum(['pitch', 'product', 'technical', 'editorial', 'marketing', 'general'])).min(1).max(6),
+  applicableGenres: z.array(TasteGenreSchema).min(1).max(6),
   tokens: z.object({
     canvas: HexColor,
     surface: HexColor,
@@ -18,33 +32,74 @@ export const TasteProfileSchema = z.object({
     headingFont: AllowedFontFamily,
     bodyFont: AllowedFontFamily,
   }),
-  geometry: z.object({
-    cornerStyle: z.enum(['sharp', 'crisp', 'rounded', 'pill']),
-    surfaceTreatment: z.enum(['flat-hairline', 'solid-color-block', 'tinted-card', 'minimal-unboxed']),
-    borderWeight: z.enum(['none', 'hairline-1px', 'structural-2px']),
-    whitespaceTarget: z.enum(['airy', 'balanced', 'analytical']),
-    alignmentBias: z.enum(['asymmetric-left', 'editorial-columns', 'swiss-grid']),
-  }),
+  geometry: TasteGeometrySchema,
   typography: z.object({
-    displayScale: z.enum(['restrained', 'editorial', 'oversized']),
-    kickerStyle: z.enum(['none', 'sentence-subtle', 'uppercase-tracked']),
+    displayScale: TasteDisplayScaleSchema,
+    kickerStyle: TasteKickerStyleSchema,
     maxWordsPerSlide: z.number().int().min(25).max(85),
   }),
-  preferredLayouts: z.array(z.enum(COMPOSITION_IDS as [typeof COMPOSITION_IDS[number], ...typeof COMPOSITION_IDS[number][]])).min(3).max(8),
+  preferredLayouts: z.array(TasteLayoutSchema).min(3).max(8),
   doRules: z.array(z.string().max(140)).max(5),
   avoidRules: z.array(z.string().max(140)).max(5),
 })
 export type TasteProfile = z.infer<typeof TasteProfileSchema>
 
+const ExtractionHexDescription = '6-digit hex color formatted as #RRGGBB'
+
+/** Permissive schema for LLM structured outputs before deterministic clamping and contrast compilation. */
+export const TasteProfileExtractionSchema = z.object({
+  version: z.literal(1),
+  name: z.string(),
+  applicableGenres: z.array(TasteGenreSchema),
+  tokens: z.object({
+    canvas: z.string().describe(ExtractionHexDescription),
+    surface: z.string().describe(ExtractionHexDescription),
+    ink: z.string().describe(ExtractionHexDescription),
+    muted: z.string().describe(ExtractionHexDescription),
+    accent: z.string().describe(ExtractionHexDescription),
+    accentInk: z.string().describe(ExtractionHexDescription),
+    secondary: z.string().describe(ExtractionHexDescription),
+    border: z.string().describe(ExtractionHexDescription),
+    headingFont: AllowedFontFamily,
+    bodyFont: AllowedFontFamily,
+  }),
+  geometry: TasteGeometrySchema,
+  typography: z.object({
+    displayScale: TasteDisplayScaleSchema,
+    kickerStyle: TasteKickerStyleSchema,
+    maxWordsPerSlide: z.number().describe('Integer between 25 and 85'),
+  }),
+  preferredLayouts: z.array(TasteLayoutSchema),
+  doRules: z.array(z.string()),
+  avoidRules: z.array(z.string()),
+})
+export type RawTasteProfile = z.infer<typeof TasteProfileExtractionSchema>
+
 const MANDATORY_NON_COPY_RULE = 'Avoid copying words, logos, or imagery from the reference screenshots.'
+const FALLBACK_LAYOUTS: Array<z.infer<typeof TasteLayoutSchema>> = ['hero', 'split', 'statement']
+
+function normalizeHex(value: string, fallback: string): string {
+  const cleaned = value.trim().replace(/^#/, '')
+  if (/^[0-9a-fA-F]{3}$/.test(cleaned)) {
+    return `#${cleaned.split('').map(c => c + c).join('')}`.toUpperCase()
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(cleaned)) {
+    return `#${cleaned}`.toUpperCase()
+  }
+  return fallback
+}
 
 function sanitizeRule(raw: string): string | null {
-  const rule = raw.trim().replace(/\s+/g, ' ')
-  if (!rule || rule.length > 140) return null
-  if (/https?:\/\//i.test(rule) || /[\w.+-]+@[\w-]+\.[\w.-]+/.test(rule) || /["“”]/.test(rule)) {
+  const collapsed = raw.trim().replace(/\s+/g, ' ')
+  if (!collapsed) return null
+  if (/https?:\/\//i.test(collapsed) || /[\w.+-]+@[\w-]+\.[\w.-]+/.test(collapsed) || /["“”]/.test(collapsed)) {
     return null
   }
-  return rule
+  if (collapsed.length <= 140) return collapsed
+  const trimmed = collapsed.slice(0, 139).trimEnd()
+  const lastSpace = trimmed.lastIndexOf(' ')
+  const candidate = (lastSpace > 80 ? trimmed.slice(0, lastSpace) : trimmed).replace(/[.,;:!?-]+$/, '')
+  return candidate ? `${candidate}.` : collapsed.slice(0, 140)
 }
 
 function resolveProfileName(candidateName: string, whitespaceTarget: string, alignmentBias: string): string {
@@ -75,25 +130,41 @@ export function dominantSwatches(rgba: Uint8ClampedArray, limit = 6): Array<{ he
   }))
 }
 
-/** Recompiles sampled colors, never trusting low contrast text in a reference image. */
-export function normalizeTasteProfile(raw: TasteProfile): TasteProfile {
-  const profile = TasteProfileSchema.parse(raw)
+/** Recompiles sampled colors and clamps LLM drift into a valid TasteProfile. */
+export function normalizeTasteProfile(raw: RawTasteProfile): TasteProfile {
+  const profile = TasteProfileExtractionSchema.parse(raw)
   const name = resolveProfileName(profile.name, profile.geometry.whitespaceTarget, profile.geometry.alignmentBias)
+  const rawCanvas = normalizeHex(profile.tokens.canvas, '#121722')
+  const rawAccent = normalizeHex(profile.tokens.accent, '#3B82F6')
+  const rawSecondary = normalizeHex(profile.tokens.secondary, '#64748B')
+  const rawWords = profile.typography.maxWordsPerSlide
+  const maxWordsPerSlide = Number.isFinite(rawWords)
+    ? Math.max(25, Math.min(85, Math.round(rawWords)))
+    : 45
+  const dedupedGenres = [...new Set(profile.applicableGenres)].slice(0, 6)
+  const applicableGenres = dedupedGenres.length > 0 ? dedupedGenres : (['general'] as const)
+  const preferredLayouts = [...new Set(profile.preferredLayouts)]
+  for (const layout of FALLBACK_LAYOUTS) {
+    if (preferredLayouts.length >= 3) break
+    if (!preferredLayouts.includes(layout)) {
+      preferredLayouts.push(layout)
+    }
+  }
   const tokens = compileBrandTokens({
     name,
-    primaryHex: profile.tokens.accent,
-    secondaryHex: profile.tokens.secondary,
-    canvasHex: profile.tokens.canvas,
-    mode: contrastRatio('#FFFFFF', profile.tokens.canvas) > contrastRatio('#000000', profile.tokens.canvas) ? 'dark' : 'light',
+    primaryHex: rawAccent,
+    secondaryHex: rawSecondary,
+    canvasHex: rawCanvas,
+    mode: contrastRatio('#FFFFFF', rawCanvas) > contrastRatio('#000000', rawCanvas) ? 'dark' : 'light',
     headingFont: profile.tokens.headingFont,
     bodyFont: profile.tokens.bodyFont,
   })
   const fallbackDoRules = [
     `Use ${profile.geometry.cornerStyle} corners and ${profile.geometry.surfaceTreatment.replace(/-/g, ' ')} surfaces.`,
     `Favor ${profile.geometry.alignmentBias.replace(/-/g, ' ')} layouts with ${profile.geometry.whitespaceTarget} spacing.`,
-    `Keep slide copy to about ${profile.typography.maxWordsPerSlide} words or fewer.`,
+    `Keep slide copy to about ${maxWordsPerSlide} words or fewer.`,
   ]
-  const cleanDoRules = [...new Set(profile.doRules.map(sanitizeRule).filter((r): r is string => Boolean(r)))].slice(0, 4)
+  const cleanDoRules = [...new Set(profile.doRules.map(sanitizeRule).filter((r): r is string => Boolean(r)))].slice(0, 5)
   const cleanAvoidRules = [
     ...new Set(
       profile.avoidRules
@@ -103,9 +174,15 @@ export function normalizeTasteProfile(raw: TasteProfile): TasteProfile {
   ].slice(0, 4)
   const { canvas, surface, ink, muted, accent, accentInk, secondary, border, headingFont, bodyFont } = tokens
 
-  return {
+  return TasteProfileSchema.parse({
     ...profile,
     name,
+    applicableGenres: [...applicableGenres],
+    typography: {
+      ...profile.typography,
+      maxWordsPerSlide,
+    },
+    preferredLayouts: preferredLayouts.slice(0, 8),
     doRules: cleanDoRules.length > 0 ? cleanDoRules : fallbackDoRules,
     avoidRules: [...cleanAvoidRules, MANDATORY_NON_COPY_RULE].slice(0, 5),
     tokens: {
@@ -120,5 +197,5 @@ export function normalizeTasteProfile(raw: TasteProfile): TasteProfile {
       headingFont: headingFont as TasteProfile['tokens']['headingFont'],
       bodyFont: bodyFont as TasteProfile['tokens']['bodyFont'],
     },
-  }
+  })
 }

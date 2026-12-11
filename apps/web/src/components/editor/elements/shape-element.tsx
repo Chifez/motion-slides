@@ -1,6 +1,7 @@
 import { useRef, useEffect } from 'react'
 import { motion, type Transition } from 'framer-motion'
 import type { ShapeContent } from '@motionslides/shared'
+import { UI_ICON_PATHS, type UiIconId } from '@/lib/generation/ui-icons'
 import { useMotionContext } from '@/context/motion-context'
 import { useEditorStore } from '@/store/editor-store'
 
@@ -249,11 +250,66 @@ export function ShapeElement({ content, elementId, isSurface = false }: Props) {
   }
   const accentColor = content.accentColor ?? shapeStroke
 
-  // Composition surfaces fill their exact bounds, with radii in canvas pixels.
+  // Composition surfaces and icon badges render crisp CSS borders, gradients, shadows, and accent strips.
   // Diagram symbols retain their existing SVG aspect ratio and anchored geometry.
+  const uiIconPaths = content.uiIcon ? UI_ICON_PATHS[content.uiIcon as UiIconId] : undefined
+  if (uiIconPaths) {
+    const iconColor = content.textColor ?? shapeStroke
+    return (
+      <div
+        style={{
+          width: '100%',
+          height: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: shapeFill,
+          borderRadius: content.cornerRadius ?? 10,
+          border: content.strokeWidth ? `${content.strokeWidth}px solid ${shapeStroke}` : undefined,
+          boxShadow: shadowByWeight[content.shadow ?? 'none'],
+          boxSizing: 'border-box',
+        }}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke={iconColor} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{ width: '56%', height: '56%' }}>
+          {uiIconPaths.map((d, i) => <path key={i} d={d} />)}
+        </svg>
+      </div>
+    )
+  }
+
   if (isSurface && !content.label && ['rectangle', 'rounded-rectangle'].includes(content.shapeType)) {
-    return <motion.div initial={false} animate={{ backgroundColor: shapeFill, borderColor: shapeStroke }} transition={colorTransition}
-      style={{ width: '100%', height: '100%', borderRadius: content.cornerRadius ?? 0, borderStyle: 'solid', borderWidth: content.strokeWidth ?? 0, boxSizing: 'border-box' }} />
+    const isGradientFill = shapeFill.includes('gradient(')
+    const accentInset = accentColor
+    return (
+      <motion.div
+        initial={false}
+        animate={isGradientFill ? { borderColor: shapeStroke } : { backgroundColor: shapeFill, borderColor: shapeStroke }}
+        transition={colorTransition}
+        style={{
+          position: 'relative',
+          width: '100%',
+          height: '100%',
+          ...(isGradientFill ? { background: shapeFill } : {}),
+          borderRadius: content.cornerRadius ?? 0,
+          borderStyle: content.strokeWidth ? 'solid' : 'none',
+          borderWidth: content.strokeWidth ?? 0,
+          boxSizing: 'border-box',
+          backdropFilter: content.glass ? `blur(${content.backdropBlur ?? 12}px) saturate(135%)` : undefined,
+          WebkitBackdropFilter: content.glass ? `blur(${content.backdropBlur ?? 12}px) saturate(135%)` : undefined,
+          boxShadow: content.glass
+            ? `inset 0 1px 1px rgba(255,255,255,0.14), ${shadowByWeight[content.shadow ?? 'sm']}`
+            : shadowByWeight[content.shadow ?? 'none'],
+          overflow: 'hidden',
+        }}
+      >
+        {content.accentBar === 'left' ? (
+          <span aria-hidden="true" style={{ position: 'absolute', inset: '0 auto 0 0', width: 4, background: accentInset }} />
+        ) : null}
+        {content.accentBar === 'top' ? (
+          <span aria-hidden="true" style={{ position: 'absolute', inset: '0 0 auto 0', height: 4, background: accentInset }} />
+        ) : null}
+      </motion.div>
+    )
   }
 
   return (

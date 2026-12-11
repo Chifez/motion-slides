@@ -16,6 +16,14 @@ export interface FieldOptions {
   opacity?: number
   shape?: 'circle'
   cornerRadius?: number
+  stroke?: string
+  strokeWidth?: number
+  shadow?: ShapeContent['shadow']
+  accentBar?: ShapeContent['accentBar']
+  accentColor?: string
+  glass?: boolean
+  uiIcon?: string
+  textColor?: string
 }
 
 export interface PictureOptions {
@@ -72,10 +80,23 @@ export function composer(slide: { id: string; title: string }, direction: Design
 
   function field(role: string, box: Box, fill: string, rounded = false, options: FieldOptions = {}) {
     const circle = options.shape === 'circle'
+    const isCardSurface = rounded && !circle && !BACKGROUND_FIELDS.has(role)
+    const stroke = options.stroke ?? (isCardSurface && fill !== direction.accent ? direction.border : 'transparent')
+    const strokeWidth = options.strokeWidth ?? (isCardSurface && stroke !== 'transparent' ? 1 : 0)
+    const shadow = options.shadow ?? (isCardSurface ? 'sm' : undefined)
     elements.push({
       ...base(`ms-compose-${slide.id}-${role}`, 'shape', box, {
-        shapeType: circle ? 'circle' : rounded ? 'rounded-rectangle' : 'rectangle', fill, stroke: 'transparent', strokeWidth: 0,
+        shapeType: circle ? 'circle' : rounded ? 'rounded-rectangle' : 'rectangle',
+        fill,
+        stroke,
+        strokeWidth,
         cornerRadius: options.cornerRadius ?? (rounded ? 20 : 0),
+        ...(shadow ? { shadow } : {}),
+        ...(options.accentBar ? { accentBar: options.accentBar } : {}),
+        ...(options.accentColor ? { accentColor: options.accentColor } : {}),
+        ...(options.glass ? { glass: options.glass } : {}),
+        ...(options.uiIcon ? { uiIcon: options.uiIcon } : {}),
+        ...(options.textColor ? { textColor: options.textColor } : {}),
       } satisfies ShapeContent, options.zIndex ?? 0),
       opacity: options.opacity ?? 1,
       designRole: BACKGROUND_FIELDS.has(role) ? 'background' : 'surface',

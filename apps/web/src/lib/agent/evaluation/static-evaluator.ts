@@ -24,10 +24,23 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
 }
 
 function parseRgbaOrHex(colorStr: string): { r: number; g: number; b: number } {
-  if (colorStr.startsWith('#')) {
-    return hexToRgb(colorStr) || { r: 255, g: 255, b: 255 }
+  const trimmed = colorStr.trim()
+  if (trimmed.includes('gradient(')) {
+    const hexStops = trimmed.match(/#[0-9a-fA-F]{3,6}\b/g)
+    if (hexStops?.length) {
+      const parsed = hexToRgb(hexStops[hexStops.length - 1])
+      if (parsed) return parsed
+    }
+    const rgbaStops = [...trimmed.matchAll(/rgba?\((\d+),\s*(\d+),\s*(\d+)/g)]
+    if (rgbaStops.length) {
+      const last = rgbaStops[rgbaStops.length - 1]
+      return { r: parseInt(last[1], 10), g: parseInt(last[2], 10), b: parseInt(last[3], 10) }
+    }
   }
-  const rgbaMatch = colorStr.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
+  if (trimmed.startsWith('#')) {
+    return hexToRgb(trimmed) || { r: 255, g: 255, b: 255 }
+  }
+  const rgbaMatch = trimmed.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
   if (rgbaMatch) {
     return {
       r: parseInt(rgbaMatch[1], 10),

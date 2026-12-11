@@ -13,11 +13,14 @@ interface ModelDef {
 }
 
 const MODELS: ModelDef[] = [
-  { id: 'gpt-4o',            label: 'GPT-4o',            provider: 'cloud', desc: 'Fast and capable' },
-  { id: 'claude-3-5-sonnet', label: 'Claude 3.5 Sonnet', provider: 'cloud', desc: 'Deep reasoning' },
-  { id: 'llama3.2',          label: 'Llama 3.3 / 3.2',   provider: 'local', desc: 'Fast, open source' },
-  { id: 'qwen2.5',           label: 'Qwen 2.5',          provider: 'local', desc: 'Code and diagrams' },
-  { id: 'mistral',           label: 'Mistral 7B',        provider: 'local', desc: 'Open source' },
+  { id: 'gpt-4.1',                    label: 'GPT-4.1',           provider: 'cloud', desc: 'Fast structured layout & code' },
+  { id: 'gpt-5',                      label: 'GPT-5',             provider: 'cloud', desc: 'Frontier reasoning & design' },
+  { id: 'claude-sonnet-4-5-20250929', label: 'Claude Sonnet 4.5', provider: 'cloud', desc: 'Best visual design & taste' },
+  { id: 'claude-opus-4-1-20250805',   label: 'Claude Opus 4.1',   provider: 'cloud', desc: 'Deepest architecture & craft' },
+  { id: 'gpt-4o',                     label: 'GPT-4o',            provider: 'cloud', desc: 'Legacy fast multimodal' },
+  { id: 'llama3.3',                   label: 'Llama 3.3',         provider: 'local', desc: 'Fast, open source' },
+  { id: 'qwen2.5',                    label: 'Qwen 2.5',          provider: 'local', desc: 'Code and diagrams' },
+  { id: 'mistral',                    label: 'Mistral 7B',        provider: 'local', desc: 'Open source' },
 ]
 
 const MODEL_GROUPS: Array<{ title: string; provider: ModelDef['provider'] }> = [

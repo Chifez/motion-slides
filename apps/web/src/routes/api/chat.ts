@@ -70,6 +70,46 @@ function resolveProvider(modelId: string, openaiKey: string, anthropicKey: strin
   }
 }
 
+interface ValidationIssueLike {
+  path?: Array<string | number>
+  message?: string
+}
+
+function extractValidationDetails(error: unknown): {
+  toolName?: string
+  issues: ValidationIssueLike[] | null
+  message?: string
+  statusCode?: number
+} {
+  let current: unknown = error
+  let toolName: string | undefined
+  let message: string | undefined
+  let statusCode: number | undefined
+  for (let depth = 0; depth < 4 && current && typeof current === 'object'; depth++) {
+    const rec = current as {
+      toolName?: unknown
+      message?: unknown
+      statusCode?: unknown
+      issues?: unknown
+      cause?: unknown
+    }
+    if (!toolName && typeof rec.toolName === 'string' && rec.toolName) {
+      toolName = rec.toolName
+    }
+    if (!message && typeof rec.message === 'string' && rec.message) {
+      message = rec.message
+    }
+    if (statusCode === undefined && typeof rec.statusCode === 'number') {
+      statusCode = rec.statusCode
+    }
+    if (Array.isArray(rec.issues) && rec.issues.length > 0) {
+      return { toolName, issues: rec.issues as ValidationIssueLike[], message, statusCode }
+    }
+    current = rec.cause
+  }
+  return { toolName, issues: null, message, statusCode }
+}
+
 export const Route = createFileRoute('/api/chat')({
   server: {
     handlers: {
@@ -111,7 +151,10 @@ export const Route = createFileRoute('/api/chat')({
         // ── Parse Body ────────────────────────────────────────────────
         const raw = await request.json()
         const rawMessages = Array.isArray(raw.messages) ? raw.messages : []
-        const model = typeof raw.model === 'string' ? raw.model : 'gpt-4o'
+        const requestedModel = typeof raw.model === 'string' && raw.model.trim()
+          ? raw.model.trim()
+          : 'gpt-4.1'
+        const model = requestedModel === 'claude-3-5-sonnet' ? 'claude-sonnet-4-5-20250929' : requestedModel
 
         const isAnthropicModel = model.startsWith('claude')
         const isOpenSourceModel = OPEN_SOURCE_MODELS.has(model)
@@ -218,8 +261,29 @@ export const Route = createFileRoute('/api/chat')({
             if (NoSuchToolError.isInstance(error)) {
               return "The model tried to call a tool that doesn't exist. Smaller/local models often struggle with this — try a larger model like GPT-4o or Claude for complex editing tasks."
             }
-            if (InvalidToolInputError.isInstance(error)) {
-              return 'The model produced malformed tool arguments. This usually means the model is too small for this task — try switching models.'
+            const { toolName, issues, message, statusCode } = extractValidationDetails(error)
+            if (InvalidToolInputError.isInstance(error) || issues) {
+              const toolLabel = toolName ? ` for ${toolName}` : ''
+              const issueSummary = issues
+                ?.slice(0, 2)
+                .map((issue) => {
+                  const path = Array.isArray(issue.path) && issue.path.length ? issue.path.join('.') : 'input'
+                  return `${path}: ${issue.message ?? 'invalid value'}`
+                })
+                .join('; ')
+              if (issueSummary) {
+                return `Invalid tool arguments${toolLabel}: ${issueSummary}`
+              }
+              return `Invalid tool arguments${toolLabel}: ${message || 'check required fields and length limits.'}`
+            }
+            if (statusCode === 401 || statusCode === 403) {
+              return `The ${providerName} API key was rejected (${statusCode}). Update your key in Settings or switch models.`
+            }
+            if (statusCode === 404) {
+              return `Model "${model}" is not available for this ${providerName} key. Try switching models.`
+            }
+            if (statusCode === 429) {
+              return `Rate limit or quota reached on ${providerName}. Wait a moment or switch models.`
             }
             return 'Something went wrong processing that request.'
           },

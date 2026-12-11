@@ -31,7 +31,7 @@ export const Route = createFileRoute('/api/design/visual-review')({
     const snapshot = await requestRenderedSnapshots(sceneGraph, deadline)
     if (!snapshot) return Response.json({ report: fallback, renderReviewed: false })
     const account = await db.query.user.findFirst({ where: eq(user.id, session.user.id) })
-    const selectedModel = typeof body?.model === 'string' && /^(claude-[a-z0-9.-]{1,60}|gpt-4o|gpt-4\.1)$/.test(body.model) ? body.model : 'gpt-4o'
+    const selectedModel = typeof body?.model === 'string' && /^(claude-[a-z0-9.-]{1,60}|gpt-4o|gpt-4\.1|gpt-5(?:-[a-z0-9.-]+)?)$/.test(body.model) ? body.model : 'gpt-4.1'
     const anthropic = selectedModel.startsWith('claude-')
     const personalKey = anthropic
       ? account?.encryptedAnthropicKey ? decrypt(account.encryptedAnthropicKey) : ''

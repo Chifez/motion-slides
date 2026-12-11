@@ -195,6 +195,7 @@ export async function layoutDiagramWithElk(input: {
   direction?: 'LR' | 'TB' | 'RL' | 'BT'
   canvasWidth?: number
   canvasHeight?: number
+  bounds?: DiagramLayoutRect
 }): Promise<DiagramLayoutResult> {
   const direction = input.direction ?? (input.nodes.length > 8 ? 'TB' : 'LR')
   const vertical = direction === 'TB' || direction === 'BT'
@@ -262,7 +263,7 @@ export async function layoutDiagramWithElk(input: {
   const canvasHeight = input.canvasHeight ?? 720
   const marginX = canvasWidth >= 400 ? 80 : 30
   const marginY = canvasHeight >= 300 ? 80 : 30
-  const target = { x: marginX, y: marginY, width: canvasWidth - marginX * 2, height: canvasHeight - marginY * 2 }
+  const target = input.bounds ?? { x: marginX, y: marginY, width: canvasWidth - marginX * 2, height: canvasHeight - marginY * 2 }
   const graphWidth = Math.max(1, laidOut.width ?? canvasWidth)
   const graphHeight = Math.max(1, laidOut.height ?? canvasHeight)
   const scale = Math.min(1, target.width / graphWidth, target.height / graphHeight)

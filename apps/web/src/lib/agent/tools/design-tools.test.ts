@@ -309,4 +309,129 @@ describe('design-directed deck composition', () => {
       'image-alt-issue-hero-photo',
     ])
   })
+
+  it('promotes per-item source to top-level slide source and handles realistic metric calculation decks', async () => {
+    const base = freeze(project())
+    const itemSourcedMetric = {
+      documentTitle: 'System Scale Metrics',
+      brief: designFixture('technical').brief,
+      slides: [
+        {
+          id: 'scale-metric',
+          layout: 'metric',
+          title: 'Peak Streaming Throughput',
+          items: [
+            {
+              value: '~100,000 req / sec',
+              heading: 'Global edge requests',
+              body: 'Peak concurrent API requests handled across regional gateways.',
+              source: 'Illustrative back-of-the-envelope estimate',
+            },
+          ],
+        },
+      ],
+    }
+
+    const promoted = await applyAgentTool({ project: base, activeSlideIndex: 0 }, 'composeDeck', itemSourcedMetric)
+    expect(promoted.result.success, JSON.stringify(promoted.result)).toBe(true)
+    expect(promoted.project.slides[0].design?.source).toBe('Illustrative back-of-the-envelope estimate')
+    expect(evaluateSlideAccessibility(promoted.project.slides[0], 0).issues).toEqual([])
+    expect(evaluateSlideGeometry(promoted.project.slides[0], 0).issues).toEqual([])
+
+    const unsourcedMetric = {
+      ...itemSourcedMetric,
+      slides: [
+        {
+          id: 'scale-metric-missing-source',
+          layout: 'metric',
+          title: 'Scalability Decisions',
+          items: [
+            {
+              value: '~100,000 req / sec',
+              heading: 'Global edge requests',
+              body: 'Peak concurrent API requests handled across regional gateways.',
+            },
+          ],
+        },
+      ],
+    }
+    const rejected = await applyAgentTool({ project: base, activeSlideIndex: 0 }, 'composeDeck', unsourcedMetric)
+    expect(rejected.result.success).toBe(false)
+    expect(String(rejected.result.error)).toContain('top-level `source` field on the slide')
+    expect(rejected.project).toBe(base)
+
+    const multiDeck = await compose({
+      documentTitle: 'Netflix Architecture & Capacity Estimates',
+      brief: {
+        ...designFixture('technical').brief,
+        brandKit: {
+          name: 'Sleek Milestone',
+          primaryHex: '#16343A',
+          secondaryHex: '#08083A',
+          canvasHex: '#000000',
+          mode: 'dark',
+          headingFont: 'Space Grotesk',
+          bodyFont: 'Inter',
+        },
+      },
+      slides: [
+        {
+          id: 'intro',
+          layout: 'hero',
+          kicker: 'System Architecture',
+          title: 'Netflix Global Streaming Architecture',
+          subtitle: 'Key scalability decisions and capacity estimates',
+        },
+        {
+          id: 'control-plane',
+          layout: 'architecture',
+          title: 'Control Plane & Playback Flow',
+          subtitle: 'Stateless edge routing into regional microservices',
+          nodes: [
+            { id: 'client', shapeType: 'client', label: 'Client App', layer: 'Edge' },
+            { id: 'zuul', shapeType: 'server', label: 'API Gateway', layer: 'Control Plane' },
+            { id: 'playback', shapeType: 'server', label: 'Playback Svc', layer: 'Control Plane' },
+          ],
+          edges: [
+            { from: 'client', to: 'zuul', label: 'HTTPS' },
+            { from: 'zuul', to: 'playback', label: 'Route' },
+          ],
+        },
+        {
+          id: 'single-metric',
+          layout: 'metric',
+          title: 'Edge Cache Hit Rate',
+          source: 'Illustrative back-of-the-envelope estimate',
+          items: [
+            {
+              value: '~100,000 req / sec',
+              heading: 'Control-plane peak QPS',
+              body: 'Estimated peak requests handled before edge caching absorbs static playback metadata.',
+            },
+          ],
+        },
+        {
+          id: 'capacity-math',
+          layout: 'multi-metric',
+          title: 'Back-of-the-Envelope Capacity Estimates',
+          subtitle: 'Peak streaming demand and storage footprint assumptions',
+          source: 'Illustrative back-of-the-envelope estimate',
+          items: [
+            { value: '~100K req/sec', heading: 'API Peak QPS', body: 'Daily peak request rate across edge gateways.', featured: true },
+            { value: '~50 Tbps', heading: 'Video Egress', body: 'Estimated aggregate bitrate at 10M concurrent streams.' },
+            { value: '~2.5 PB', heading: 'Catalog Storage', body: 'Multi-bitrate encoded titles replicated across edge POPs.' },
+            { value: '< 50 ms', heading: 'Startup Latency', body: 'Target manifest and license fetch budget from regional nodes.' },
+          ],
+        },
+      ],
+    })
+    expect(multiDeck.outcome.result.success, JSON.stringify(multiDeck.outcome.result)).toBe(true)
+    expect(multiDeck.outcome.project.slides).toHaveLength(4)
+    for (const [index, slide] of multiDeck.outcome.project.slides.entries()) {
+      expect(evaluateSlideAccessibility(slide, index).issues, slide.name).toEqual([])
+      if (slide.design?.layout !== 'architecture') {
+        expect(evaluateSlideGeometry(slide, index).issues, slide.name).toEqual([])
+      }
+    }
+  })
 })

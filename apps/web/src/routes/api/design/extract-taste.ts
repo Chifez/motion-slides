@@ -9,7 +9,7 @@ import { tasteProfiles, user } from '@/lib/db/schema'
 import { decrypt } from '@/lib/encryption'
 import { isDevelopmentQuotaBypass } from '@/lib/development-quota'
 import { detectRasterImageMime, MAX_IMAGE_UPLOAD_BYTES } from '@/lib/image-validation'
-import { TasteProfileSchema, normalizeTasteProfile } from '@/lib/agent/design/taste-extractor'
+import { TasteProfileExtractionSchema, normalizeTasteProfile } from '@/lib/agent/design/taste-extractor'
 
 export const Route = createFileRoute('/api/design/extract-taste')({
   server: {
@@ -63,17 +63,17 @@ export const Route = createFileRoute('/api/design/extract-taste')({
         try {
           const visionModel = useAnthropic
             ? createAnthropic({ apiKey: key })('claude-sonnet-4-5-20250929')
-            : createOpenAI({ apiKey: key })('gpt-4o')
+            : createOpenAI({ apiKey: key })('gpt-4.1')
 
           const { object, usage } = await generateObject({
             model: visionModel,
-            schema: TasteProfileSchema,
+            schema: TasteProfileExtractionSchema,
             messages: [{
               role: 'user',
               content: [
                 {
                   type: 'text',
-                  text: `Extract reusable presentation design grammar from these reference screenshots. Swatches were deterministically sampled from actual pixels: ${swatches}. Infer geometry, font voice, density and layouts. Use only the supplied swatches for colors. Do not reproduce any source text, logos, names, illustrations, or proprietary imagery. Give concise generic design rules.`,
+                  text: `Extract reusable presentation design grammar from these reference screenshots. Swatches were deterministically sampled from actual pixels: ${swatches}. Infer geometry, font voice, density and layouts. Use only the supplied swatches for colors (formatted as #RRGGBB). Keep maxWordsPerSlide between 25 and 85, supply 3 to 8 preferredLayouts, and keep each rule concise (under 140 characters). Do not reproduce any source text, logos, names, illustrations, or proprietary imagery.`,
                 },
                 ...images,
               ],

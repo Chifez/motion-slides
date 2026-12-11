@@ -6,6 +6,19 @@ export const CHAT_PANEL_MIN_WIDTH = 340
 export const CHAT_PANEL_MAX_WIDTH = 560
 export const CHAT_PANEL_DEFAULT_WIDTH = 384
 const CHAT_PANEL_WIDTH_KEY = 'ms:copilot-width'
+const CHAT_MODEL_KEY = 'ms:copilot-model'
+export const DEFAULT_COPILOT_MODEL = 'gpt-4.1'
+
+function normalizeCopilotModel(model: string): string {
+  if (!model.trim()) return DEFAULT_COPILOT_MODEL
+  if (model === 'claude-3-5-sonnet') return 'claude-sonnet-4-5-20250929'
+  return model
+}
+
+function readPersistedCopilotModel(): string {
+  const raw = getStorageItem(CHAT_MODEL_KEY)
+  return raw ? normalizeCopilotModel(raw) : DEFAULT_COPILOT_MODEL
+}
 
 export function clampChatPanelWidth(width: number): number {
   return Math.min(CHAT_PANEL_MAX_WIDTH, Math.max(CHAT_PANEL_MIN_WIDTH, Math.round(width)))
@@ -75,8 +88,12 @@ export const createAISlice: StateCreator<EditorState, [], [], AISlice> = (set, g
   isAgentBusy: false,
   setAgentBusy: (busy) => set((s) => (s.isAgentBusy === busy ? s : { isAgentBusy: busy })),
 
-  selectedModel: 'gpt-4o',
-  setSelectedModel: (model) => set({ selectedModel: model }),
+  selectedModel: readPersistedCopilotModel(),
+  setSelectedModel: (model) => {
+    const normalized = normalizeCopilotModel(model)
+    setStorageItem(CHAT_MODEL_KEY, normalized)
+    set({ selectedModel: normalized })
+  },
 
   activeThreadId: null,
   setActiveThreadId: (id) => set({ activeThreadId: id }),

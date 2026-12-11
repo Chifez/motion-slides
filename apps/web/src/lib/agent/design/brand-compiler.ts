@@ -87,7 +87,18 @@ function readableCanvas(rawCanvas: string, primary: string, mode: 'light' | 'dar
     const [L, C, h] = toLch(rawCanvas)
     const toward = mode === 'dark' ? 0 : 1
     const canvas = fromLch([L + (toward - L) * t, C * (1 - t), h])
-    return { canvas, surface: mix(canvas, primary, surfaceFraction) }
+    let surface = mix(canvas, primary, surfaceFraction)
+    if (contrastRatio(surface, canvas) < 1.15) {
+      const liftTarget = mode === 'dark' ? '#FFFFFF' : '#000000'
+      let lo = 0, hi = 1
+      for (let i = 0; i < 16; i++) {
+        const mid = (lo + hi) / 2
+        if (contrastRatio(mix(surface, liftTarget, mid), canvas) >= 1.18) hi = mid
+        else lo = mid
+      }
+      surface = mix(surface, liftTarget, hi)
+    }
+    return { canvas, surface }
   }
   const passes = ({ canvas, surface }: { canvas: string; surface: string }) =>
     contrastRatio(preferredInk, canvas) >= 7 && contrastRatio(preferredInk, surface) >= 7
