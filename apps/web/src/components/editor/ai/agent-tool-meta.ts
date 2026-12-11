@@ -28,6 +28,9 @@ export const TOOL_META: Record<string, ToolMeta> = {
   updateTableElement: { activeLabel: 'Updating table', completedLabel: 'Table updated' },
   addImageElement: { activeLabel: 'Adding image', completedLabel: 'Image added' },
   updateImageElement: { activeLabel: 'Updating image', completedLabel: 'Image updated' },
+  searchVisualAssets: { activeLabel: 'Searching visual assets', completedLabel: 'Visual assets searched' },
+  importVisualAsset: { activeLabel: 'Importing visual asset', completedLabel: 'Visual asset imported' },
+  generateIllustrationAsset: { activeLabel: 'Generating editorial illustration', completedLabel: 'Editorial illustration generated' },
   addShapeElement: { activeLabel: 'Adding shape', completedLabel: 'Shape added' },
   generateDiagram: { activeLabel: 'Generating architecture diagram', completedLabel: 'Architecture diagram generated' },
   patchDiagram: { activeLabel: 'Patching diagram layout', completedLabel: 'Diagram layout patched' },
@@ -193,6 +196,19 @@ export function getSubOperations(toolName: string, input: any, output: any): str
     }
     case 'generateSpeakerNotes': {
       if (args.style) ops.push(`Generated ${args.style} talking points and presenter cues`)
+      break
+    }
+    case 'searchVisualAssets': {
+      if (args.query) ops.push(`Query: "${args.query}"`)
+      if (args.orientation) ops.push(`Orientation: ${args.orientation}`)
+      break
+    }
+    case 'importVisualAsset': {
+      if (args.assetRef) ops.push(`Asset: ${args.assetRef}`)
+      break
+    }
+    case 'generateIllustrationAsset': {
+      if (args.prompt) ops.push(`Prompt: "${String(args.prompt).slice(0, 80)}"`)
       break
     }
     default: {
