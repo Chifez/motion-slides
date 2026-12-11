@@ -22,10 +22,79 @@ export interface CompileElkArchitectureInput {
   enforceMinNodeSize?: boolean
 }
 
+const ICON_ELIGIBLE_SHAPES = new Set([
+  'rectangle',
+  'aws-icon',
+  'gcp-icon',
+  'icon',
+  'server',
+  'database',
+  'cloud',
+  'bucket',
+  'queue',
+])
+
+const EXPLICIT_ICON_SHAPES = new Set(['aws-icon', 'gcp-icon', 'icon'])
+
+function collectNodeLayerNames(nodes: ComposedSlide['nodes']): Set<string> {
+  const layers = new Set<string>()
+  for (const node of nodes) {
+    if (node.layer) {
+      layers.add(node.layer)
+      for (const segment of node.layer.split('/').map(part => part.trim()).filter(Boolean)) {
+        layers.add(segment)
+      }
+    }
+    if (node.parentLayer) {
+      layers.add(node.parentLayer)
+      for (const segment of node.parentLayer.split('/').map(part => part.trim()).filter(Boolean)) {
+        layers.add(segment)
+      }
+    }
+    if (node.parentLayer && node.layer) {
+      const normalized = [node.parentLayer, node.layer]
+        .flatMap(part => part.split('/').map(seg => seg.trim()).filter(Boolean))
+        .join(' / ')
+      layers.add(normalized)
+      layers.add(`${node.parentLayer}/${node.layer}`)
+    }
+  }
+  return layers
+}
+
+/** Returns a subtle, theme-coherent semantic border color for a diagram node role. */
+export function tierAccentBorder(
+  node: { shapeType: string; label?: string; sublabel?: string; layer?: string },
+  theme: DesignDirection,
+): string {
+  const shape = node.shapeType
+  const text = `${node.label ?? ''} ${node.sublabel ?? ''} ${node.layer ?? ''}`
+
+  if (shape === 'client' || shape === 'user') return theme.border
+  if (shape === 'database' || shape === 'cylinder' || shape === 'bucket' || shape === 'document') return theme.ink
+  if (shape === 'queue' || shape === 'diamond') return theme.muted
+  if (shape === 'cloud') return theme.secondary
+
+  if (/\b(client|user|browser|mobile|device|viewer)\b/i.test(text) && shape !== 'server') return theme.border
+  if (/\b(edge|cdn|cloudfront|waf|dns|route53|gateway|ingress|load balancer|elb|alb)\b/i.test(text)) return theme.secondary
+  if (/\b(queue|sqs|sns|kafka|kinesis|pubsub|event|stream|bus|broker|msk)\b/i.test(text)) return theme.muted
+  if (/\b(db|database|rds|aurora|dynamo|dynamodb|postgres|mysql|redis|cache|evcache|cassandra|s3|bucket|storage|store|warehouse|bigquery|spanner|firestore)\b/i.test(text)) return theme.ink
+
+  return theme.accent
+}
+
+function computeLabelFontSize(width: number, height: number): number {
+  if (width >= 135 && height >= 64) return 16
+  if (width >= 115 && height >= 56) return 15
+  if (width >= 96 && height >= 48) return 14
+  if (width >= 82 && height >= 42) return 13
+  return 12
+}
+
 /** Validates diagram topology and compiles an Eraser-grade ELK diagram into a bounded slide box. */
 export async function compileElkArchitectureElements(input: CompileElkArchitectureInput): Promise<SceneElement[]> {
   const { title, nodes, edges, sections = [], bounds, theme, diagramGroupId } = input
-  const direction = input.direction ?? 'LR'
+  const direction = input.direction ?? (nodes.length > 8 ? 'TB' : 'LR')
 
   if (nodes.length < 2 || edges.length === 0) {
     throw new Error(`Slide "${title}": provide native architecture content.`)
@@ -54,7 +123,7 @@ export async function compileElkArchitectureElements(input: CompileElkArchitectu
     edgeKeys.add(edgeKey)
   }
 
-  const nodeLayers = new Set(nodes.flatMap(node => (node.layer ? [node.layer] : [])))
+  const nodeLayers = collectNodeLayerNames(nodes)
   const sectionLayers = sections.map(section => section.layer)
   if (new Set(sectionLayers).size !== sectionLayers.length) {
     throw new Error(`Slide "${title}" defines the same section layer more than once.`)
@@ -65,7 +134,10 @@ export async function compileElkArchitectureElements(input: CompileElkArchitectu
   }
 
   const laidOut = await layoutDiagramWithElk({
-    nodes,
+    nodes: nodes.map(node => ({
+      ...node,
+      parentLayer: node.parentLayer,
+    })),
     edges,
     sections,
     direction,
@@ -85,7 +157,7 @@ export async function compileElkArchitectureElements(input: CompileElkArchitectu
         size: { width: Math.max(40, Math.round(container.width)), height: Math.max(40, Math.round(container.height)) },
         rotation: 0,
         opacity: 1,
-        zIndex: 1,
+        zIndex: container.layer.includes(' / ') ? 2 : 1,
         animation: 'fade-in',
         animationDelay: 0.05,
         content: {
@@ -106,13 +178,15 @@ export async function compileElkArchitectureElements(input: CompileElkArchitectu
     if (!rect) return
     const width = Math.round(rect.width)
     const height = Math.round(rect.height)
-    const isExplicitIcon = node.shapeType === 'aws-icon' || node.shapeType === 'gcp-icon' || node.shapeType === 'icon'
-    if (input.enforceMinNodeSize && !isExplicitIcon && (width < 110 || height < 64)) {
-      throw new Error(`Slide "${title}": diagram nodes are too small. Use a focused subgraph on additional slides without inventing connections.`)
+    const isExplicitIcon = EXPLICIT_ICON_SHAPES.has(node.shapeType)
+    if (input.enforceMinNodeSize && !isExplicitIcon && (width < 72 || height < 38)) {
+      throw new Error(`Slide "${title}": diagram nodes are too small (${width}x${height}). Use a focused subgraph on additional slides without inventing connections.`)
     }
-    const resolvedIcon = isExplicitIcon
+    const candidateIcon = ICON_ELIGIBLE_SHAPES.has(node.shapeType)
       ? resolveIconPathString(node.label || node.sublabel || node.shapeType)
       : undefined
+    const resolvedIcon = isExplicitIcon ? candidateIcon : undefined
+    const stroke = isExplicitIcon ? 'transparent' : tierAccentBorder(node, theme)
     elements.push({
       id: node.id,
       type: 'shape',
@@ -132,10 +206,10 @@ export async function compileElkArchitectureElements(input: CompileElkArchitectu
         ...(resolvedIcon ? { iconPath: resolvedIcon } : {}),
         layer: node.layer,
         fill: isExplicitIcon ? 'transparent' : theme.surface,
-        stroke: isExplicitIcon ? 'transparent' : theme.accent,
+        stroke,
         strokeWidth: isExplicitIcon ? 0 : 1.5,
         textColor: theme.ink,
-        labelFontSize: width < 130 ? 13 : 16,
+        labelFontSize: computeLabelFontSize(width, height),
         cornerRadius: 14,
         shadow: isExplicitIcon ? 'none' : 'sm',
       } satisfies ShapeContent,

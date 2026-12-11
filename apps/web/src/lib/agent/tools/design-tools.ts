@@ -33,7 +33,7 @@ import { composeCustomGrid, validateCustomGrid } from '../design/grid-compiler'
 import { getContrastRatio } from '../evaluation/static-evaluator'
 import { BrandKitInputSchema, compileBrandTokens, type BrandKitInput } from '../design/brand-compiler'
 import { blocksHaveNumericMetrics, collectBlockImages, compileBlocksSlide } from '../design/block-compiler'
-import { compileElkArchitectureElements } from '../design/elk-composer'
+import { compileElkArchitectureElements, tierAccentBorder } from '../design/elk-composer'
 
 export { ComposedImageSchema, ComposedSlideSchema, estimateTextLines }
 
@@ -314,12 +314,30 @@ function styleTechnical(slide: Slide, input: ComposedSlide, d: DesignDirection):
   return { ...slide, elements: [...elements, ...header.elements], background: d.canvas }
 }
 
+function architectureDotGridBackground(d: DesignDirection): string {
+  const isDark = getContrastRatio('#FFFFFF', d.canvas) > getContrastRatio('#000000', d.canvas)
+  const dotColor = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(23, 35, 56, 0.08)'
+  return `radial-gradient(circle, ${dotColor} 1px, ${d.canvas} 1px)`
+}
+
 function verifyArchitecture(input: ComposedSlide, slide: Slide) {
   if (input.layout !== 'architecture') return
+  const explicitDirection = (input as ComposedSlide & { diagramDirection?: 'LR' | 'TB' | 'RL' | 'BT' }).diagramDirection
+  const expectedDirection = explicitDirection ?? (input.nodes.length > 8 ? 'TB' : 'LR')
+  const expectedStartHandle =
+    expectedDirection === 'TB' ? 'bottom'
+      : expectedDirection === 'BT' ? 'top'
+        : expectedDirection === 'RL' ? 'left'
+          : 'right'
+  const expectedEndHandle =
+    expectedDirection === 'TB' ? 'top'
+      : expectedDirection === 'BT' ? 'bottom'
+        : expectedDirection === 'RL' ? 'right'
+          : 'left'
   const shapes = slide.elements.filter(el => el.type === 'shape')
   const actualEdges = slide.elements.filter(el => el.type === 'line').map(el => {
     const c = el.content as LineContent
-    if (c.arrow !== 'end' || c.startConnection?.handleId !== 'right' || c.endConnection?.handleId !== 'left') throw new Error('Architecture ports or arrow direction changed during composition.')
+    if (c.arrow !== 'end' || c.startConnection?.handleId !== expectedStartHandle || c.endConnection?.handleId !== expectedEndHandle) throw new Error('Architecture ports or arrow direction changed during composition.')
     return JSON.stringify([c.startConnection.elementId, c.endConnection.elementId, c.label ?? '', c.style, c.flowAnimation ?? 'none', c.flowSpeed ?? 'normal'])
   }).sort()
   const expectedEdges = input.edges.map(edge => JSON.stringify([edge.from, edge.to, edge.label ?? '', edge.style, edge.flowAnimation ?? 'none', edge.flowSpeed ?? 'normal'])).sort()
@@ -348,13 +366,16 @@ function normalizeComposedSlide(slide: ComposedSlide): ComposedSlide {
 
 async function compileElkArchitectureSlide(slide: ComposedSlide, d: DesignDirection): Promise<Pick<Slide, 'elements' | 'background'>> {
   const diagramGroupId = `ms-compose-arch-${slide.id}`
+  const explicitDirection = (slide as ComposedSlide & { diagramDirection?: 'LR' | 'TB' | 'RL' | 'BT' }).diagramDirection
+  const topY = slide.subtitle ? 146 : 104
+  const bottomY = slide.source ? 666 : 696
   const diagramElements = await compileElkArchitectureElements({
     title: slide.title,
     nodes: slide.nodes,
     edges: slide.edges,
     sections: slide.sections,
-    direction: 'LR',
-    bounds: { x: 72, y: 156, width: 1136, height: 500 },
+    direction: explicitDirection,
+    bounds: { x: 72, y: topY, width: 1136, height: bottomY - topY },
     theme: d,
     diagramGroupId,
     enforceMinNodeSize: true,
@@ -363,7 +384,7 @@ async function compileElkArchitectureSlide(slide: ComposedSlide, d: DesignDirect
   header.text('title', slide.title, [80, 40, 1120, 50], 34, d.ink, true)
   header.text('subtitle', slide.subtitle, [80, 100, 1120, 36], 20, d.muted)
   header.text('source', slide.source, [80, 674, 1120, 36], 13, d.muted)
-  return { elements: [...diagramElements, ...header.elements], background: d.canvas }
+  return { elements: [...diagramElements, ...header.elements], background: architectureDotGridBackground(d) }
 }
 
 async function compileSlidesForBrief(
@@ -457,8 +478,15 @@ function restyleSlideToDirection(slide: Slide, directionId: DesignDirectionId, r
       ? DESIGN_DIRECTIONS[slide.design.direction as DesignDirectionId]
       : undefined
   const isSectionLayout = slide.design?.layout === 'section'
+  const isArchitectureLayout = slide.design?.layout === 'architecture'
   const keepPhotoBg = slide.background?.trim().startsWith('url(')
-  const nextBackground = keepPhotoBg ? slide.background : (isSectionLayout ? d.accent : d.canvas)
+  const nextBackground = keepPhotoBg
+    ? slide.background
+    : isSectionLayout
+      ? d.accent
+      : isArchitectureLayout
+        ? architectureDotGridBackground(d)
+        : d.canvas
 
   // Map surface elements first so text sitting on featured accent cards gets accentInk.
   const accentSurfaces: SceneElement[] = []
@@ -559,7 +587,9 @@ function restyleSlideToDirection(slide: Slide, directionId: DesignDirectionId, r
           ...sc,
           textColor: d.ink,
           fill: isIcon || sc.fill === 'transparent' ? sc.fill : d.surface,
-          stroke: isIcon || sc.stroke === 'transparent' ? sc.stroke : d.accent,
+          stroke: isIcon || sc.stroke === 'transparent'
+            ? sc.stroke
+            : tierAccentBorder({ shapeType: sc.shapeType, label: sc.label, sublabel: sc.sublabel, layer: el.layer }, d),
         },
       }
     }

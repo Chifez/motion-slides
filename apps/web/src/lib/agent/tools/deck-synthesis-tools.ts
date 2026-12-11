@@ -161,7 +161,9 @@ export const DeckSlideSchema = z.object({
     label: z.string().trim().min(1).max(80),
     sublabel: optionalText(100),
     layer: optionalText(80).describe('Container layer grouping (e.g. Ingestion, Compute, Storage)'),
+    parentLayer: optionalText(80).describe('Optional outer container layer name for nested hierarchies such as AWS Region > Private Subnet'),
   })).max(40).optional().default([]),
+  diagramDirection: z.enum(['LR', 'TB']).optional().describe('Optional diagram layout flow direction (LR or TB).'),
   edges: z.array(z.object({
     from: ELEMENT_ID_SCHEMA.describe('Source node ID'),
     to: ELEMENT_ID_SCHEMA.describe('Target node ID'),
@@ -589,7 +591,15 @@ function validateSlideSemantics(slides: DeckSlide[]): string | null {
       edgeKeys.add(edgeKey)
     }
 
-    const nodeLayers = new Set(nodes.flatMap((node) => node.layer ? [node.layer] : []))
+    const nodeLayers = new Set(nodes.flatMap((node) => {
+      const entries: string[] = []
+      if (node.layer) entries.push(node.layer)
+      if (node.parentLayer) entries.push(node.parentLayer)
+      if (node.parentLayer && node.layer) {
+        entries.push(`${node.parentLayer}/${node.layer}`, `${node.parentLayer} / ${node.layer}`)
+      }
+      return entries
+    }))
     const sectionLayers = sections.map((section) => section.layer)
     if (new Set(sectionLayers).size !== sectionLayers.length) {
       return `Slide "${slide.name}" defines the same section layer more than once.`
@@ -785,9 +795,10 @@ export async function executeDeckSynthesisTool(ctx: ToolContext, toolName: DeckS
         // an architecture-only slide.
         if (nodes.length > 0 && !hasEditorialLayout && charts.length === 0 && codeBlocks.length === 0 && tables.length === 0) {
           // Build Dagre layout for slide nodes
+          const rankdir = s.diagramDirection ?? 'LR'
           const g = new dagre.graphlib.Graph({ compound: true })
           g.setGraph({
-            rankdir: 'LR',
+            rankdir,
             nodesep: 45,
             ranksep: 75,
             marginx: 20,
@@ -982,8 +993,8 @@ export async function executeDeckSynthesisTool(ctx: ToolContext, toolName: DeckS
                 y1: 0,
                 x2: 1,
                 y2: 1,
-                startConnection: { elementId: e.from, handleId: 'right' },
-                endConnection: { elementId: e.to, handleId: 'left' },
+                startConnection: { elementId: e.from, handleId: (s.diagramDirection ?? 'LR') === 'TB' ? 'bottom' : 'right' },
+                endConnection: { elementId: e.to, handleId: (s.diagramDirection ?? 'LR') === 'TB' ? 'top' : 'left' },
               } satisfies LineContent,
             })
           })

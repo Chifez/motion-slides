@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import type { ChartContent, ImageContent, LineContent, Project, TableContent, TextContent } from '@motionslides/shared'
+import type { ChartContent, ImageContent, LineContent, Project, SectionContent, ShapeContent, TableContent, TextContent } from '@motionslides/shared'
 import { applyAgentTool, agentToolSchemas } from '../tools'
 import { DESIGN_DIRECTIONS, DESIGN_DIRECTION_IDS } from '../design/directions'
 import { designFixture } from '../design/fixtures'
@@ -433,5 +433,130 @@ describe('design-directed deck composition', () => {
         expect(evaluateSlideGeometry(slide, index).issues, slide.name).toEqual([])
       }
     }
+  })
+
+  it('compiles nested parentLayer container hierarchies, semantic tier strokes, and AWS icons in architecture slides', async () => {
+    const { outcome } = await compose({
+      documentTitle: 'AWS Nested Topology',
+      brief: designFixture('technical').brief,
+      slides: [
+        {
+          id: 'aws-nested',
+          layout: 'architecture',
+          title: 'Multi-Tier AWS VPC Architecture',
+          subtitle: 'Nested region and subnet containers with semantic node roles',
+          sections: [
+            { layer: 'AWS', label: 'AWS Cloud (us-east-1)' },
+            { layer: 'Private Subnet', label: 'Private Subnet' },
+          ],
+          nodes: [
+            { id: 'client', shapeType: 'client', label: 'Web Client' },
+            { id: 'api', shapeType: 'server', label: 'API Service', layer: 'Private Subnet', parentLayer: 'AWS' },
+            { id: 'db', shapeType: 'database', label: 'Primary RDS', layer: 'Private Subnet', parentLayer: 'AWS' },
+            { id: 'fn', shapeType: 'aws-icon', label: 'Lambda', layer: 'Private Subnet', parentLayer: 'AWS' },
+          ],
+          edges: [
+            { from: 'client', to: 'api', label: 'HTTPS' },
+            { from: 'api', to: 'db', label: 'SQL' },
+            { from: 'api', to: 'fn', label: 'Invoke' },
+          ],
+        },
+      ],
+    })
+
+    expect(outcome.result.success, JSON.stringify(outcome.result)).toBe(true)
+    const slide = outcome.project.slides[0]
+    expect(slide.background).toContain('radial-gradient(')
+    expect(slide.background).toContain(DESIGN_DIRECTIONS.technical.canvas)
+
+    const sections = slide.elements.filter(el => el.type === 'section')
+    expect(sections.length).toBeGreaterThanOrEqual(2)
+    const awsSection = sections.find(s => (s.content as SectionContent).label === 'AWS Cloud (us-east-1)')
+    const subnetSection = sections.find(s => (s.content as SectionContent).label === 'Private Subnet')
+    expect(awsSection).toBeDefined()
+    expect(subnetSection).toBeDefined()
+    expect(awsSection!.size.width).toBeGreaterThan(subnetSection!.size.width)
+    expect(awsSection!.size.height).toBeGreaterThan(subnetSection!.size.height)
+    expect(awsSection!.zIndex).toBeLessThan(subnetSection!.zIndex)
+
+    const clientShape = slide.elements.find(el => el.id === 'client')?.content as ShapeContent
+    const apiShape = slide.elements.find(el => el.id === 'api')?.content as ShapeContent
+    const dbShape = slide.elements.find(el => el.id === 'db')?.content as ShapeContent
+    const fnShape = slide.elements.find(el => el.id === 'fn')?.content as ShapeContent
+
+    expect(clientShape.stroke).toBe(DESIGN_DIRECTIONS.technical.border)
+    expect(apiShape.stroke).toBe(DESIGN_DIRECTIONS.technical.accent)
+    expect(dbShape.stroke).toBe(DESIGN_DIRECTIONS.technical.ink)
+    expect(new Set([clientShape.stroke, apiShape.stroke, dbShape.stroke]).size).toBe(3)
+    expect(fnShape.iconPath).toContain('Lambda')
+    expect(evaluateSlideAccessibility(slide, 0).issues).toEqual([])
+  })
+
+  it('auto-orients dense 12-node architecture diagrams as TB within bounds and passes verifyArchitecture', async () => {
+    const nodes = [
+      { id: 'web', shapeType: 'client', label: 'Web App', layer: 'Clients' },
+      { id: 'mobile', shapeType: 'user', label: 'Mobile App', layer: 'Clients' },
+      { id: 'cdn', shapeType: 'cloud', label: 'CloudFront', layer: 'Edge' },
+      { id: 'waf', shapeType: 'cloud', label: 'Edge WAF', layer: 'Edge' },
+      { id: 'gw', shapeType: 'server', label: 'API Gateway', layer: 'Compute' },
+      { id: 'auth', shapeType: 'server', label: 'Auth Service', layer: 'Compute' },
+      { id: 'play', shapeType: 'server', label: 'Playback Svc', layer: 'Compute' },
+      { id: 'bill', shapeType: 'server', label: 'Billing Svc', layer: 'Compute' },
+      { id: 'cache', shapeType: 'database', label: 'Redis Cache', layer: 'Data' },
+      { id: 'db', shapeType: 'database', label: 'Primary DB', layer: 'Data' },
+      { id: 'bus', shapeType: 'queue', label: 'Event Bus', layer: 'Data' },
+      { id: 's3', shapeType: 'bucket', label: 'Media Store', layer: 'Data' },
+    ]
+    const edges = [
+      { from: 'web', to: 'cdn' },
+      { from: 'mobile', to: 'waf' },
+      { from: 'cdn', to: 'gw' },
+      { from: 'cdn', to: 'auth' },
+      { from: 'waf', to: 'play' },
+      { from: 'waf', to: 'bill' },
+      { from: 'gw', to: 'cache' },
+      { from: 'auth', to: 'cache' },
+      { from: 'play', to: 'db' },
+      { from: 'play', to: 's3' },
+      { from: 'bill', to: 'bus' },
+    ]
+
+    const { outcome } = await compose({
+      documentTitle: 'Dense 12-Node Topology',
+      brief: designFixture('technical').brief,
+      slides: [
+        {
+          id: 'dense-arch',
+          layout: 'architecture',
+          title: '12-Node Distributed Pipeline',
+          subtitle: 'Auto-oriented top-to-bottom layout for dense topologies',
+          nodes,
+          edges,
+        },
+      ],
+    })
+
+    expect(outcome.result.success, JSON.stringify(outcome.result)).toBe(true)
+    const slide = outcome.project.slides[0]
+    const shapes = slide.elements.filter(el => el.type === 'shape')
+    expect(shapes).toHaveLength(12)
+    for (const shape of shapes) {
+      expect(shape.position.x).toBeGreaterThanOrEqual(0)
+      expect(shape.position.y).toBeGreaterThanOrEqual(0)
+      expect(shape.position.x + shape.size.width).toBeLessThanOrEqual(1280)
+      expect(shape.position.y + shape.size.height).toBeLessThanOrEqual(720)
+      const content = shape.content as ShapeContent
+      expect(content.labelFontSize).toBeGreaterThanOrEqual(12)
+      expect(content.labelFontSize).toBeLessThanOrEqual(16)
+    }
+
+    const lines = slide.elements.filter(el => el.type === 'line')
+    expect(lines).toHaveLength(11)
+    for (const line of lines) {
+      const lc = line.content as LineContent
+      expect(lc.startConnection?.handleId).toBe('bottom')
+      expect(lc.endConnection?.handleId).toBe('top')
+    }
+    expect(evaluateSlideAccessibility(slide, 0).issues).toEqual([])
   })
 })
