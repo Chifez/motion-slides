@@ -1,21 +1,16 @@
-import { useState, useLayoutEffect, useRef } from "react";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { useEffect, useState, useLayoutEffect, useRef } from "react";
+import {
+  motion,
+  AnimatePresence,
+  useInView,
+  useReducedMotion,
+} from "framer-motion";
+import { EASE_OUT, MAGIC_SPRING, useIsLargeDesktop } from "./motion-primitives";
 import {
   Play,
   Pause,
-  ArrowLeft,
   GitBranch,
-  Film,
-  Type,
-  Square,
-  Minus,
-  ChevronRight,
-  Layers,
-  MousePointer2,
   ZoomIn,
-  AlignCenter,
-  Palette,
-  LayoutTemplate,
 } from "lucide-react";
 import {
   buildElbowPoints,
@@ -529,124 +524,129 @@ function getConnectionPoint(
   return { x: node.x + node.w / 2, y: node.y + node.h / 2 };
 }
 
-// ─── Mini slide thumbnail renderer — matches real SlideThumb design ──────────
-function SlideThumbnail({
-  slide,
-  index,
-  isActive,
-  onClick,
-}: {
-  slide: (typeof MOCK_SLIDES)[number];
+// ─── Scrollytelling beats (mapped 1:1 to MOCK_SLIDES) ───────────────────────
+const SHOWCASE_BEATS = [
+  {
+    id: "slide-1",
+    number: "01",
+    kicker: "Typography",
+    title: "Text Animation",
+    description:
+      "Masked headlines and kinetic title choreography built natively on the slide stage.",
+  },
+  {
+    id: "slide-2",
+    number: "02",
+    kicker: "Diagrams",
+    title: "Architecture Diagrams",
+    description:
+      "VPC boundaries, cloud service icons, and port-snapped elbow connectors that route and draw themselves.",
+  },
+  {
+    id: "slide-3",
+    number: "03",
+    kicker: "Spatial Continuity",
+    title: "Magic Move",
+    description:
+      "Shared elements glide, resize, and re-route seamlessly as your system scales to production.",
+  },
+  {
+    id: "slide-4",
+    number: "04",
+    kicker: "Developer Native",
+    title: "Code Animation",
+    description:
+      "Syntax-highlighted code blocks live directly on the canvas—never static screenshots.",
+  },
+  {
+    id: "slide-5",
+    number: "05",
+    kicker: "LCS Morphing",
+    title: "Token-Level Diffs",
+    description:
+      "Unchanged lines glide smoothly into position while newly added code cascades in.",
+  },
+] as const;
+
+interface ShowcaseBeatItemProps {
+  beat: (typeof SHOWCASE_BEATS)[number];
   index: number;
   isActive: boolean;
-  onClick: () => void;
-}) {
-  const elementCount = slide.elements.filter(
-    (e) => (e as any).type !== "line",
-  ).length;
+  reducedMotion: boolean;
+  onActivate: (index: number) => void;
+  onSelect: (index: number) => void;
+}
+
+function ShowcaseBeatItem({
+  beat,
+  index,
+  isActive,
+  reducedMotion,
+  onActivate,
+  onSelect,
+}: ShowcaseBeatItemProps) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const inView = useInView(ref, { margin: "-42% 0px -42% 0px" });
+
+  useEffect(() => {
+    if (inView) onActivate(index);
+  }, [inView, index, onActivate]);
+
+  const handleClick = () => {
+    onSelect(index);
+    ref.current?.scrollIntoView({
+      behavior: reducedMotion ? "auto" : "smooth",
+      block: "center",
+    });
+  };
 
   return (
-    <div
-      onClick={onClick}
-      className={`relative shrink-0 rounded-xl overflow-hidden cursor-pointer border-2 transition group shadow-lg ${isActive
-          ? "border-blue-500 ring-2 ring-blue-500/10"
-          : "border-zinc-800 hover:border-zinc-700 bg-zinc-950"
-        }`}
+    <motion.button
+      ref={ref}
+      type="button"
+      onClick={handleClick}
+      aria-current={isActive ? "step" : undefined}
+      animate={{
+        opacity: isActive ? 1 : 0.24,
+        x: reducedMotion ? 0 : isActive ? 0 : -4,
+      }}
+      transition={{ duration: reducedMotion ? 0.01 : 0.35, ease: EASE_OUT }}
+      className="relative min-h-[46vh] flex flex-col justify-center text-left w-full border-none bg-transparent cursor-pointer p-0 pl-[20px] py-[24px] group focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-400/60 rounded-[8px]"
     >
-      {/* ── Canvas preview area — aspect-video ── */}
-      <div
-        className="aspect-video flex items-center justify-center relative bg-[#0a0a0a]"
-        style={{ backgroundColor: slide.background }}
+      <span
+        aria-hidden="true"
+        className={`absolute left-0 top-[26%] bottom-[26%] w-[2px] rounded-full transition-colors duration-300 ${
+          isActive ? "bg-blue-400" : "bg-white/[0.08] group-hover:bg-white/[0.2]"
+        }`}
+      />
+      <span
+        className={`font-mono text-[11px] uppercase tracking-[0.12em] mb-[10px] transition-colors duration-300 ${
+          isActive ? "text-blue-400" : "text-zinc-500"
+        }`}
       >
-        {/* Slide content preview */}
-        {slide.elements.some((e) => (e as any).type === "code") && (
-          <div className="absolute inset-0 p-3 flex flex-col gap-1 justify-center">
-            {[55, 85, 38, 72, 55, 65].map((w, i) => (
-              <div
-                key={i}
-                className="h-[2px] rounded-full"
-                style={{
-                  width: `${w}%`,
-                  background:
-                    i === 0
-                      ? "rgba(96,165,250,0.6)"
-                      : i === 2
-                        ? "rgba(167,139,250,0.5)"
-                        : i === 4
-                          ? "rgba(113,113,122,0.4)"
-                          : "rgba(161,161,170,0.3)",
-                }}
-              />
-            ))}
-          </div>
-        )}
-
-        {slide.elements.some(
-          (e) => (e as any).type === "text" && (e as any).role === "title",
-        ) && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-4">
-              <div className="h-2.5 w-20 rounded bg-zinc-300/70" />
-              <div className="h-1 w-28 rounded bg-zinc-600/60" />
-            </div>
-          )}
-
-        {slide.elements.some(
-          (e) => (e as any).type === "shape" || (e as any).type === "aws-icon",
-        ) && (
-            <div className="absolute inset-0 flex items-center justify-around px-6">
-              {[
-                ...Array(
-                  Math.min(
-                    3,
-                    slide.elements.filter(
-                      (e) =>
-                        (e as any).type === "shape" ||
-                        (e as any).type === "aws-icon",
-                    ).length,
-                  ),
-                ),
-              ].map((_, i) => (
-                <div
-                  key={i}
-                  className="w-5 h-5 rounded-full border border-blue-400/50 bg-blue-600/10"
-                />
-              ))}
-            </div>
-          )}
-
-        {/* Slide number badge — top-right, exactly like the real editor */}
-        <div className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/50 backdrop-blur-md border border-white/10">
-          <span className="text-[10px] text-white/70 font-bold leading-none">
-            {index + 1}
-          </span>
-        </div>
-      </div>
-
-      {/* ── Footer: slide name + layer count ── */}
-      <div
-        className={`px-2 py-1.5 ${isActive ? "bg-blue-500/5" : "bg-transparent"} transition-colors`}
-      >
-        <span
-          className={`text-[10px] font-medium block truncate ${isActive ? "text-white" : "text-zinc-500"}`}
-        >
-          {slide.subtitle}
-        </span>
-        <span className="text-[9px] text-zinc-700 block mt-0.5">
-          {elementCount} layer{elementCount !== 1 ? "s" : ""}
-        </span>
-      </div>
-    </div>
+        {beat.number} · {beat.kicker}
+      </span>
+      <span className="text-[clamp(24px,2.4vw,30px)] font-semibold tracking-[-0.025em] leading-[1.15] text-white mb-[10px]">
+        {beat.title}
+      </span>
+      <span className="text-[14px] leading-[1.6] text-zinc-400 max-w-[340px]">
+        {beat.description}
+      </span>
+    </motion.button>
   );
 }
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 export function LandingShowcase() {
-  const shouldReduceMotion = useReducedMotion();
+  const shouldReduceMotion = Boolean(useReducedMotion());
+  const isLargeDesktop = useIsLargeDesktop();
+  const isSplitScroll = isLargeDesktop && !shouldReduceMotion;
+
   const [slideIndex, setSlideIndex] = useState(0);
   const [userPlayingOverride, setUserPlayingOverride] = useState<boolean | null>(null);
   const [scale, setScale] = useState(1);
 
-  const isPlaying = userPlayingOverride ?? !shouldReduceMotion;
+  const isPlaying = isSplitScroll ? false : (userPlayingOverride ?? !shouldReduceMotion);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Responsive scale calculation
@@ -656,15 +656,17 @@ export function LandingShowcase() {
     const resize = () => {
       const w = el.clientWidth;
       const h = el.clientHeight;
-      setScale(Math.min(w / BASE_WIDTH, h / BASE_HEIGHT));
+      if (w > 0 && h > 0) {
+        setScale(Math.min(w / BASE_WIDTH, h / BASE_HEIGHT));
+      }
     };
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [isSplitScroll]);
 
-  // Autoplay
+  // Autoplay (non-split mode only)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const startAutoplay = () => {
     if (intervalRef.current) clearInterval(intervalRef.current);
@@ -673,7 +675,6 @@ export function LandingShowcase() {
     }, 4500);
   };
 
-  // Start autoplay on mount and when isPlaying changes
   useLayoutEffect(() => {
     if (!isPlaying) {
       if (intervalRef.current) clearInterval(intervalRef.current);
@@ -687,550 +688,456 @@ export function LandingShowcase() {
 
   const handleSlideClick = (i: number) => {
     setSlideIndex(i);
-    // Reset autoplay timer when user manually navigates
     if (isPlaying) startAutoplay();
   };
 
   const activeSlide = MOCK_SLIDES[slideIndex];
+  const activeBeat = SHOWCASE_BEATS[slideIndex];
+  const nodeTransition = shouldReduceMotion ? { duration: 0.01 } : MAGIC_SPRING;
 
-  return (
-    <div
-      className="w-full max-w-[1120px] mx-auto rounded-[16px] overflow-hidden border border-white/[0.08] shadow-[0_32px_100px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.06)] select-none bg-[#0B0B0E]"
-    >
-      {/* ── Fake Toolbar ─────────────────────────────────────────────────── */}
-      <div className="h-[44px] flex items-center gap-[8px] px-[12px] border-b border-white/[0.06] bg-[#0C0C0F]">
-        {/* Left: back + logo + project name */}
-        <div className="flex items-center gap-[6px] shrink-0">
-          <div className="w-[24px] h-[24px] flex items-center justify-center rounded-[6px] text-zinc-600">
-            <ArrowLeft size={12} />
-          </div>
-          <div className="w-px h-[16px] bg-white/[0.08]" />
-          <span className="text-[11px] text-zinc-300 font-medium ml-[4px]">
+  const canvasCard = (
+    <div className="w-full rounded-[16px] overflow-hidden border border-white/[0.08] bg-[#0B0B0E] shadow-[0_32px_100px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.06)] select-none">
+      {/* Minimal top chrome */}
+      <div className="h-[42px] flex items-center justify-between gap-[12px] px-[14px] border-b border-white/[0.06] bg-[#0C0C0F]">
+        <div className="flex items-center gap-[8px] min-w-0">
+          <span className="text-[11px] text-zinc-300 font-medium truncate">
             video-pipeline-rfc
           </span>
-          <div className="flex items-center gap-[4px] bg-white/[0.04] border border-white/[0.08] rounded-[6px] px-[6px] py-[2px] ml-[4px]">
+          <div className="inline-flex items-center gap-[4px] bg-white/[0.04] border border-white/[0.08] rounded-[6px] px-[6px] py-[2px] shrink-0">
             <GitBranch size={9} className="text-zinc-400" />
             <span className="text-[10px] font-mono text-zinc-400">main</span>
           </div>
         </div>
 
-        {/* Center: element tool buttons */}
-          <div className="flex-1 hidden sm:flex items-center justify-center gap-[4px]">
-            {[
-              { icon: <MousePointer2 size={12} />, active: true },
-              { icon: <Type size={12} />, active: false },
-              { icon: <Square size={12} />, active: false },
-              { icon: <Minus size={12} />, active: false },
-              { icon: <LayoutTemplate size={12} />, active: false },
-            ].map((btn, i) => (
-              <div
-                key={i}
-                className={`w-[28px] h-[28px] flex items-center justify-center rounded-[6px] transition-colors duration-150 ${btn.active
-                    ? "bg-white/[0.08] text-zinc-100 border border-white/[0.12]"
-                    : "text-zinc-500 hover:text-zinc-300"
-                  }`}
-              >
-                {btn.icon}
-              </div>
+        <AnimatePresence mode="wait">
+          <motion.span
+            key={activeBeat.id}
+            initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 5 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -5 }}
+            transition={{ duration: shouldReduceMotion ? 0.01 : 0.22, ease: EASE_OUT }}
+            className="font-mono text-[10px] text-zinc-400 truncate shrink-0"
+          >
+            <span className="text-blue-400">{activeBeat.number}</span> · {activeBeat.title}
+          </motion.span>
+        </AnimatePresence>
+      </div>
+
+      {/* Wide 16:9 Canvas Stage */}
+      <div className="aspect-[16/9] w-full relative overflow-hidden bg-[#070708]">
+        {/* Subtle dot-grid */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle, rgba(255,255,255,0.045) 1px, transparent 1px)",
+            backgroundSize: "28px 28px",
+          }}
+        />
+
+        {/* Zoom badge */}
+        <div className="absolute top-3 right-3 z-20 flex items-center gap-1 bg-black/60 backdrop-blur-sm border border-zinc-800 rounded-md px-2 py-1">
+          <ZoomIn size={9} className="text-zinc-600" />
+          <span className="text-[9px] text-zinc-500 font-mono tabular-nums">
+            {Math.round(scale * 100)}%
+          </span>
+        </div>
+
+        {/* Scaled stage */}
+        <div ref={containerRef} className="w-full h-full relative">
+          <div
+            style={{
+              width: BASE_WIDTH,
+              height: BASE_HEIGHT,
+              position: "absolute",
+              left: "50%",
+              top: "50%",
+              transform: `translate(-50%, -50%) scale(${scale})`,
+              transformOrigin: "center center",
+            }}
+          >
+            <div className="absolute inset-0 w-full h-full">
+              {/* Sections */}
+              <AnimatePresence mode="sync" initial={false}>
+                {activeSlide.elements
+                  .filter((el) => el.type === "section")
+                  .map((sec: any) => (
+                    <motion.div
+                      key={sec.id}
+                      layoutId={`demo-${sec.id}`}
+                      className="absolute border border-dashed border-white/10 rounded-2xl flex flex-col justify-start p-3"
+                      style={{
+                        left: sec.x,
+                        top: sec.y,
+                        width: sec.w,
+                        height: sec.h,
+                        background: "rgba(255,255,255,0.02)",
+                        zIndex: 1,
+                      }}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={nodeTransition}
+                    >
+                      <div className="inline-flex self-start text-[9px] font-black uppercase tracking-wider bg-[#101012] border border-white/10 rounded px-1.5 py-0.5 text-white/50">
+                        {sec.label}
+                      </div>
+                    </motion.div>
+                  ))}
+              </AnimatePresence>
+
+              {/* Connectors */}
+              <AnimatePresence mode="sync" initial={false}>
+                {activeSlide.elements
+                  .filter((el) => el.type === "line")
+                  .map((line: any, lineIdx: number) => {
+                    const fromEl = activeSlide.elements.find(
+                      (e) => e.id === line.from,
+                    ) as any;
+                    const toEl = activeSlide.elements.find(
+                      (e) => e.id === line.to,
+                    ) as any;
+                    if (!fromEl || !toEl) return null;
+                    const p1 = line.startConnection?.handleId
+                      ? getConnectionPoint(fromEl, line.startConnection.handleId)
+                      : { x: fromEl.x + fromEl.w / 2, y: fromEl.y + fromEl.h / 2 };
+                    const p2 = line.endConnection?.handleId
+                      ? getConnectionPoint(toEl, line.endConnection.handleId)
+                      : { x: toEl.x + toEl.w / 2, y: toEl.y + toEl.h / 2 };
+
+                    let pathD = "";
+                    let labelX = (p1.x + p2.x) / 2;
+                    let labelY = (p1.y + p2.y) / 2;
+
+                    if (line.lineType === "straight") {
+                      pathD = `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} L ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+                    } else if (line.lineType === "curved") {
+                      try {
+                        const arrow = getArrow(p1.x, p1.y, p2.x, p2.y, {
+                          bow: 0.2,
+                          stretch: 0.5,
+                          padStart: 0,
+                          padEnd: 0,
+                          straights: false,
+                        });
+                        const [sx, sy, cx, cy, ex, ey] = arrow;
+                        pathD = `M ${sx} ${sy} Q ${cx} ${cy} ${ex} ${ey}`;
+                      } catch {
+                        pathD = `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} L ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+                      }
+                    } else {
+                      const points = buildElbowPoints(p1.x, p1.y, p2.x, p2.y, {
+                        startConnection: line.startConnection,
+                        endConnection: line.endConnection,
+                      } as any);
+                      pathD = buildRoundedPath(points, 16);
+                      const mid = getPathMidpoint(points);
+                      labelX = mid.x;
+                      labelY = mid.y;
+                    }
+
+                    const strokeColor = "rgba(255,255,255,0.8)";
+                    return (
+                      <motion.svg
+                        key={line.id}
+                        className="absolute inset-0 w-full h-full pointer-events-none z-0"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.45 }}
+                      >
+                        <defs>
+                          <marker
+                            id={`arrow-${line.id}`}
+                            markerWidth="12"
+                            markerHeight="12"
+                            refX="10"
+                            refY="6"
+                            orient="auto"
+                            markerUnits="userSpaceOnUse"
+                          >
+                            <path d="M0,0 L0,12 L12,6 z" fill={strokeColor} />
+                          </marker>
+                        </defs>
+                        <motion.path
+                          d={pathD}
+                          fill="none"
+                          stroke={strokeColor}
+                          strokeWidth={1.5}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeDasharray={line.style === "dashed" ? "8 5" : undefined}
+                          markerEnd={`url(#arrow-${line.id})`}
+                          initial={
+                            shouldReduceMotion
+                              ? { pathLength: 1, opacity: 0.6, d: pathD }
+                              : { pathLength: 0, opacity: 0, d: pathD }
+                          }
+                          animate={{ pathLength: 1, opacity: 0.6, d: pathD }}
+                          exit={{ opacity: 0 }}
+                          transition={
+                            shouldReduceMotion
+                              ? { duration: 0.01 }
+                              : {
+                                  duration: 0.55,
+                                  delay: lineIdx * 0.06,
+                                  ease: EASE_OUT,
+                                }
+                          }
+                        />
+                        <foreignObject
+                          x={labelX - 35}
+                          y={labelY - 10}
+                          width="70"
+                          height="20"
+                        >
+                          <motion.div
+                            initial={
+                              shouldReduceMotion
+                                ? { opacity: 1 }
+                                : { opacity: 0, scale: 0.94 }
+                            }
+                            animate={{ opacity: 1, scale: 1 }}
+                            transition={{
+                              duration: shouldReduceMotion ? 0.01 : 0.24,
+                              delay: shouldReduceMotion ? 0 : lineIdx * 0.06 + 0.16,
+                              ease: EASE_OUT,
+                            }}
+                            className="text-[8px] font-black uppercase text-center text-white/50 bg-[#0c0c0e] border border-white/10 px-1 py-0.5 rounded"
+                          >
+                            {line.label}
+                          </motion.div>
+                        </foreignObject>
+                      </motion.svg>
+                    );
+                  })}
+              </AnimatePresence>
+
+              {/* Nodes / Text / Code */}
+              <AnimatePresence mode="sync" initial={false}>
+                {activeSlide.elements
+                  .filter((el) => el.type !== "line" && el.type !== "section")
+                  .map((el: any) => (
+                    <motion.div
+                      key={el.id}
+                      layoutId={`demo-${el.id}`}
+                      className="absolute flex flex-col items-center justify-center"
+                      style={{
+                        left: el.x,
+                        top: el.y,
+                        width: el.w,
+                        height: el.h,
+                        zIndex: 10,
+                      }}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={nodeTransition}
+                    >
+                      {el.type === "shape" && (
+                        <div className="w-full h-full flex flex-col items-center justify-center">
+                          <div className="w-full h-full flex-1">
+                            {el.shape === "circle" && <CircleShape color={el.color} />}
+                            {el.shape === "server" && <ServerShape color={el.color} />}
+                            {el.shape === "database" && <DatabaseShape color={el.color} />}
+                          </div>
+                          {el.label && (
+                            <span className="text-[11px] font-bold tracking-tight text-white/80 mt-2 block whitespace-nowrap">
+                              {el.label}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {el.type === "aws-icon" && (
+                        <div className="w-full h-full flex flex-col items-center justify-center">
+                          <div className="w-full h-full flex-1">
+                            <AwsIconShape iconPath={el.iconPath} />
+                          </div>
+                          {el.label && (
+                            <span className="text-[11px] font-bold tracking-tight text-white/85 mt-2 block whitespace-nowrap">
+                              {el.label}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {el.type === "text" && (
+                        <div className="w-full text-center">
+                          <span
+                            style={{
+                              fontSize: el.fontSize,
+                              fontFamily: "Inter, sans-serif",
+                              fontWeight: el.role === "title" ? 600 : (el.fontWeight || "normal"),
+                              letterSpacing: el.role === "title" ? "-0.03em" : undefined,
+                            }}
+                            className="text-white leading-snug block"
+                          >
+                            {el.value}
+                          </span>
+                        </div>
+                      )}
+                      {el.type === "code" && (
+                        <div className="w-full h-full bg-[#0a0a0c] border border-zinc-800/80 rounded-2xl p-5 font-mono text-[11px] text-zinc-300 overflow-hidden shadow-2xl flex flex-col">
+                          <div className="flex items-center gap-1.5 pb-2.5 mb-3 border-b border-zinc-800/40 opacity-60">
+                            <div className="w-2.5 h-2.5 rounded-full bg-red-500/80" />
+                            <div className="w-2.5 h-2.5 rounded-full bg-yellow-500/80" />
+                            <div className="w-2.5 h-2.5 rounded-full bg-green-500/80" />
+                            <span className="text-[9px] uppercase tracking-wider pl-2 text-zinc-400 font-bold">
+                              typescript
+                            </span>
+                          </div>
+                          <div className="relative flex-1 text-left">
+                            <AnimatePresence mode="popLayout" initial={false}>
+                              {el.lines.map((line: any, idx: number) => (
+                                <motion.div
+                                  key={line.key}
+                                  layoutId={`line-${line.key}`}
+                                  className="flex items-center font-mono leading-relaxed"
+                                  transition={nodeTransition}
+                                >
+                                  <span className="text-zinc-700 w-4 text-right pr-2 text-[9px] font-mono select-none">
+                                    {idx + 1}
+                                  </span>
+                                  <span
+                                    className={
+                                      line.type === "comment"
+                                        ? "text-zinc-500 italic"
+                                        : line.type === "keyword"
+                                          ? "text-blue-400 font-semibold"
+                                          : line.type === "variable"
+                                            ? "text-purple-400"
+                                            : "text-zinc-200"
+                                    }
+                                    style={{
+                                      fontFamily: "ui-monospace, monospace",
+                                    }}
+                                  >
+                                    {line.text}
+                                  </span>
+                                </motion.div>
+                              ))}
+                            </AnimatePresence>
+                          </div>
+                        </div>
+                      )}
+                    </motion.div>
+                  ))}
+              </AnimatePresence>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Minimal footer bar */}
+      <div className="h-[34px] flex items-center justify-between px-[14px] border-t border-white/[0.06] bg-[#09090C]">
+        <span className="text-[10px] text-zinc-500 font-mono truncate">
+          Slide {slideIndex + 1} / {MOCK_SLIDES.length} · {activeBeat.title}
+        </span>
+        <div className="flex items-center gap-[6px] shrink-0">
+          {MOCK_SLIDES.map((s, i) => (
+            <button
+              key={s.id}
+              type="button"
+              aria-label={`Go to slide ${i + 1}`}
+              onClick={() => handleSlideClick(i)}
+              className={`rounded-full transition-[width,background-color] duration-200 border-none cursor-pointer p-0 ${
+                i === slideIndex
+                  ? "w-[18px] h-[5px] bg-blue-400"
+                  : "w-[5px] h-[5px] bg-zinc-700 hover:bg-zinc-500"
+              }`}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="w-full max-w-[1200px] mx-auto">
+      {isSplitScroll ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-[32px] lg:gap-[44px] items-start">
+          {/* Left scrolling narrative column */}
+          <div className="lg:col-span-4 lg:pt-[8vh] lg:pb-[16vh]">
+            {SHOWCASE_BEATS.map((beat, i) => (
+              <ShowcaseBeatItem
+                key={beat.id}
+                beat={beat}
+                index={i}
+                isActive={slideIndex === i}
+                reducedMotion={shouldReduceMotion}
+                onActivate={setSlideIndex}
+                onSelect={setSlideIndex}
+              />
             ))}
           </div>
 
-          {/* Right: play + Ask AI */}
-          <div className="flex items-center gap-[6px] shrink-0">
+          {/* Right sticky pinned canvas */}
+          <div className="lg:col-span-8 lg:sticky lg:top-[84px]">
+            {canvasCard}
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-[16px]">
+          {/* Active beat callout above canvas */}
+          <div className="px-[4px] min-h-[82px]">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeBeat.id}
+                initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+                transition={{ duration: shouldReduceMotion ? 0.01 : 0.24, ease: EASE_OUT }}
+              >
+                <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-blue-400 mb-[6px]">
+                  {activeBeat.number} · {activeBeat.kicker}
+                </p>
+                <h2 className="text-[22px] sm:text-[24px] font-semibold tracking-[-0.025em] text-white mb-[4px] leading-[1.15]">
+                  {activeBeat.title}
+                </h2>
+                <p className="text-[13px] leading-[1.55] text-zinc-400 m-0">
+                  {activeBeat.description}
+                </p>
+              </motion.div>
+            </AnimatePresence>
+          </div>
+
+          {canvasCard}
+
+          {/* Clean mobile / reduced-motion control strip */}
+          <div className="flex items-center justify-between gap-[10px] rounded-[12px] border border-white/[0.08] bg-[#0C0C0F] px-[10px] py-[8px]">
+            <div className="flex items-center gap-[6px] overflow-x-auto min-w-0">
+              {SHOWCASE_BEATS.map((beat, i) => {
+                const isActive = i === slideIndex;
+                return (
+                  <button
+                    key={beat.id}
+                    type="button"
+                    aria-label={`${beat.number} ${beat.title}`}
+                    aria-pressed={isActive}
+                    onClick={() => handleSlideClick(i)}
+                    className={`px-[10px] py-[5px] rounded-[7px] font-mono text-[11px] font-medium cursor-pointer border transition-[transform,background-color,border-color,color] duration-150 shrink-0 active:scale-[0.97] ${
+                      isActive
+                        ? "bg-blue-500/15 text-blue-300 border-blue-500/40"
+                        : "bg-transparent text-zinc-400 border-white/[0.08] hover:text-white"
+                    }`}
+                  >
+                    {beat.number}
+                  </button>
+                );
+              })}
+            </div>
+
             <button
               type="button"
               onClick={() => setUserPlayingOverride(!isPlaying)}
-              className="flex items-center gap-[6px] px-[10px] py-[5px] rounded-[6px] text-[11px] font-medium cursor-pointer transition-[transform,background-color,border-color,color] duration-150 bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 hover:text-white border border-white/[0.08] active:scale-[0.97]"
+              className="inline-flex items-center gap-[6px] px-[10px] py-[5px] rounded-[7px] text-[11px] font-medium cursor-pointer border border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08] text-zinc-200 transition-[transform,background-color] duration-150 shrink-0 active:scale-[0.97]"
             >
               {isPlaying ? <Pause size={10} /> : <Play size={10} />}
               {isPlaying ? "Pause" : "Play"}
             </button>
-            <div className="flex items-center gap-[6px] bg-white/[0.04] border border-white/[0.08] rounded-[6px] px-[10px] py-[5px]">
-              <span className="text-[11px] text-zinc-300 font-medium">Ask AI</span>
-            </div>
           </div>
         </div>
-
-        {/* ── Main Body: sidebar + canvas + inspector ──────────────────────── */}
-            <div className="flex flex-col md:flex-row h-auto md:h-[520px]">
-              {/* ── Left: Slide Panel (hidden on mobile, full width on desktop) ──── */}
-              <aside className="hidden md:flex w-[180px] shrink-0 flex-col bg-zinc-950 border-r border-zinc-800/70 overflow-hidden">
-                <div className="flex items-center justify-between px-3 py-2.5 border-b border-zinc-800/50">
-                  <span className="text-[9px] font-semibold uppercase tracking-widest text-zinc-600">
-                    Slides &amp; Layers
-                  </span>
-                  <div className="w-5 h-5 flex items-center justify-center rounded text-zinc-700 hover:text-zinc-500 transition-colors cursor-pointer">
-                    <Layers size={10} />
-                  </div>
-                </div>
-                <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-2 custom-scrollbar">
-                  {MOCK_SLIDES.map((slide, i) => (
-                    <SlideThumbnail
-                      key={slide.id}
-                      slide={slide}
-                      index={i}
-                      isActive={slideIndex === i}
-                      onClick={() => handleSlideClick(i)}
-                    />
-                  ))}
-                </div>
-              </aside>
-
-              {/* ── Center: Canvas ────────────────────────────────────────────── */}
-                <div className="flex-1 flex items-center justify-center bg-[#070708] relative overflow-hidden aspect-[16/9] md:aspect-auto w-full h-[240px] xs:h-[280px] sm:h-[380px] md:h-full min-h-[220px]">
-                  {/* Subtle dot-grid */}
-                  <div
-                    className="absolute inset-0 pointer-events-none"
-                    style={{
-                      backgroundImage:
-                        "radial-gradient(circle, rgba(255,255,255,0.04) 1px, transparent 1px)",
-                      backgroundSize: "28px 28px",
-                    }}
-                  />
-
-                  {/* Slide counter */}
-                  <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-20">
-                    {MOCK_SLIDES.map((_, i) => (
-                      <button
-                        key={i}
-                        type="button"
-                        aria-label={`Go to slide ${i + 1}`}
-                        onClick={() => handleSlideClick(i)}
-                        className={`rounded-full transition-[width,background-color] duration-150 border-none cursor-pointer p-0 ${i === slideIndex
-                            ? "w-[18px] h-[6px] bg-blue-500"
-                            : "w-[6px] h-[6px] bg-zinc-700 hover:bg-zinc-500"
-                          }`}
-                      />
-                    ))}
-                  </div>
-
-                  {/* Zoom badge */}
-                  <div className="absolute top-3 right-3 z-20 flex items-center gap-1 bg-black/60 backdrop-blur-sm border border-zinc-800 rounded-md px-2 py-1">
-                    <ZoomIn size={9} className="text-zinc-600" />
-                    <span className="text-[9px] text-zinc-500 font-mono">
-                      {Math.round(scale * 100)}%
-                    </span>
-                  </div>
-
-                  {/* Canvas Stage */}
-                  <div ref={containerRef} className="w-full h-full relative">
-                    <div
-                      style={{
-                        width: BASE_WIDTH,
-                        height: BASE_HEIGHT,
-                        position: "absolute",
-                        left: "50%",
-                        top: "50%",
-                        transform: `translate(-50%, -50%) scale(${scale})`,
-                        transformOrigin: "center center",
-                      }}
-                    >
-                      <div className="absolute inset-0 w-full h-full">
-                        {/* Sections */}
-                        <AnimatePresence mode="sync" initial={false}>
-                          {activeSlide.elements
-                            .filter((el) => el.type === "section")
-                            .map((sec: any) => (
-                              <motion.div
-                                key={sec.id}
-                                layoutId={`demo-${sec.id}`}
-                                className="absolute border border-dashed border-white/10 rounded-2xl flex flex-col justify-start p-3"
-                                style={{
-                                  left: sec.x,
-                                  top: sec.y,
-                                  width: sec.w,
-                                  height: sec.h,
-                                  background: "rgba(255,255,255,0.02)",
-                                  zIndex: 1,
-                                }}
-                                initial={{ opacity: 0 }}
-                                animate={{ opacity: 1 }}
-                                exit={{ opacity: 0 }}
-                                transition={{
-                                  type: "spring",
-                                  stiffness: 90,
-                                  damping: 16,
-                                }}
-                              >
-                                <div className="inline-flex self-start text-[9px] font-black uppercase tracking-wider bg-[#101012] border border-white/10 rounded px-1.5 py-0.5 text-white/50">
-                                  {sec.label}
-                                </div>
-                              </motion.div>
-                            ))}
-                        </AnimatePresence>
-
-                        {/* Connectors */}
-                        <AnimatePresence mode="sync" initial={false}>
-                          {activeSlide.elements
-                            .filter((el) => el.type === "line")
-                            .map((line: any) => {
-                              const fromEl = activeSlide.elements.find(
-                                (e) => e.id === line.from,
-                              ) as any;
-                              const toEl = activeSlide.elements.find(
-                                (e) => e.id === line.to,
-                              ) as any;
-                              if (!fromEl || !toEl) return null;
-                              const p1 = line.startConnection?.handleId
-                                ? getConnectionPoint(
-                                  fromEl,
-                                  line.startConnection.handleId,
-                                )
-                                : {
-                                  x: fromEl.x + fromEl.w / 2,
-                                  y: fromEl.y + fromEl.h / 2,
-                                };
-                              const p2 = line.endConnection?.handleId
-                                ? getConnectionPoint(toEl, line.endConnection.handleId)
-                                : { x: toEl.x + toEl.w / 2, y: toEl.y + toEl.h / 2 };
-
-                              let pathD = "";
-                              let labelX = (p1.x + p2.x) / 2;
-                              let labelY = (p1.y + p2.y) / 2;
-
-                              if (line.lineType === "straight") {
-                                pathD = `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} L ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
-                              } else if (line.lineType === "curved") {
-                                try {
-                                  const arrow = getArrow(p1.x, p1.y, p2.x, p2.y, {
-                                    bow: 0.2,
-                                    stretch: 0.5,
-                                    padStart: 0,
-                                    padEnd: 0,
-                                    straights: false,
-                                  });
-                                  const [sx, sy, cx, cy, ex, ey] = arrow;
-                                  pathD = `M ${sx} ${sy} Q ${cx} ${cy} ${ex} ${ey}`;
-                                } catch {
-                                  pathD = `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} L ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
-                                }
-                              } else {
-                                const points = buildElbowPoints(
-                                  p1.x,
-                                  p1.y,
-                                  p2.x,
-                                  p2.y,
-                                  {
-                                    startConnection: line.startConnection,
-                                    endConnection: line.endConnection,
-                                  } as any,
-                                );
-                                pathD = buildRoundedPath(points, 16);
-                                const mid = getPathMidpoint(points);
-                                labelX = mid.x;
-                                labelY = mid.y;
-                              }
-
-                              const strokeColor = "rgba(255,255,255,0.8)";
-                              return (
-                                <motion.svg
-                                  key={line.id}
-                                  className="absolute inset-0 w-full h-full pointer-events-none z-0"
-                                  initial={{ opacity: 0 }}
-                                  animate={{ opacity: 1 }}
-                                  exit={{ opacity: 0 }}
-                                  transition={{ duration: 0.5 }}
-                                >
-                                  <defs>
-                                    <marker
-                                      id={`arrow-${line.id}`}
-                                      markerWidth="12"
-                                      markerHeight="12"
-                                      refX="10"
-                                      refY="6"
-                                      orient="auto"
-                                      markerUnits="userSpaceOnUse"
-                                    >
-                                      <path d="M0,0 L0,12 L12,6 z" fill={strokeColor} />
-                                    </marker>
-                                  </defs>
-                                  <motion.path
-                                    d={pathD}
-                                    fill="none"
-                                    stroke={strokeColor}
-                                    strokeWidth={1.5}
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    strokeDasharray={
-                                      line.style === "dashed" ? "8 5" : undefined
-                                    }
-                                    markerEnd={`url(#arrow-${line.id})`}
-                                    initial={{ pathLength: 0, opacity: 0 }}
-                                    animate={{ pathLength: 1, opacity: 0.6, d: pathD }}
-                                    exit={{ opacity: 0 }}
-                                    transition={{ duration: 0.8, ease: "easeOut" }}
-                                  />
-                                  <foreignObject
-                                    x={labelX - 35}
-                                    y={labelY - 10}
-                                    width="70"
-                                    height="20"
-                                  >
-                                    <div className="text-[8px] font-black uppercase text-center text-white/50 bg-[#0c0c0e] border border-white/10 px-1 py-0.5 rounded">
-                                      {line.label}
-                                    </div>
-                                  </foreignObject>
-                                </motion.svg>
-                              );
-                            })}
-                        </AnimatePresence>
-
-                        {/* Nodes / Text / Code */}
-                        <AnimatePresence mode="sync" initial={false}>
-                          {activeSlide.elements
-                            .filter((el) => el.type !== "line" && el.type !== "section")
-                            .map((el: any) => (
-                              <motion.div
-                                key={el.id}
-                                layoutId={`demo-${el.id}`}
-                                className="absolute flex flex-col items-center justify-center"
-                                style={{
-                                  left: el.x,
-                                  top: el.y,
-                                  width: el.w,
-                                  height: el.h,
-                                  zIndex: 10,
-                                }}
-                                initial={{ opacity: 0 }}
-                                animate={{ opacity: 1 }}
-                                exit={{ opacity: 0 }}
-                                transition={{
-                                  type: "spring",
-                                  stiffness: 90,
-                                  damping: 16,
-                                }}
-                              >
-                                {el.type === "shape" && (
-                                  <div className="w-full h-full flex flex-col items-center justify-center">
-                                    <div className="w-full h-full flex-1">
-                                      {el.shape === "circle" && (
-                                        <CircleShape color={el.color} />
-                                      )}
-                                      {el.shape === "server" && (
-                                        <ServerShape color={el.color} />
-                                      )}
-                                      {el.shape === "database" && (
-                                        <DatabaseShape color={el.color} />
-                                      )}
-                                    </div>
-                                    {el.label && (
-                                      <span className="text-[11px] font-bold tracking-tight text-white/80 mt-2 block whitespace-nowrap">
-                                        {el.label}
-                                      </span>
-                                    )}
-                                  </div>
-                                )}
-                                {el.type === "aws-icon" && (
-                                  <div className="w-full h-full flex flex-col items-center justify-center">
-                                    <div className="w-full h-full flex-1">
-                                      <AwsIconShape iconPath={el.iconPath} />
-                                    </div>
-                                    {el.label && (
-                                      <span className="text-[11px] font-bold tracking-tight text-white/85 mt-2 block whitespace-nowrap">
-                                        {el.label}
-                                      </span>
-                                    )}
-                                  </div>
-                                )}
-                                {el.type === "text" && (
-                                  <div className="w-full text-center">
-                                    <span
-                                      style={{
-                                        fontSize: el.fontSize,
-                                        fontFamily: "Inter, sans-serif",
-                                        fontWeight: el.role === "title" ? 600 : (el.fontWeight || "normal"),
-                                        letterSpacing: el.role === "title" ? "-0.03em" : undefined,
-                                      }}
-                                      className="text-white leading-snug block"
-                                    >
-                                      {el.value}
-                                    </span>
-                                  </div>
-                                )}
-                                {el.type === "code" && (
-                                  <div className="w-full h-full bg-[#0a0a0c] border border-zinc-800/80 rounded-2xl p-5 font-mono text-[11px] text-zinc-300 overflow-hidden shadow-2xl flex flex-col">
-                                    <div className="flex items-center gap-1.5 pb-2.5 mb-3 border-b border-zinc-800/40 opacity-60">
-                                      <div className="w-2.5 h-2.5 rounded-full bg-red-500/80" />
-                                      <div className="w-2.5 h-2.5 rounded-full bg-yellow-500/80" />
-                                      <div className="w-2.5 h-2.5 rounded-full bg-green-500/80" />
-                                      <span className="text-[9px] uppercase tracking-wider pl-2 text-zinc-400 font-bold">
-                                        typescript
-                                      </span>
-                                    </div>
-                                    <div className="relative flex-1 text-left">
-                                      <AnimatePresence mode="popLayout" initial={false}>
-                                        {el.lines.map((line: any, idx: number) => (
-                                          <motion.div
-                                            key={line.key}
-                                            layoutId={`line-${line.key}`}
-                                            className="flex items-center font-mono leading-relaxed"
-                                            transition={{
-                                              type: "spring",
-                                              stiffness: 90,
-                                              damping: 16,
-                                            }}
-                                          >
-                                            <span className="text-zinc-700 w-4 text-right pr-2 text-[9px] font-mono select-none">
-                                              {idx + 1}
-                                            </span>
-                                            <span
-                                              className={
-                                                line.type === "comment"
-                                                  ? "text-zinc-500 italic"
-                                                  : line.type === "keyword"
-                                                    ? "text-blue-400 font-semibold"
-                                                    : line.type === "variable"
-                                                      ? "text-purple-400"
-                                                      : "text-zinc-200"
-                                              }
-                                              style={{
-                                                fontFamily: "ui-monospace, monospace",
-                                              }}
-                                            >
-                                              {line.text}
-                                            </span>
-                                          </motion.div>
-                                        ))}
-                                      </AnimatePresence>
-                                    </div>
-                                  </div>
-                                )}
-                              </motion.div>
-                            ))}
-                        </AnimatePresence>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                  {/* ── Right: Inspector Panel (hidden on mobile and tablet) ─────── */}
-                  <aside className="hidden lg:flex w-[180px] shrink-0 flex-col bg-zinc-950 border-l border-zinc-800/70 overflow-hidden">
-                    {/* Header */}
-                    <div className="flex items-center px-3 py-2 border-b border-zinc-800/50 gap-2">
-                      <AlignCenter size={9} className="text-zinc-600 shrink-0" />
-                      <span className="text-[8px] font-black uppercase tracking-widest text-zinc-600">
-                        Inspector
-                      </span>
-                    </div>
-
-                    {/* Selected element label */}
-                    <AnimatePresence mode="wait">
-                      <motion.div
-                        key={activeSlide.id}
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        transition={{ duration: 0.35, ease: "easeInOut" }}
-                        className="flex flex-col"
-                      >
-                        <div className="px-3 pt-3 pb-2">
-                          <div className="flex items-center gap-1.5 mb-3">
-                            <div className="w-5 h-5 rounded-md bg-blue-600/20 border border-blue-500/30 flex items-center justify-center shrink-0">
-                              <Palette size={9} className="text-blue-400" />
-                            </div>
-                            <span className="text-[10px] text-zinc-300 font-semibold truncate">
-                              {activeSlide.inspector.label}
-                            </span>
-                          </div>
-
-                          {/* Properties */}
-                          <div className="flex flex-col gap-2">
-                            {activeSlide.inspector.props.map((prop) => (
-                              <div key={prop.name} className="flex flex-col gap-0.5">
-                                <span className="text-[8px] uppercase tracking-widest text-zinc-600 font-bold">
-                                  {prop.name}
-                                </span>
-                                <div className="bg-zinc-900 border border-zinc-800 rounded-md px-2 py-1.5">
-                                  <span className="text-[10px] text-zinc-300 font-mono">
-                                    {prop.value}
-                                  </span>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* Transition section */}
-                        <div className="mx-3 mt-1 border-t border-zinc-800/60 pt-3">
-                          <span className="text-[8px] uppercase tracking-widest text-zinc-600 font-black block mb-2">
-                            Transition
-                          </span>
-                          <div className="bg-zinc-900 border border-zinc-800 rounded-md px-2 py-1.5 flex items-center gap-1.5">
-                            <Film size={9} className="text-blue-400 shrink-0" />
-                            <span className="text-[10px] text-blue-400 font-semibold">
-                              Magic Move
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Slide info */}
-                        <div className="mx-3 mt-3 border-t border-zinc-800/60 pt-3">
-                          <span className="text-[8px] uppercase tracking-widest text-zinc-600 font-black block mb-2">
-                            Slide
-                          </span>
-                          <div className="flex flex-col gap-1">
-                            <div className="flex justify-between items-center">
-                              <span className="text-[9px] text-zinc-600">Index</span>
-                              <span className="text-[9px] text-zinc-400 font-mono">
-                                {slideIndex + 1} / {MOCK_SLIDES.length}
-                              </span>
-                            </div>
-                            <div className="flex justify-between items-center">
-                              <span className="text-[9px] text-zinc-600">Duration</span>
-                              <span className="text-[9px] text-zinc-400 font-mono">
-                                4.5s
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      </motion.div>
-                    </AnimatePresence>
-                  </aside>
-              </div>
-
-              {/* ── Mobile Slide Navigation Strip (visible only on mobile) ──── */}
-              <div className="md:hidden flex items-center justify-between px-3 py-1.5 border-t border-zinc-800/60 bg-zinc-950/90 overflow-x-auto gap-2">
-                <span className="text-[10px] text-zinc-500 font-medium shrink-0">Select slide:</span>
-                <div className="flex items-center gap-1.5 flex-1 justify-end">
-                  {MOCK_SLIDES.map((slide, i) => (
-                    <button
-                      key={slide.id}
-                      onClick={() => handleSlideClick(i)}
-                      className={`px-2.5 py-1 rounded text-[10px] font-medium transition cursor-pointer border shrink-0 active:scale-[0.97] ${i === slideIndex
-                          ? "bg-blue-600/20 text-blue-400 border-blue-500/40"
-                          : "bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white"
-                        }`}
-                    >
-                      Slide {i + 1}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* ── Bottom status bar ────────────────────────────────────────────── */}
-              <div className="h-7 flex items-center justify-between px-3 border-t border-zinc-800/60 bg-zinc-950">
-                <div className="flex items-center gap-3">
-                  <span className="text-[9px] text-zinc-600 font-mono">
-                    Slide {slideIndex + 1} · {activeSlide.subtitle}
-                  </span>
-                  <div
-                    className={`flex items-center gap-1 ${isPlaying ? "text-emerald-500" : "text-zinc-600"}`}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${isPlaying ? "bg-emerald-500 animate-pulse" : "bg-zinc-700"}`}
-                    />
-                    <span className="text-[8px] font-bold uppercase tracking-widest">
-                      {isPlaying ? "Auto" : "Paused"}
-                    </span>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[9px] text-zinc-700 font-mono">
-                    MotionSlides
-                  </span>
-                  <ChevronRight size={8} className="text-zinc-800" />
-                </div>
-              </div>
-            </div>
-            );
+      )}
+    </div>
+  );
 }
