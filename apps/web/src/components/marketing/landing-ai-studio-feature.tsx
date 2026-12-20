@@ -13,8 +13,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react'
-
-const EASE_OUT = [0.23, 1, 0.32, 1] as const
+import { EASE_OUT, NumberTicker, ScrollReveal, TAB_SPRING } from './motion-primitives'
 
 interface CopilotTab {
   id: 'synthesize' | 'patch' | 'audit'
@@ -121,26 +120,28 @@ export function LandingAIStudioFeature() {
 
   return (
     <section id="copilot" className="max-w-[1120px] mx-auto px-[24px] py-[104px]">
-      <motion.div
-        initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: '-60px' }}
-        transition={{ duration: 0.45, ease: EASE_OUT }}
-      >
+      <div>
         {/* Header */}
         <div className="max-w-[640px] mb-[40px]">
-          <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-zinc-500 mb-[12px]">
-            02 / COPILOT
-          </p>
-          <h2 className="text-[clamp(28px,4vw,44px)] font-semibold tracking-[-0.03em] leading-[1.08] text-white mb-[14px]">
-            An agent that edits your deck, not just a chat box.
-          </h2>
-          <p className="text-[16px] leading-[1.6] text-zinc-400">
-            Drop a spec, PDF, or Markdown file—or ask for surgical changes. Copilot orchestrates 34 native tools directly on your canvas with 1-click turn undo.
-          </p>
+          <ScrollReveal y={24} scale={1} duration={0.48}>
+            <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-zinc-500 mb-[12px]">
+              02 / COPILOT
+            </p>
+          </ScrollReveal>
+          <ScrollReveal y={28} scale={1} delay={0.08} duration={0.56}>
+            <h2 className="text-[clamp(28px,4vw,44px)] font-semibold tracking-[-0.03em] leading-[1.08] text-white mb-[14px]">
+              An agent that edits your deck, not just a chat box.
+            </h2>
+          </ScrollReveal>
+          <ScrollReveal y={24} scale={1} delay={0.16} duration={0.52}>
+            <p className="text-[16px] leading-[1.6] text-zinc-400">
+              Drop a spec, PDF, or Markdown file—or ask for surgical changes. Copilot orchestrates 34 native tools directly on your canvas with 1-click turn undo.
+            </p>
+          </ScrollReveal>
         </div>
 
         {/* Interactive Studio Shell */}
+        <ScrollReveal y={48} scale={0.96} duration={0.65} delay={0.1} clip>
         <div className="rounded-[16px] border border-white/[0.08] bg-[#0C0C0F] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] overflow-hidden">
           {/* Tab header */}
           <div className="flex items-center gap-[4px] px-[12px] py-[10px] border-b border-white/[0.06] bg-[#09090C] overflow-x-auto">
@@ -154,13 +155,20 @@ export function LandingAIStudioFeature() {
                     setActiveId(tab.id)
                     setLedgerOpen(true)
                   }}
-                  className={`px-[12px] py-[7px] rounded-[8px] text-[12px] font-medium border-none cursor-pointer transition-[transform,background-color,color] duration-150 active:scale-[0.97] whitespace-nowrap ${
+                  className={`relative px-[12px] py-[7px] rounded-[8px] text-[12px] font-medium border-none bg-transparent cursor-pointer transition-[transform,color] duration-150 active:scale-[0.97] whitespace-nowrap ${
                     isSelected
-                      ? 'bg-white/[0.08] text-white'
-                      : 'bg-transparent text-zinc-500 hover:text-zinc-300'
+                      ? 'text-white'
+                      : 'text-zinc-500 hover:text-zinc-300'
                   }`}
                 >
-                  {tab.label}
+                  {isSelected && (
+                    <motion.span
+                      layoutId="copilot-tab-pill"
+                      transition={shouldReduceMotion ? { duration: 0.01 } : TAB_SPRING}
+                      className="absolute inset-0 rounded-[8px] bg-white/[0.08]"
+                    />
+                  )}
+                  <span className="relative z-10">{tab.label}</span>
                 </button>
               )
             })}
@@ -207,7 +215,21 @@ export function LandingAIStudioFeature() {
 
             {/* Right Column: Miniature Docked Copilot Rail */}
             <div className="lg:col-span-7 p-[24px] lg:p-[32px] bg-[#070709]/60 flex items-center justify-center">
-              <div className="w-full max-w-[460px] rounded-[12px] border border-white/[0.08] bg-[#121216] overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)]">
+              <motion.div
+                initial={
+                  shouldReduceMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, clipPath: 'inset(0 0 8% 0 round 12px)' }
+                }
+                whileInView={
+                  shouldReduceMotion
+                    ? { opacity: 1 }
+                    : { opacity: 1, clipPath: 'inset(0 0 0% 0 round 12px)' }
+                }
+                viewport={{ once: true, margin: '-60px' }}
+                transition={{ duration: shouldReduceMotion ? 0.2 : 0.5, ease: EASE_OUT }}
+                className="w-full max-w-[460px] rounded-[12px] border border-white/[0.08] bg-[#121216] overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)]"
+              >
                 {/* 44px Thread Header */}
                 <div className="h-[44px] px-[14px] border-b border-white/[0.06] flex items-center justify-between">
                   <div className="flex items-center gap-[6px] text-[13px] font-medium text-zinc-100 min-w-0">
@@ -267,13 +289,31 @@ export function LandingAIStudioFeature() {
 
                         {ledgerOpen && (
                           <ol className="relative mt-[8px] flex flex-col gap-[8px] list-none p-0 m-0 pl-[2px] before:absolute before:top-[6px] before:bottom-[6px] before:left-[6px] before:w-px before:bg-white/[0.1] before:content-['']">
-                            {active.steps.map((step) => (
-                              <li key={step} className="flex items-center gap-[10px]">
+                            {active.steps.map((step, idx) => (
+                              <motion.li
+                                key={step}
+                                initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, x: -4 }}
+                                animate={{ opacity: 1, x: 0 }}
+                                transition={{
+                                  duration: shouldReduceMotion ? 0.01 : 0.24,
+                                  delay: shouldReduceMotion ? 0 : idx * 0.06,
+                                  ease: EASE_OUT,
+                                }}
+                                className="flex items-center gap-[10px]"
+                              >
                                 <span className="relative z-10 flex w-[10px] h-[10px] items-center justify-center bg-[#121216]">
                                   <span className="w-[5px] h-[5px] rounded-full bg-zinc-600" />
                                 </span>
-                                <span className="text-[12px] text-zinc-400 truncate">{step}</span>
-                              </li>
+                                <span className="text-[12px] text-zinc-400 truncate">
+                                  {active.id === 'audit' && step.includes('96/100') ? (
+                                    <>
+                                      Quality audit completed (Score: <NumberTicker value={96} suffix="/100" className="text-zinc-200 font-medium" />)
+                                    </>
+                                  ) : (
+                                    step
+                                  )}
+                                </span>
+                              </motion.li>
                             ))}
                           </ol>
                         )}
@@ -302,25 +342,37 @@ export function LandingAIStudioFeature() {
                     </div>
                   </motion.div>
                 </AnimatePresence>
-              </div>
+              </motion.div>
             </div>
           </div>
 
           {/* 4-cell Capability Bar */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-t border-white/[0.06] divide-y sm:divide-y-0 sm:divide-x divide-white/[0.06] bg-[#09090C]">
-            {CAPABILITY_BAR.map((cell) => (
-              <div key={cell.label} className="px-[20px] py-[16px]">
+            {CAPABILITY_BAR.map((cell, idx) => (
+              <motion.div
+                key={cell.label}
+                initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 20 }}
+                whileInView={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.3 }}
+                transition={{
+                  duration: shouldReduceMotion ? 0.18 : 0.46,
+                  delay: shouldReduceMotion ? 0 : idx * 0.09,
+                  ease: EASE_OUT,
+                }}
+                className="px-[20px] py-[16px]"
+              >
                 <p className="font-mono text-[12px] font-medium text-zinc-200 mb-[2px]">
                   {cell.label}
                 </p>
                 <p className="text-[12px] text-zinc-500 leading-[1.45]">
                   {cell.detail}
                 </p>
-              </div>
+              </motion.div>
             ))}
           </div>
         </div>
-      </motion.div>
+        </ScrollReveal>
+      </div>
     </section>
   )
 }

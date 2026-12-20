@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { Database, Film, FileText, Share2, Lock, Smartphone } from 'lucide-react'
-
-const EASE_OUT = [0.23, 1, 0.32, 1] as const
+import { EASE_OUT, ScrollReveal, TAB_SPRING } from './motion-primitives'
 
 interface DeliveryTab {
   id: 'video' | 'social' | 'docs' | 'share'
@@ -95,15 +94,10 @@ export function LandingExportOffline() {
 
   return (
     <section id="export" className="max-w-[1120px] mx-auto px-[24px] py-[104px]">
-      <motion.div
-        initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: '-60px' }}
-        transition={{ duration: 0.45, ease: EASE_OUT }}
-        className="grid grid-cols-1 md:grid-cols-2 gap-[48px] items-center"
-      >
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-[48px] items-center">
         {/* Left: Interactive Export & Delivery Inspector */}
         <div className="flex flex-col gap-[14px]">
+          <ScrollReveal y={48} scale={0.95} duration={0.62} clip>
           <div className="rounded-[16px] border border-white/[0.08] bg-[#0C0C0F] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] overflow-hidden">
             {/* Inspector Tabs */}
             <div className="flex items-center gap-[4px] px-[12px] py-[10px] border-b border-white/[0.06] bg-[#09090C] overflow-x-auto">
@@ -114,13 +108,20 @@ export function LandingExportOffline() {
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
-                    className={`px-[10px] py-[6px] rounded-[7px] text-[11px] font-medium border-none cursor-pointer transition-[transform,background-color,color] duration-150 active:scale-[0.97] whitespace-nowrap ${
+                    className={`relative px-[10px] py-[6px] rounded-[7px] text-[11px] font-medium border-none bg-transparent cursor-pointer transition-[transform,color] duration-150 active:scale-[0.97] whitespace-nowrap ${
                       selected
-                        ? 'bg-white/[0.09] text-white'
-                        : 'bg-transparent text-zinc-500 hover:text-zinc-300'
+                        ? 'text-white'
+                        : 'text-zinc-500 hover:text-zinc-300'
                     }`}
                   >
-                    {tab.label}
+                    {selected && (
+                      <motion.span
+                        layoutId="delivery-tab-pill"
+                        transition={shouldReduceMotion ? { duration: 0.01 } : TAB_SPRING}
+                        className="absolute inset-0 rounded-[7px] bg-white/[0.09]"
+                      />
+                    )}
+                    <span className="relative z-10">{tab.label}</span>
                   </button>
                 )
               })}
@@ -171,8 +172,10 @@ export function LandingExportOffline() {
               </AnimatePresence>
             </div>
           </div>
+          </ScrollReveal>
 
           {/* Local-first status row */}
+          <ScrollReveal y={28} scale={1} delay={0.14} duration={0.5} amount={0.3}>
           <div className="rounded-[12px] border border-white/[0.08] bg-[#0C0C0F] px-[16px] py-[12px] flex items-center justify-between gap-[12px]">
             <div className="flex items-center gap-[10px] min-w-0">
               <div className="w-[30px] h-[30px] rounded-[8px] border border-white/[0.08] bg-[#121216] flex items-center justify-center shrink-0 text-zinc-400">
@@ -189,25 +192,43 @@ export function LandingExportOffline() {
             </div>
             <Lock size={13} className="text-zinc-600 shrink-0" />
           </div>
+          </ScrollReveal>
         </div>
 
         {/* Right: Narrative */}
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-zinc-500 mb-[12px]">
-            05 / DELIVERY &amp; EXPORT
-          </p>
-          <h2 className="text-[clamp(28px,4vw,44px)] font-semibold tracking-[-0.03em] leading-[1.08] text-white mb-[16px]">
-            Local-first editing. Frame-accurate video export.
-          </h2>
-          <p className="text-[16px] leading-[1.6] text-zinc-400 mb-[28px]">
-            Start immediately with zero signup—projects save locally in IndexedDB and sync to PostgreSQL when you sign in. Share live links, embed anywhere, or render deterministic video via headless Chromium and FFmpeg.
-          </p>
+          <ScrollReveal y={24} scale={1} duration={0.48}>
+            <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-zinc-500 mb-[12px]">
+              05 / DELIVERY &amp; EXPORT
+            </p>
+          </ScrollReveal>
+          <ScrollReveal y={28} scale={1} delay={0.08} duration={0.56}>
+            <h2 className="text-[clamp(28px,4vw,44px)] font-semibold tracking-[-0.03em] leading-[1.08] text-white mb-[16px]">
+              Local-first editing. Frame-accurate video export.
+            </h2>
+          </ScrollReveal>
+          <ScrollReveal y={24} scale={1} delay={0.15} duration={0.52}>
+            <p className="text-[16px] leading-[1.6] text-zinc-400 mb-[28px]">
+              Start immediately with zero signup—projects save locally in IndexedDB and sync to PostgreSQL when you sign in. Share live links, embed anywhere, or render deterministic video via headless Chromium and FFmpeg.
+            </p>
+          </ScrollReveal>
 
           <div className="grid grid-cols-1 gap-[14px]">
-            {DELIVERY_HIGHLIGHTS.map((item) => {
+            {DELIVERY_HIGHLIGHTS.map((item, idx) => {
               const Icon = item.icon
               return (
-                <div key={item.label} className="flex items-start gap-[12px]">
+                <motion.div
+                  key={item.label}
+                  initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 24 }}
+                  whileInView={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.3 }}
+                  transition={{
+                    duration: shouldReduceMotion ? 0.18 : 0.48,
+                    delay: shouldReduceMotion ? 0 : idx * 0.09,
+                    ease: EASE_OUT,
+                  }}
+                  className="flex items-start gap-[12px]"
+                >
                   <div className="w-[32px] h-[32px] rounded-[8px] bg-[#0C0C0F] border border-white/[0.08] flex items-center justify-center text-zinc-400 shrink-0 mt-[2px]">
                     <Icon size={14} />
                   </div>
@@ -219,12 +240,12 @@ export function LandingExportOffline() {
                       {item.desc}
                     </p>
                   </div>
-                </div>
+                </motion.div>
               )
             })}
           </div>
         </div>
-      </motion.div>
+      </div>
     </section>
   )
 }

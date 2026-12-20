@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { GitCommit, FileDiff, GitBranch, ArrowRight, Plus, Minus } from 'lucide-react'
+import { EASE_OUT, ScrollReveal, TAB_SPRING } from './motion-primitives'
 
-const EASE_OUT = [0.23, 1, 0.32, 1] as const
-const LINE_SPRING = { type: 'spring', stiffness: 260, damping: 28 } as const
+const LINE_SPRING = { type: 'spring', duration: 0.38, bounce: 0 } as const
 
 interface CodeLine {
   key: string
@@ -78,31 +78,42 @@ export function LandingGitDiffFeature() {
 
   return (
     <section id="code-git" className="max-w-[1120px] mx-auto px-[24px] py-[104px]">
-      <motion.div
-        initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: '-60px' }}
-        transition={{ duration: 0.45, ease: EASE_OUT }}
-        className="grid grid-cols-1 md:grid-cols-2 gap-[48px] items-center"
-      >
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-[48px] items-center">
         {/* Text column */}
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-zinc-500 mb-[12px]">
-            04 / CODE &amp; VERSION CONTROL
-          </p>
-          <h2 className="text-[clamp(28px,4vw,44px)] font-semibold tracking-[-0.03em] leading-[1.08] text-white mb-[16px]">
-            Morph code token by token. Branch decks like Git.
-          </h2>
-          <p className="text-[16px] leading-[1.6] text-zinc-400 mb-[28px]">
-            Animate refactors without static screenshots—unchanged lines glide smoothly via LCS diffing while additions cascade in. Fork exploratory branches, inspect visual slide diffs, and checkout any commit.
-          </p>
+          <ScrollReveal y={24} scale={1} duration={0.48}>
+            <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-zinc-500 mb-[12px]">
+              04 / CODE &amp; VERSION CONTROL
+            </p>
+          </ScrollReveal>
+          <ScrollReveal y={28} scale={1} delay={0.08} duration={0.56}>
+            <h2 className="text-[clamp(28px,4vw,44px)] font-semibold tracking-[-0.03em] leading-[1.08] text-white mb-[16px]">
+              Morph code token by token. Branch decks like Git.
+            </h2>
+          </ScrollReveal>
+          <ScrollReveal y={24} scale={1} delay={0.15} duration={0.52}>
+            <p className="text-[16px] leading-[1.6] text-zinc-400 mb-[28px]">
+              Animate refactors without static screenshots—unchanged lines glide smoothly via LCS diffing while additions cascade in. Fork exploratory branches, inspect visual slide diffs, and checkout any commit.
+            </p>
+          </ScrollReveal>
 
           <ul className="flex flex-col gap-[12px] list-none p-0 m-0">
-            {bullets.map((item) => (
-              <li key={item} className="flex items-center gap-[10px] text-[14px] text-zinc-300">
+            {bullets.map((item, idx) => (
+              <motion.li
+                key={item}
+                initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 22 }}
+                whileInView={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.3 }}
+                transition={{
+                  duration: shouldReduceMotion ? 0.18 : 0.48,
+                  delay: shouldReduceMotion ? 0 : idx * 0.09,
+                  ease: EASE_OUT,
+                }}
+                className="flex items-center gap-[10px] text-[14px] text-zinc-300"
+              >
                 <ArrowRight size={13} className="text-zinc-500 shrink-0" />
                 <span>{item}</span>
-              </li>
+              </motion.li>
             ))}
           </ul>
         </div>
@@ -110,7 +121,21 @@ export function LandingGitDiffFeature() {
         {/* Visual column */}
         <div className="flex flex-col gap-[16px]">
           {/* Code diff panel */}
-          <div className="rounded-[16px] border border-white/[0.08] bg-[#0C0C0F] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] overflow-hidden">
+          <motion.div
+            initial={
+              shouldReduceMotion
+                ? { opacity: 0 }
+                : { opacity: 0, y: 48, scale: 0.95, clipPath: 'inset(0 0 10% 0 round 16px)' }
+            }
+            whileInView={
+              shouldReduceMotion
+                ? { opacity: 1 }
+                : { opacity: 1, y: 0, scale: 1, clipPath: 'inset(0 0 0% 0 round 16px)' }
+            }
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: shouldReduceMotion ? 0.2 : 0.62, ease: EASE_OUT }}
+            className="rounded-[16px] border border-white/[0.08] bg-[#0C0C0F] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] overflow-hidden"
+          >
             <div className="flex items-center justify-between px-[16px] py-[12px] border-b border-white/[0.06] bg-[#09090C]">
               <div className="flex items-center gap-[8px]">
                 <FileDiff size={13} className="text-zinc-500" />
@@ -134,11 +159,18 @@ export function LandingGitDiffFeature() {
                       role="tab"
                       aria-selected={active}
                       onClick={() => setShowDiff(opt.id)}
-                      className={`px-[10px] py-[4px] rounded-[6px] font-mono text-[11px] font-medium border-none cursor-pointer transition-[transform,background-color,color] duration-150 active:scale-[0.97] ${
-                        active ? 'bg-white/[0.1] text-white' : 'bg-transparent text-zinc-500 hover:text-zinc-300'
+                      className={`relative px-[10px] py-[4px] rounded-[6px] font-mono text-[11px] font-medium border-none bg-transparent cursor-pointer transition-[transform,color] duration-150 active:scale-[0.97] ${
+                        active ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'
                       }`}
                     >
-                      {opt.label}
+                      {active && (
+                        <motion.span
+                          layoutId="git-diff-tab-pill"
+                          transition={shouldReduceMotion ? { duration: 0.01 } : TAB_SPRING}
+                          className="absolute inset-0 rounded-[6px] bg-white/[0.1]"
+                        />
+                      )}
+                      <span className="relative z-10">{opt.label}</span>
                     </button>
                   )
                 })}
@@ -168,9 +200,10 @@ export function LandingGitDiffFeature() {
               )}
               <span className="font-mono text-[10px] text-zinc-600">LCS token morph</span>
             </div>
-          </div>
+          </motion.div>
 
           {/* Deck Branches & Commits card */}
+          <ScrollReveal y={44} scale={0.96} delay={0.14} duration={0.62} amount={0.2}>
           <div className="rounded-[16px] border border-white/[0.08] bg-[#0C0C0F] p-[18px] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
             <div className="flex items-center justify-between mb-[14px]">
               <div className="flex items-center gap-[8px]">
@@ -191,7 +224,18 @@ export function LandingGitDiffFeature() {
 
             <div className="flex flex-col">
               {COMMITS.map((commit, i) => (
-                <div key={commit.hash} className="flex items-start gap-[12px]">
+                <motion.div
+                  key={commit.hash}
+                  initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
+                  whileInView={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.3 }}
+                  transition={{
+                    duration: shouldReduceMotion ? 0.18 : 0.42,
+                    delay: shouldReduceMotion ? 0 : i * 0.09,
+                    ease: EASE_OUT,
+                  }}
+                  className="flex items-start gap-[12px]"
+                >
                   <div className="flex flex-col items-center pt-[6px]">
                     <div
                       className={`w-[7px] h-[7px] rounded-full shrink-0 ${
@@ -209,12 +253,13 @@ export function LandingGitDiffFeature() {
                       <span className="text-rose-400">-{commit.removed}</span>
                     </div>
                   </div>
-                </div>
+                </motion.div>
               ))}
             </div>
           </div>
+          </ScrollReveal>
         </div>
-      </motion.div>
+      </div>
     </section>
   )
 }
