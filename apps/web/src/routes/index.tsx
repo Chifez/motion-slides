@@ -11,8 +11,7 @@ import { LandingAIStudioFeature } from '@/components/marketing/landing-ai-studio
 import { LandingMcpFeature } from '@/components/marketing/landing-mcp-feature'
 import { LandingComparison } from '@/components/marketing/landing-comparison'
 import { LandingExportOffline } from '@/components/marketing/landing-export-offline'
-
-const EASE_OUT = [0.23, 1, 0.32, 1] as const
+import { EASE_OUT, MaskedLineReveal } from '@/components/marketing/motion-primitives'
 
 export const Route = createFileRoute('/')({
   beforeLoad: async () => {
@@ -61,27 +60,41 @@ function LandingPage() {
 
       {/* Hero */}
       <section className="relative z-10 pt-[132px] pb-[64px] px-[24px] max-w-[1120px] mx-auto text-center">
-        <motion.div
-          initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: EASE_OUT }}
-          className="flex flex-col items-center"
-        >
-          <div className="inline-flex items-center border border-white/[0.08] bg-white/[0.03] rounded-full px-[12px] py-[5px] mb-[24px]">
+        <div className="flex flex-col items-center">
+          <motion.div
+            initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0.2 : 0.42, delay: 0, ease: EASE_OUT }}
+            className="inline-flex items-center border border-white/[0.08] bg-white/[0.03] rounded-full px-[12px] py-[5px] mb-[24px]"
+          >
             <span className="font-mono text-[11px] tracking-[0.08em] text-zinc-400 uppercase">
               Open-source presentation engine
             </span>
-          </div>
+          </motion.div>
 
-          <h1 className="text-[clamp(40px,6vw,74px)] font-semibold leading-[1.03] tracking-[-0.038em] max-w-[860px] mb-[22px] bg-gradient-to-b from-white via-zinc-100 to-zinc-400 bg-clip-text text-transparent">
-            Presentations engineered for systems, code, and motion.
+          <h1 className="text-[clamp(32px,5vw,66px)] font-semibold leading-[1.06] tracking-[-0.035em] max-w-[1000px] mb-[22px]">
+            <MaskedLineReveal
+              lines={['Presentations engineered for', 'systems, code, and motion.']}
+              delay={0.04}
+              lineClassName="bg-gradient-to-b from-white via-zinc-100 to-zinc-400 bg-clip-text text-transparent"
+            />
           </h1>
 
-          <p className="text-[16px] sm:text-[18px] leading-[1.6] tracking-[-0.01em] text-zinc-400 max-w-[620px] mb-[32px]">
+          <motion.p
+            initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0.2 : 0.42, delay: shouldReduceMotion ? 0 : 0.14, ease: EASE_OUT }}
+            className="text-[16px] sm:text-[18px] leading-[1.6] tracking-[-0.01em] text-zinc-400 max-w-[620px] mb-[32px]"
+          >
             Design architecture walkthroughs, animate syntax-aware code diffs, branch decks like Git, and direct an embedded AI Copilot—then present live or export to MP4, GIF, and PDF.
-          </p>
+          </motion.p>
 
-          <div className="flex items-center gap-[12px] flex-wrap justify-center">
+          <motion.div
+            initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0.2 : 0.42, delay: shouldReduceMotion ? 0 : 0.2, ease: EASE_OUT }}
+            className="flex items-center gap-[12px] flex-wrap justify-center"
+          >
             <Link
               to="/dashboard"
               className="inline-flex items-center gap-[8px] bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-[14px] px-[24px] py-[12px] rounded-full no-underline transition-[transform,background-color] duration-150 ease-out active:scale-[0.97]"
@@ -97,20 +110,25 @@ function LandingPage() {
               <Github size={15} />
               View on GitHub
             </a>
-          </div>
+          </motion.div>
 
-          <div className="mt-[28px] flex flex-wrap items-center justify-center gap-x-[20px] gap-y-[8px] font-mono text-[11px] text-zinc-500">
+          <motion.div
+            initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0.2 : 0.42, delay: shouldReduceMotion ? 0 : 0.26, ease: EASE_OUT }}
+            className="mt-[28px] flex flex-wrap items-center justify-center gap-x-[16px] sm:gap-x-[20px] gap-y-[8px] font-mono text-[11px] text-zinc-500"
+          >
             <span>No signup required</span>
-            <span className="text-zinc-700">·</span>
+            <span className="hidden sm:inline text-zinc-700">·</span>
             <span>Local-first IndexedDB + Cloud Sync</span>
-            <span className="text-zinc-700">·</span>
+            <span className="hidden sm:inline text-zinc-700">·</span>
             <span>MIT License</span>
-          </div>
-        </motion.div>
+          </motion.div>
+        </div>
       </section>
 
       {/* Interactive Editor Showcase */}
-      <section className="relative z-10 max-w-[1160px] mx-auto px-[24px] pb-[96px]">
+      <section className="relative z-10 max-w-[1200px] mx-auto px-[24px] py-[24px] md:py-[48px]">
         <LandingShowcase />
       </section>
 
@@ -153,10 +171,10 @@ function LandingPage() {
       {/* Closing CTA */}
       <section className="relative z-10 max-w-[1072px] mx-auto px-[24px] py-[96px]">
         <motion.div
-          initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 18 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: '-60px' }}
-          transition={{ duration: 0.45, ease: EASE_OUT }}
+          initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 44, scale: 0.96 }}
+          whileInView={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+          viewport={{ once: true, amount: 0.25 }}
+          transition={{ duration: shouldReduceMotion ? 0.2 : 0.62, ease: EASE_OUT }}
           className="rounded-[16px] border border-white/[0.08] bg-[#0C0C0F] px-[32px] py-[64px] text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] flex flex-col items-center"
         >
           <h2 className="text-[clamp(28px,4vw,44px)] font-semibold tracking-[-0.03em] leading-[1.1] text-white mb-[14px] max-w-[600px]">
