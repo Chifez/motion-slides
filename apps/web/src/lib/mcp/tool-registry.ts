@@ -125,7 +125,7 @@ export function listMcpTools() {
       description: 'Apply several MotionSlides tools atomically, with optimistic revision safety and a final quality audit.',
       inputSchema: jsonSchema(batchOperationsSchema),
     },
-    { name: 'searchVisualAssets', description: 'Search Pexels or the first-party editorial library for visual assets.', inputSchema: jsonSchema(SearchVisualAssetsSchema) },
+    { name: 'searchVisualAssets', description: 'Search Unsplash, Pexels, or the first-party editorial library for visual assets.', inputSchema: jsonSchema(SearchVisualAssetsSchema) },
     { name: 'importVisualAsset', description: 'Import one selected visual asset into MotionSlides storage for use in editable slides.', inputSchema: jsonSchema(ImportVisualAssetSchema) },
   ]
 
