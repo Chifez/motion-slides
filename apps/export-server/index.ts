@@ -26,6 +26,7 @@ import {
   getExportHash,
   getCachedExport,
   startDiskCleanupTimer,
+  cancelExportJob,
 } from './queue.js'
 import { workbench } from '@getworkbench/express'
 import { timingSafeEqual } from 'node:crypto'
@@ -120,7 +121,7 @@ async function verifySession(req: express.Request, res: express.Response, next: 
   // 1. Fast path: local HMAC verification when EXPORT_INTERNAL_SECRET is shared
   const verifiedTokenUser = verifyExportSessionToken(authorization)
   if (verifiedTokenUser) {
-    ;(req as any).user = verifiedTokenUser
+    ; (req as any).user = verifiedTokenUser
     return next()
   }
 
@@ -135,7 +136,7 @@ async function verifySession(req: express.Request, res: express.Response, next: 
       if (verifyRes.ok) {
         const verifyData = (await verifyRes.json()) as { user?: { id?: string } } | null
         if (verifyData?.user?.id) {
-          ;(req as any).user = verifyData.user
+          ; (req as any).user = verifyData.user
           return next()
         }
       }
@@ -256,6 +257,25 @@ app.post('/api/export', verifySession, async (req: Request, res: Response) => {
     console.error('[ExportServer] Export endpoint failed:', err)
     return res.status(500).json({ error: err.message ?? 'Failed to enqueue export job' })
   }
+})
+
+// ─── POST /api/export/cancel/:jobId ──────────────────────────────────────────
+
+app.post('/api/export/cancel/:jobId', verifySession, async (req: Request, res: Response) => {
+  const { jobId } = req.params
+  const userId = String((req as any).user?.id ?? '')
+
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(jobId)) {
+    return res.status(400).json({ error: 'Invalid job ID' })
+  }
+
+  const existingJob = await exportQueue.getJob(jobId).catch(() => null)
+  if (existingJob?.data?.userId && existingJob.data.userId !== userId) {
+    return res.status(403).json({ error: 'Forbidden: You do not own this export job.' })
+  }
+
+  await cancelExportJob(jobId)
+  return res.json({ cancelled: true, jobId })
 })
 
 // ─── GET /api/export/status/:jobId/stream ─────────────────────────────────────

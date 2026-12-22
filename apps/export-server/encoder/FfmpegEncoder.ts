@@ -311,6 +311,23 @@ export class FfmpegEncoder {
     }
   }
 
+  async abort(): Promise<void> {
+    this.frames = []
+    if (this.proc) {
+      try {
+        this.proc.stdin?.destroy()
+        this.proc.kill('SIGKILL')
+      } catch {}
+      this.proc = null
+    }
+    try {
+      if (fs.existsSync(this.opts.outputPath)) {
+        await fs.promises.unlink(this.opts.outputPath)
+      }
+    } catch {}
+    await this.cleanupTempAudio()
+  }
+
   private async cleanupTempAudio(): Promise<void> {
     if (this.tempAudioDir) {
       try {

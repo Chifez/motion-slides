@@ -10,7 +10,7 @@ import Redis from 'ioredis'
 import crypto from 'crypto'
 import path from 'path'
 import fs from 'fs'
-import { HeadlessRenderer } from './renderer/HeadlessRenderer.js'
+import { HeadlessRenderer, ExportCancelledError } from './renderer/HeadlessRenderer.js'
 import type { ExportProgressEvent } from '@motionslides/shared'
 import { getStorageDir, getStorageProvider } from './storage.js'
 import { buildSignedLocalDownloadUrl } from './security.js'
@@ -168,6 +168,39 @@ export async function setCachedExport(
   await redisConnection.setex(cacheKey, ttlSeconds, JSON.stringify(entry))
 }
 
+// ─── Job Cancellation Tracking ────────────────────────────────────────────────
+const cancelledJobs = new Set<string>()
+
+export function isJobCancelledLocally(jobId: string): boolean {
+  return cancelledJobs.has(jobId)
+}
+
+export async function cancelExportJob(jobId: string): Promise<void> {
+  cancelledJobs.add(jobId)
+  // Auto-clean local cancellation flag after 10 minutes
+  setTimeout(() => cancelledJobs.delete(jobId), 10 * 60 * 1000)
+
+  await redisConnection.setex(`export:cancelled:${jobId}`, 600, '1').catch(() => {})
+
+  try {
+    const job = await exportQueue.getJob(jobId)
+    if (job) {
+      const state = await job.getState()
+      if (state === 'waiting' || state === 'delayed') {
+        await job.remove()
+      }
+    }
+  } catch (err) {
+    console.warn(`[ExportServer] Failed to remove queued job ${jobId} on cancel:`, err)
+  }
+
+  publishJobProgress(jobId, {
+    stage: 'error',
+    percent: 0,
+    message: 'Export cancelled.',
+  })
+}
+
 // ─── Pub/Sub Progress Helper ──────────────────────────────────────────────────
 export function publishJobProgress(jobId: string, progressEvent: ExportProgressEvent): void {
   const channel = `job:progress:${jobId}`
@@ -221,12 +254,28 @@ export function initExportWorker(): void {
         publishJobProgress(jobId, event)
       }
 
+      let cancelled = isJobCancelledLocally(jobId) || Boolean(await redisConnection.get(`export:cancelled:${jobId}`).catch(() => null))
+      if (cancelled) {
+        console.log(`[Worker] Skipping already-cancelled job ${jobId}`)
+        return { url: '' }
+      }
+
+      const cancelPoll = setInterval(async () => {
+        if (isJobCancelledLocally(jobId)) {
+          cancelled = true
+          return
+        }
+        const flag = await redisConnection.get(`export:cancelled:${jobId}`).catch(() => null)
+        if (flag) cancelled = true
+      }, 750)
+
       const renderer = new HeadlessRenderer({
         frontendUrl: FRONTEND_URL,
         chromeExecutable: CHROME_EXECUTABLE,
         outputPath: outPath,
         format,
         onProgress: sendProgress,
+        isCancelled: () => cancelled || isJobCancelledLocally(jobId),
       })
 
       try {
@@ -260,6 +309,10 @@ export function initExportWorker(): void {
 
         return { url: finalUrl, storageKey }
       } catch (err: any) {
+        if (err instanceof ExportCancelledError || cancelled || isJobCancelledLocally(jobId)) {
+          console.log(`[Worker] Job ${jobId} cancelled by user`)
+          return { url: '' }
+        }
         console.error(`[Worker] Failed job ${jobId}: ${err?.message || err}`)
         sendProgress({
           stage: 'error',
@@ -267,6 +320,9 @@ export function initExportWorker(): void {
           message: err?.message ?? 'Render failed.',
         })
         throw err
+      } finally {
+        clearInterval(cancelPoll)
+        cancelledJobs.delete(jobId)
       }
     },
     {

@@ -13,12 +13,20 @@ import type { ExportProgressEvent, ExportProject, LineContent, SerializedSlide }
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
+export class ExportCancelledError extends Error {
+  constructor() {
+    super('Export cancelled by user')
+    this.name = 'ExportCancelledError'
+  }
+}
+
 export interface HeadlessRendererOptions {
   frontendUrl:       string
   chromeExecutable?: string
   outputPath:        string
   format:            string
   onProgress:        (event: ExportProgressEvent) => void
+  isCancelled?:      () => boolean
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -42,9 +50,17 @@ export class HeadlessRenderer {
   private page:    Page | null      = null
   private cdp:     CDPSession | null = null
   private encoder: FfmpegEncoder | null = null
+  private cancelled = false
 
   constructor(opts: HeadlessRendererOptions) {
     this.opts = opts
+  }
+
+  private assertNotCancelled(): void {
+    if (this.opts.isCancelled?.()) {
+      this.cancelled = true
+      throw new ExportCancelledError()
+    }
   }
 
   async render(sceneGraph: ExportProject): Promise<void> {
@@ -53,9 +69,11 @@ export class HeadlessRenderer {
     const totalSlides = project.slides.length
 
     try {
+      this.assertNotCancelled()
       // ── Launch browser ───────────────────────────────────────────────────
       this.opts.onProgress({ stage: 'preparing', percent: 2, message: 'Launching browser…' })
       await this.launchBrowser(resolution)
+      this.assertNotCancelled()
 
       // ── Start encoder ────────────────────────────────────────────────────
       this.encoder = new FfmpegEncoder({
@@ -67,6 +85,7 @@ export class HeadlessRenderer {
         sceneGraph,
       })
       await this.encoder.start()
+      this.assertNotCancelled()
 
       // ── Navigate to export view ──────────────────────────────────────────
       this.opts.onProgress({ stage: 'preparing', percent: 5, message: 'Loading app…' })
@@ -74,13 +93,16 @@ export class HeadlessRenderer {
         `${this.opts.frontendUrl}/export-view`,
         { waitUntil: 'networkidle2', timeout: 60000 }
       )
+      this.assertNotCancelled()
 
       // ── Inject project data into Zustand store ───────────────────────────
       this.opts.onProgress({ stage: 'preparing', percent: 10, message: 'Injecting project data…' })
       await this.injectProjectData(sceneGraph)
+      this.assertNotCancelled()
 
       // ── Capture all slides ───────────────────────────────────────────────
       for (let i = 0; i < totalSlides; i++) {
+        this.assertNotCancelled()
         const slidePercent = 10 + Math.round((i / totalSlides) * 80)
         this.opts.onProgress({
           stage:        'capturing',
@@ -93,10 +115,16 @@ export class HeadlessRenderer {
         await this.captureSlide(i, sceneGraph, i > 0)
       }
 
+      this.assertNotCancelled()
       // ── Finalise encoder ─────────────────────────────────────────────────
       this.opts.onProgress({ stage: 'encoding', percent: 92, message: 'Finalizing…' })
       await this.encoder.finalize()
 
+    } catch (err) {
+      if (this.cancelled || err instanceof ExportCancelledError) {
+        await this.encoder?.abort()
+      }
+      throw err
     } finally {
       await this.cleanup()
     }
@@ -110,11 +138,7 @@ export class HeadlessRenderer {
       headless:       true,
       protocolTimeout: 120000, // 2 minutes for large data injection
       args: [
-        // Required for BeginFrame deterministic capture
-        '--enable-begin-frame-control',
-        '--run-all-compositor-stages-before-draw',
-
-        // Disable threading so animations advance only on our ticks
+        // Disable threading so animations advance only on our virtual clock ticks
         '--disable-threaded-animation',
         '--disable-threaded-scrolling',
         '--disable-checker-imaging',
@@ -152,7 +176,6 @@ export class HeadlessRenderer {
     })
 
     this.cdp = await this.page.target().createCDPSession()
-    await this.cdp.send('HeadlessExperimental.enable')
   }
 
   // ── Project data injection ─────────────────────────────────────────────────
@@ -330,13 +353,19 @@ export class HeadlessRenderer {
 
   private lastFrameBuffer: Buffer | null = null
 
-  private async captureFrame(): Promise<void> {
-    const result = await this.cdp!.send('HeadlessExperimental.beginFrame', {
-      screenshot: { format: 'jpeg', quality: 95 },
+  private async captureScreenshotBuffer(): Promise<Buffer | null> {
+    this.assertNotCancelled()
+    const result = await this.cdp!.send('Page.captureScreenshot', {
+      format: 'jpeg',
+      quality: 95,
+      fromSurface: true,
     })
+    return result.data ? Buffer.from(result.data, 'base64') : null
+  }
 
-    if (result.screenshotData) {
-      const buffer = Buffer.from(result.screenshotData, 'base64')
+  private async captureFrame(): Promise<void> {
+    const buffer = await this.captureScreenshotBuffer()
+    if (buffer) {
       this.lastFrameBuffer = buffer
       this.encoder!.writeFrame(buffer)
     }
@@ -344,10 +373,8 @@ export class HeadlessRenderer {
 
   private async getLastFrame(): Promise<Buffer> {
     if (this.lastFrameBuffer) return this.lastFrameBuffer
-    const result = await this.cdp!.send('HeadlessExperimental.beginFrame', {
-      screenshot: { format: 'jpeg', quality: 95 },
-    })
-    return Buffer.from(result.screenshotData ?? '', 'base64')
+    const buffer = await this.captureScreenshotBuffer()
+    return buffer ?? Buffer.alloc(0)
   }
 
   // ── Clock control ──────────────────────────────────────────────────────────
