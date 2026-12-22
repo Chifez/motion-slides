@@ -643,6 +643,7 @@ export function LandingShowcase() {
   const [slideIndex, setSlideIndex] = useState(0);
   const [userPlayingOverride, setUserPlayingOverride] = useState<boolean | null>(null);
   const [scale, setScale] = useState(1);
+  const touchStartXRef = useRef<number | null>(null);
 
   const isPlaying = isSplitScroll ? false : (userPlayingOverride ?? !shouldReduceMotion);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -689,6 +690,25 @@ export function LandingShowcase() {
     if (isPlaying) startAutoplay();
   };
 
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    touchStartXRef.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const startX = touchStartXRef.current;
+    touchStartXRef.current = null;
+    if (startX === null) return;
+    const endX = e.changedTouches[0]?.clientX;
+    if (endX === undefined) return;
+    const deltaX = endX - startX;
+    if (Math.abs(deltaX) < 40) return;
+    const next =
+      deltaX < 0
+        ? (slideIndex + 1) % MOCK_SLIDES.length
+        : (slideIndex - 1 + MOCK_SLIDES.length) % MOCK_SLIDES.length;
+    handleSlideClick(next);
+  };
+
   const activeSlide = MOCK_SLIDES[slideIndex];
   const activeBeat = SHOWCASE_BEATS[slideIndex];
   const nodeTransition = shouldReduceMotion ? { duration: 0.01 } : MAGIC_SPRING;
@@ -722,7 +742,11 @@ export function LandingShowcase() {
       </div>
 
       {/* Wide 16:9 Canvas Stage */}
-      <div className="aspect-[16/9] w-full relative overflow-hidden bg-[#070708]">
+      <div
+        onTouchStart={!isSplitScroll ? handleTouchStart : undefined}
+        onTouchEnd={!isSplitScroll ? handleTouchEnd : undefined}
+        className="aspect-[16/9] w-full relative overflow-hidden bg-[#070708] touch-pan-y"
+      >
         {/* Subtle dot-grid */}
         <div
           aria-hidden="true"
@@ -941,7 +965,7 @@ export function LandingShowcase() {
                             {el.shape === "database" && <DatabaseShape color={el.color} />}
                           </div>
                           {el.label && (
-                            <span className="text-[11px] font-bold tracking-tight text-white/80 mt-2 block whitespace-nowrap">
+                            <span className="text-[13px] font-bold tracking-tight text-white/90 mt-2 block whitespace-nowrap">
                               {el.label}
                             </span>
                           )}
@@ -953,7 +977,7 @@ export function LandingShowcase() {
                             <AwsIconShape iconPath={el.iconPath} />
                           </div>
                           {el.label && (
-                            <span className="text-[11px] font-bold tracking-tight text-white/85 mt-2 block whitespace-nowrap">
+                            <span className="text-[13px] font-bold tracking-tight text-white/90 mt-2 block whitespace-nowrap">
                               {el.label}
                             </span>
                           )}
@@ -975,7 +999,7 @@ export function LandingShowcase() {
                         </div>
                       )}
                       {el.type === "code" && (
-                        <div className="w-full h-full bg-[#0a0a0c] border border-zinc-800/80 rounded-2xl p-5 font-mono text-[11px] text-zinc-300 overflow-hidden shadow-2xl flex flex-col">
+                        <div className="w-full h-full bg-[#0a0a0c] border border-zinc-800/80 rounded-2xl p-5 font-mono text-[13px] text-zinc-300 overflow-hidden shadow-2xl flex flex-col">
                           <div className="flex items-center gap-1.5 pb-2.5 mb-3 border-b border-zinc-800/40 opacity-60">
                             <div className="w-2.5 h-2.5 rounded-full bg-red-500/80" />
                             <div className="w-2.5 h-2.5 rounded-full bg-yellow-500/80" />
@@ -1100,38 +1124,51 @@ export function LandingShowcase() {
 
           {canvasCard}
 
-          {/* Clean mobile / reduced-motion control strip */}
-          <div className="flex items-center justify-between gap-[8px] sm:gap-[10px] rounded-[12px] border border-white/[0.08] bg-[#0C0C0F] px-[8px] sm:px-[10px] py-[8px]">
-            <div className="flex items-center gap-[6px] overflow-x-auto min-w-0">
-              {SHOWCASE_BEATS.map((beat, i) => {
-                const isActive = i === slideIndex;
-                return (
-                  <button
-                    key={beat.id}
-                    type="button"
-                    aria-label={`${beat.number} ${beat.title}`}
-                    aria-pressed={isActive}
-                    onClick={() => handleSlideClick(i)}
-                    className={`min-h-[32px] px-[10px] py-[5px] rounded-[7px] font-mono text-[11px] font-medium cursor-pointer border transition-[transform,background-color,border-color,color] duration-150 shrink-0 active:scale-[0.97] ${
-                      isActive
-                        ? "bg-blue-500/15 text-blue-300 border-blue-500/40"
-                        : "bg-transparent text-zinc-400 border-white/[0.08] hover:text-white"
-                    }`}
-                  >
-                    {beat.number}
-                  </button>
-                );
-              })}
-            </div>
+          {/* Clean mobile / reduced-motion control strip with live autoplay progress bar */}
+          <div className="relative overflow-hidden rounded-[12px] border border-white/[0.08] bg-[#0C0C0F]">
+            {isPlaying && !shouldReduceMotion && (
+              <motion.div
+                key={`progress-${slideIndex}`}
+                aria-hidden="true"
+                initial={{ scaleX: 0 }}
+                animate={{ scaleX: 1 }}
+                transition={{ duration: 4.5, ease: "linear" }}
+                style={{ transformOrigin: "left" }}
+                className="h-[2px] w-full bg-gradient-to-r from-blue-500/80 via-blue-400 to-cyan-300"
+              />
+            )}
+            <div className="flex items-center justify-between gap-[8px] sm:gap-[10px] px-[8px] sm:px-[10px] py-[8px]">
+              <div className="flex items-center gap-[6px] overflow-x-auto min-w-0">
+                {SHOWCASE_BEATS.map((beat, i) => {
+                  const isActive = i === slideIndex;
+                  return (
+                    <button
+                      key={beat.id}
+                      type="button"
+                      aria-label={`${beat.number} ${beat.title}`}
+                      aria-pressed={isActive}
+                      onClick={() => handleSlideClick(i)}
+                      className={`min-h-[32px] px-[10px] py-[5px] rounded-[7px] font-mono text-[11px] font-medium cursor-pointer border transition-[transform,background-color,border-color,color] duration-150 shrink-0 active:scale-[0.97] ${
+                        isActive
+                          ? "bg-blue-500/15 text-blue-300 border-blue-500/40"
+                          : "bg-transparent text-zinc-400 border-white/[0.08] hover:text-white"
+                      }`}
+                    >
+                      {beat.number}
+                    </button>
+                  );
+                })}
+              </div>
 
-            <button
-              type="button"
-              onClick={() => setUserPlayingOverride(!isPlaying)}
-              className="min-h-[32px] inline-flex items-center gap-[6px] px-[10px] py-[5px] rounded-[7px] text-[11px] font-medium cursor-pointer border border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08] text-zinc-200 transition-[transform,background-color] duration-150 shrink-0 active:scale-[0.97]"
-            >
-              {isPlaying ? <Pause size={10} /> : <Play size={10} />}
-              {isPlaying ? "Pause" : "Play"}
-            </button>
+              <button
+                type="button"
+                onClick={() => setUserPlayingOverride(!isPlaying)}
+                className="min-h-[32px] inline-flex items-center gap-[6px] px-[10px] py-[5px] rounded-[7px] text-[11px] font-medium cursor-pointer border border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08] text-zinc-200 transition-[transform,background-color] duration-150 shrink-0 active:scale-[0.97]"
+              >
+                {isPlaying ? <Pause size={10} /> : <Play size={10} />}
+                {isPlaying ? "Pause" : "Play"}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
+import { useEffect, useRef, useState } from 'react'
+import { motion, AnimatePresence, useInView, useReducedMotion } from 'framer-motion'
 import { GitCommit, FileDiff, GitBranch, ArrowRight, Plus, Minus } from 'lucide-react'
 import { EASE_OUT, ScrollReveal, TAB_SPRING } from './motion-primitives'
 
@@ -67,7 +67,19 @@ function DiffLine({ line, instant }: { line: CodeLine; instant: boolean }) {
 
 export function LandingGitDiffFeature() {
   const [showDiff, setShowDiff] = useState(true)
+  const [userInteracted, setUserInteracted] = useState(false)
+  const diffCardRef = useRef<HTMLDivElement>(null)
+  const diffInView = useInView(diffCardRef, { amount: 0.4 })
   const shouldReduceMotion = useReducedMotion()
+
+  // Auto-cycle Before <-> After while in view so mobile visitors experience the LCS line morph
+  useEffect(() => {
+    if (!diffInView || shouldReduceMotion || userInteracted) return
+    const timer = setInterval(() => {
+      setShowDiff((prev) => !prev)
+    }, 3200)
+    return () => clearInterval(timer)
+  }, [diffInView, shouldReduceMotion, userInteracted])
 
   const bullets = [
     'LCS syntax-token morphing across 50+ languages (Shiki)',
@@ -122,6 +134,7 @@ export function LandingGitDiffFeature() {
         <div className="flex flex-col gap-[16px]">
           {/* Code diff panel */}
           <motion.div
+            ref={diffCardRef}
             initial={
               shouldReduceMotion
                 ? { opacity: 0 }
@@ -158,7 +171,10 @@ export function LandingGitDiffFeature() {
                       type="button"
                       role="tab"
                       aria-selected={active}
-                      onClick={() => setShowDiff(opt.id)}
+                      onClick={() => {
+                        setUserInteracted(true)
+                        setShowDiff(opt.id)
+                      }}
                       className={`relative px-[10px] py-[4px] rounded-[6px] font-mono text-[11px] font-medium border-none bg-transparent cursor-pointer transition-[transform,color] duration-150 active:scale-[0.97] ${
                         active ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'
                       }`}

@@ -5,8 +5,20 @@ import { EASE_OUT, MAGIC_SPRING, ScrollReveal, TAB_SPRING } from './motion-primi
 
 function MagicMoveVisual() {
   const [step, setStep] = useState<'01' | '02'>('01')
+  const [userInteracted, setUserInteracted] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const inView = useInView(containerRef, { amount: 0.4 })
   const shouldReduceMotion = useReducedMotion()
   const transition = shouldReduceMotion ? { duration: 0.01 } : MAGIC_SPRING
+
+  // Auto-morph while in view so mobile visitors experience the spring choreography without hovering/tapping
+  useEffect(() => {
+    if (!inView || shouldReduceMotion || userInteracted) return
+    const timer = setInterval(() => {
+      setStep((prev) => (prev === '01' ? '02' : '01'))
+    }, 2800)
+    return () => clearInterval(timer)
+  }, [inView, shouldReduceMotion, userInteracted])
 
   const nodes =
     step === '01'
@@ -25,7 +37,7 @@ function MagicMoveVisual() {
   const pathTwo = step === '01' ? 'M 50 50 L 83 50' : 'M 74 28 L 50 74'
 
   return (
-    <div className="relative h-[208px] w-full rounded-[12px] border border-white/[0.08] bg-[#070709] p-[12px] overflow-hidden flex flex-col justify-between">
+    <div ref={containerRef} className="relative h-[208px] w-full rounded-[12px] border border-white/[0.08] bg-[#070709] p-[12px] overflow-hidden flex flex-col justify-between">
       <div className="flex items-center justify-between z-10">
         <span className="font-mono text-[10px] text-zinc-500">layoutId morph</span>
         <div
@@ -41,7 +53,10 @@ function MagicMoveVisual() {
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setStep(id)}
+                onClick={() => {
+                  setUserInteracted(true)
+                  setStep(id)
+                }}
                 className={`relative px-[8px] py-[3px] rounded-[6px] font-mono text-[10px] font-medium border-none bg-transparent cursor-pointer transition-[transform,color] duration-150 active:scale-[0.97] ${active ? 'text-blue-400' : 'text-zinc-500 hover:text-zinc-300'
                   }`}
               >
@@ -116,7 +131,10 @@ function MagicMoveVisual() {
 
 function DiagramChartVisual() {
   const shouldReduceMotion = useReducedMotion()
-  const [activeBarIndex, setActiveBarIndex] = useState<number | null>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const inView = useInView(containerRef, { amount: 0.4 })
+  const [hoveredBarIndex, setHoveredBarIndex] = useState<number | null>(null)
+  const [autoBarIndex, setAutoBarIndex] = useState<number>(3)
   const bars = [
     { label: 'p50', value: '18ms', height: '38%' },
     { label: 'p90', value: '42ms', height: '58%' },
@@ -124,10 +142,19 @@ function DiagramChartVisual() {
     { label: 'p99', value: '142ms', height: '92%' },
   ]
 
-  const activeBar = activeBarIndex !== null ? bars[activeBarIndex] : null
+  useEffect(() => {
+    if (!inView || shouldReduceMotion || hoveredBarIndex !== null) return
+    const timer = setInterval(() => {
+      setAutoBarIndex((prev) => (prev + 1) % bars.length)
+    }, 1800)
+    return () => clearInterval(timer)
+  }, [inView, shouldReduceMotion, hoveredBarIndex, bars.length])
+
+  const activeBarIndex = hoveredBarIndex ?? (shouldReduceMotion ? 3 : autoBarIndex)
+  const activeBar = bars[activeBarIndex] ?? null
 
   return (
-    <div className="relative h-auto sm:h-[208px] w-full rounded-[12px] border border-white/[0.08] bg-[#070709] p-[12px] sm:p-[14px] flex flex-col sm:flex-row items-stretch gap-[10px] sm:gap-[12px] overflow-hidden">
+    <div ref={containerRef} className="relative h-auto sm:h-[208px] w-full rounded-[12px] border border-white/[0.08] bg-[#070709] p-[12px] sm:p-[14px] flex flex-col sm:flex-row items-stretch gap-[10px] sm:gap-[12px] overflow-hidden">
       {/* Architecture tier */}
       <div className="flex-1 min-h-[118px] sm:min-h-0 rounded-[10px] border border-dashed border-white/[0.14] bg-white/[0.02] p-[10px] flex flex-col justify-between gap-[10px]">
         <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-zinc-400">
@@ -143,7 +170,7 @@ function DiagramChartVisual() {
                 <motion.svg
                   aria-hidden="true"
                   viewBox="0 0 16 10"
-                  className="w-[12px] min-w-[12px] sm:w-[16px] sm:min-w-[16px] h-[10px] text-zinc-500 shrink-0"
+                  className="w-[12px] min-w-[12px] sm:w-[16px] sm:min-w-[16px] h-[10px] text-zinc-500 shrink-0 overflow-visible"
                   initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, x: -3 }}
                   whileInView={{ opacity: 1, x: 0 }}
                   viewport={{ once: true, amount: 0.4 }}
@@ -168,6 +195,22 @@ function DiagramChartVisual() {
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
+                  {!shouldReduceMotion && inView && (
+                    <motion.circle
+                      r="1.6"
+                      cy="5"
+                      fill="#60a5fa"
+                      initial={{ cx: 1, opacity: 0 }}
+                      animate={{ cx: [1, 13], opacity: [0, 1, 1, 0] }}
+                      transition={{
+                        duration: 1.4,
+                        delay: i * 0.7,
+                        repeat: Infinity,
+                        repeatDelay: 0.9,
+                        ease: 'easeInOut',
+                      }}
+                    />
+                  )}
                 </motion.svg>
               )}
             </div>
@@ -188,16 +231,17 @@ function DiagramChartVisual() {
         </div>
         <div className="flex items-end gap-[6px] h-[64px] sm:h-[82px] pt-[8px]">
           {bars.map((bar, idx) => {
-            const isHighlighted = activeBarIndex === idx || (activeBarIndex === null && idx === 3)
+            const isHighlighted = activeBarIndex === idx
             return (
               <button
                 key={bar.label}
                 type="button"
                 aria-label={`${bar.label} latency ${bar.value}`}
-                onMouseEnter={() => setActiveBarIndex(idx)}
-                onMouseLeave={() => setActiveBarIndex(null)}
-                onFocus={() => setActiveBarIndex(idx)}
-                onBlur={() => setActiveBarIndex(null)}
+                onClick={() => setHoveredBarIndex(idx)}
+                onMouseEnter={() => setHoveredBarIndex(idx)}
+                onMouseLeave={() => setHoveredBarIndex(null)}
+                onFocus={() => setHoveredBarIndex(idx)}
+                onBlur={() => setHoveredBarIndex(null)}
                 className="flex-1 h-full flex flex-col items-center justify-end gap-[4px] bg-transparent border-none p-0 cursor-pointer"
               >
                 <motion.div
@@ -227,13 +271,29 @@ function DiagramChartVisual() {
 
 function AudioTimelineVisual() {
   const shouldReduceMotion = useReducedMotion()
+  const containerRef = useRef<HTMLDivElement>(null)
+  const inView = useInView(containerRef, { amount: 0.4 })
+  const [isScrubbing, setIsScrubbing] = useState(false)
   const rawPct = useMotionValue(58)
   const smoothPct = useSpring(rawPct, { stiffness: 320, damping: 32 })
   const playheadLeft = useTransform(smoothPct, (v) => `${v}%`)
   const waveform = [24, 52, 38, 76, 44, 68, 86, 48, 62, 30, 74, 58, 42, 82, 54, 36, 66, 40, 56, 32]
 
+  // Gentle playhead sweep while in view so mobile visitors see live timeline playback
+  useEffect(() => {
+    if (!inView || shouldReduceMotion || isScrubbing) return
+    let pct = 18
+    rawPct.set(pct)
+    const timer = setInterval(() => {
+      pct = pct >= 90 ? 14 : pct + 2.5
+      rawPct.set(pct)
+    }, 120)
+    return () => clearInterval(timer)
+  }, [inView, shouldReduceMotion, isScrubbing, rawPct])
+
   const updateScrubPosition = (e: React.PointerEvent<HTMLDivElement>) => {
     if (shouldReduceMotion) return
+    setIsScrubbing(true)
     const rect = e.currentTarget.getBoundingClientRect()
     if (rect.width <= 0) return
     const pct = ((e.clientX - rect.left) / rect.width) * 100
@@ -242,11 +302,11 @@ function AudioTimelineVisual() {
 
   const handlePointerLeave = () => {
     if (shouldReduceMotion) return
-    rawPct.set(58)
+    setIsScrubbing(false)
   }
 
   return (
-    <div className="relative h-[208px] w-full rounded-[12px] border border-white/[0.08] bg-[#070709] p-[12px] sm:p-[14px] flex flex-col justify-between overflow-hidden">
+    <div ref={containerRef} className="relative h-[208px] w-full rounded-[12px] border border-white/[0.08] bg-[#070709] p-[12px] sm:p-[14px] flex flex-col justify-between overflow-hidden">
       {/* Ruler */}
       <div className="flex items-center justify-between pl-[64px] sm:pl-[84px] pr-[6px] border-b border-white/[0.06] pb-[6px] font-mono text-[9px] text-zinc-600">
         <span>00:00</span>
@@ -319,7 +379,21 @@ function AudioTimelineVisual() {
 
 function PrototypeFlowVisual() {
   const shouldReduceMotion = useReducedMotion()
+  const containerRef = useRef<HTMLDivElement>(null)
+  const inView = useInView(containerRef, { amount: 0.4 })
   const [focusedNode, setFocusedNode] = useState<'01' | '02' | '03' | '04'>('02')
+  const [userInteracted, setUserInteracted] = useState(false)
+
+  useEffect(() => {
+    if (!inView || shouldReduceMotion || userInteracted) return
+    const sequence: Array<'03' | '04'> = ['04', '03']
+    let idx = 0
+    const timer = setInterval(() => {
+      setFocusedNode(sequence[idx % sequence.length])
+      idx++
+    }, 2600)
+    return () => clearInterval(timer)
+  }, [inView, shouldReduceMotion, userInteracted])
 
   const nodes = [
     { id: '01' as const, label: '01 Intro', x: 15, y: 58 },
@@ -336,7 +410,7 @@ function PrototypeFlowVisual() {
         : null
 
   return (
-    <div className="relative h-[208px] w-full rounded-[12px] border border-white/[0.08] bg-[#070709] p-[12px] sm:p-[14px] flex flex-col justify-between gap-[6px] overflow-hidden">
+    <div ref={containerRef} className="relative h-[208px] w-full rounded-[12px] border border-white/[0.08] bg-[#070709] p-[12px] sm:p-[14px] flex flex-col justify-between gap-[6px] overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-x-[8px] gap-y-[2px]">
         <span className="font-mono text-[9px] sm:text-[10px] text-zinc-500">Tap node to inspect trigger</span>
         <span className="font-mono text-[9px] sm:text-[10px] text-zinc-400">
@@ -403,7 +477,10 @@ function PrototypeFlowVisual() {
             <button
               key={node.id}
               type="button"
-              onClick={() => setFocusedNode(node.id)}
+              onClick={() => {
+                setUserInteracted(true)
+                setFocusedNode(node.id)
+              }}
               style={{ left: `${node.x}%`, top: `${node.y}%` }}
               className={`absolute z-10 -translate-x-1/2 -translate-y-1/2 h-[26px] sm:h-[30px] px-[7px] sm:px-[10px] rounded-[7px] font-mono text-[9px] sm:text-[10px] font-medium cursor-pointer transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97] whitespace-nowrap ${active
                 ? 'bg-blue-500/15 border border-blue-500/60 text-blue-300'
