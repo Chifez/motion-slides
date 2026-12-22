@@ -3,6 +3,7 @@ import type { EditorState } from '../editor-store'
 import type { Project } from '@motionslides/shared'
 import { authClient } from '@/lib/auth-client'
 import { syncProjectsAction, listRemoteProjectsAction } from '@/lib/actions/project'
+import { get as getIdb } from 'idb-keyval'
 
 /** Minimal user shape returned by better-auth session */
 export interface AppUser {
@@ -52,10 +53,22 @@ export const createAuthSlice: StateCreator<
             continue
           }
 
+          const authenticatedUser = session?.user ?? null
           set({
-            user: session?.user ?? null,
-            sessionStatus: session?.user ? 'authenticated' : 'unauthenticated'
+            user: authenticatedUser,
+            sessionStatus: authenticatedUser ? 'authenticated' : 'unauthenticated'
           })
+
+          // Trigger initial cross-device sync as soon as auth resolves (critical on mobile
+          // and after OAuth redirects where route loaders run before checkSession finishes).
+          if (authenticatedUser && typeof window !== 'undefined') {
+            // Wait briefly for IndexedDB hydration if local projects haven't loaded yet.
+            const rawPersisted = await getIdb('motionslides-session').catch(() => null)
+            if (rawPersisted && get().projects.length === 0) {
+              await new Promise((r) => setTimeout(r, 150))
+            }
+            void get().syncProjects()
+          }
           return
         } catch (err) {
           attempts++
@@ -80,8 +93,8 @@ export const createAuthSlice: StateCreator<
     },
 
       syncProjects: async () => {
-        const { projects: localProjects, setSyncing, user } = get()
-        if (!user) return
+        const { projects: localProjects, setSyncing, user, isSyncing } = get()
+        if (!user || isSyncing) return
 
         setSyncing(true)
         set({ syncError: null })

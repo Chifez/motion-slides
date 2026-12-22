@@ -12,6 +12,7 @@ import { useOnlineStatus } from '@/hooks/use-online-status'
 export function SyncFooter() {
   const isSyncing = useEditorStore((s) => s.isSyncing)
   const syncError = useEditorStore((s) => s.syncError)
+  const syncProjects = useEditorStore((s) => s.syncProjects)
   const user = useEditorStore((s) => s.user)
   const isChatOpen = useEditorStore((s) => s.isChatOpen)
   const chatPanelWidth = useEditorStore((s) => s.chatPanelWidth)
@@ -44,20 +45,22 @@ export function SyncFooter() {
             <span>Syncing database...</span>
           </motion.div>
         ) : syncError ? (
-          <motion.div
+          <motion.button
+            type="button"
             key="error"
+            onClick={() => void syncProjects()}
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
-            title={syncError}
-            className="flex items-center gap-2 text-[10px] text-red-400 font-semibold bg-(--ms-bg-surface) border border-(--ms-border) rounded-full px-3 py-1.5 shadow-lg"
+            title={`${syncError} — click to retry`}
+            className="pointer-events-auto flex items-center gap-2 text-[10px] text-red-400 font-semibold bg-(--ms-bg-surface) border border-(--ms-border) rounded-full px-3 py-1.5 shadow-lg cursor-pointer hover:border-red-400/50 transition-colors"
           >
             <div className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" />
             <span>
               {syncError.includes('schema is out of date')
                 ? 'Database update required'
-                : isOnline ? 'Sync failed' : 'Sync failed (Offline)'}
+                : isOnline ? 'Sync failed · Tap to retry' : 'Sync failed (Offline)'}
             </span>
-          </motion.div>
+          </motion.button>
         ) : (
           <motion.div
             key="synced"
