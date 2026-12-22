@@ -37,10 +37,11 @@ export const Route = createRootRoute({
 
       // Open Graph / Facebook
       { property: 'og:type', content: 'website' },
+      { property: 'og:site_name', content: 'MotionSlides' },
       { property: 'og:url', content: 'https://motionslides.app' },
       { property: 'og:title', content: 'MotionSlides' },
       { property: 'og:description', content: 'Cinematic, motion-first presentations for developers and designers.' },
-      { property: 'og:image', content: '/og-image.png' },
+      { property: 'og:image', content: 'https://motionslides.app/og-image.png' },
 
       // PWA & iOS
       { name: 'mobile-web-app-capable', content: 'yes' },
@@ -53,7 +54,7 @@ export const Route = createRootRoute({
       { name: 'twitter:url', content: 'https://motionslides.app' },
       { name: 'twitter:title', content: 'MotionSlides' },
       { name: 'twitter:description', content: 'Cinematic, motion-first presentations for developers and designers.' },
-      { name: 'twitter:image', content: '/og-image.png' },
+      { name: 'twitter:image', content: 'https://motionslides.app/og-image.png' },
     ],
     links: [
       { rel: 'stylesheet', href: appCss },

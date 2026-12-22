@@ -23,6 +23,7 @@ const FOOTER_LINKS = {
   ],
   Legal: [
     { label: 'Privacy Policy', href: '/privacy', isRoute: true },
+    { label: 'Terms of Service', href: '/terms', isRoute: true },
   ]
 
 }
@@ -33,10 +34,10 @@ export function LandingFooter() {
   return (
     <footer className="border-t border-white/[0.06] bg-[#070709]">
       {/* Top section */}
-      <div className="max-w-[1120px] mx-auto px-[24px] pt-[64px] pb-[44px]">
-        <div className="grid grid-cols-1 md:grid-cols-6 gap-[30px]">
+      <div className="max-w-[1120px] mx-auto px-[16px] sm:px-[24px] pt-[48px] sm:pt-[64px] pb-[36px] sm:pb-[44px]">
+        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-x-[24px] gap-y-[32px]">
           {/* Brand column */}
-          <div className="md:col-span-2 flex flex-col gap-[16px]">
+          <div className="col-span-2 sm:col-span-4 md:col-span-2 flex flex-col gap-[16px]">
             <Logo expanded size={26} />
             <p className="text-[13px] text-zinc-500 leading-[1.6] max-w-[260px]">
               Motion-first presentation engine for systems, architecture diagrams, code diffs, and AI-assisted decks.
@@ -74,7 +75,7 @@ export function LandingFooter() {
                   <li key={link.label}>
                     {'isRoute' in link && link.isRoute ? (
                       <Link
-                        to={link.href as '/dashboard' | '/privacy' | '/docs'}
+                        to={link.href as '/dashboard' | '/privacy' | '/terms' | '/docs'}
                         className="text-[13px] text-zinc-400 hover:text-zinc-100 transition-colors duration-150 no-underline inline-flex items-center gap-[4px]"
                       >
                         {link.label}
@@ -106,14 +107,14 @@ export function LandingFooter() {
       </div>
 
       {/* Divider */}
-      <div className="max-w-[1120px] mx-auto px-[24px]">
+      <div className="max-w-[1120px] mx-auto px-[16px] sm:px-[24px]">
         <div className="h-px bg-gradient-to-r from-transparent via-white/[0.08] to-transparent" />
       </div>
 
       {/* Bottom bar */}
-      <div className="max-w-[1120px] mx-auto px-[24px] py-[24px] flex flex-col sm:flex-row items-center justify-between gap-[16px]">
-        <div className="flex items-center gap-[16px]">
-          <p className="text-[12px] text-zinc-600">
+      <div className="max-w-[1120px] mx-auto px-[16px] sm:px-[24px] py-[24px] flex flex-col sm:flex-row items-center justify-between gap-[14px] sm:gap-[16px]">
+        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-[14px] gap-y-[8px]">
+          <p className="text-[12px] text-zinc-600 m-0">
             © {year} MotionSlides. MIT License.
           </p>
           <span className="text-zinc-800 hidden sm:inline">·</span>
@@ -122,6 +123,13 @@ export function LandingFooter() {
             className="text-[12px] text-zinc-600 hover:text-zinc-300 transition-colors duration-150 no-underline"
           >
             Privacy Policy
+          </Link>
+          <span className="text-zinc-800 hidden sm:inline">·</span>
+          <Link
+            to="/terms"
+            className="text-[12px] text-zinc-600 hover:text-zinc-300 transition-colors duration-150 no-underline"
+          >
+            Terms
           </Link>
           <span className="text-zinc-800 hidden sm:inline">·</span>
           <a

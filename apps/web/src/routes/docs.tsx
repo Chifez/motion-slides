@@ -389,7 +389,7 @@ function DocsPage() {
       <footer className="border-t border-white/[0.06] px-5 py-8">
         <div className="mx-auto flex max-w-[1280px] flex-col items-center justify-between gap-4 text-[11px] text-zinc-600 sm:flex-row">
           <span>© {new Date().getFullYear()} MotionSlides · Open source under MIT</span>
-          <div className="flex items-center gap-5"><Link to="/privacy" className="text-zinc-600 no-underline hover:text-zinc-300">Privacy</Link><a href="https://github.com/Chifez/motion-slides/issues" target="_blank" rel="noreferrer" className="text-zinc-600 no-underline hover:text-zinc-300">Report an issue</a></div>
+          <div className="flex items-center gap-5"><Link to="/privacy" className="text-zinc-600 no-underline hover:text-zinc-300">Privacy</Link><Link to="/terms" className="text-zinc-600 no-underline hover:text-zinc-300">Terms</Link><a href="https://github.com/Chifez/motion-slides/issues" target="_blank" rel="noreferrer" className="text-zinc-600 no-underline hover:text-zinc-300">Report an issue</a></div>
         </div>
       </footer>
     </div>

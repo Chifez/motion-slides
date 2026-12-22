@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ExportViewRouteImport } from './routes/export-view'
 import { Route as DocsRouteImport } from './routes/docs'
@@ -32,6 +33,8 @@ import { Route as ApiOauthRegisterRouteImport } from './routes/api/oauth/registe
 import { Route as ApiMediaStockSearchRouteImport } from './routes/api/media/stock-search'
 import { Route as ApiMediaStockImportRouteImport } from './routes/api/media/stock-import'
 import { Route as ApiMediaResolveBatchRouteImport } from './routes/api/media/resolve-batch'
+import { Route as ApiExportVerifyRouteImport } from './routes/api/export/verify'
+import { Route as ApiExportTokenRouteImport } from './routes/api/export/token'
 import { Route as ApiDesignVisualReviewRouteImport } from './routes/api/design/visual-review'
 import { Route as ApiDesignSignalsRouteImport } from './routes/api/design/signals'
 import { Route as ApiDesignMemoryRouteImport } from './routes/api/design/memory'
@@ -40,6 +43,11 @@ import { Route as ApiDesignBrandKitsRouteImport } from './routes/api/design/bran
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 import { Route as DotwellKnownOauthProtectedResourceApiMcpRouteImport } from './routes/[.]well-known.oauth-protected-resource_.api.mcp'
 
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
@@ -157,6 +165,16 @@ const ApiMediaResolveBatchRoute = ApiMediaResolveBatchRouteImport.update({
   path: '/api/media/resolve-batch',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiExportVerifyRoute = ApiExportVerifyRouteImport.update({
+  id: '/api/export/verify',
+  path: '/api/export/verify',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiExportTokenRoute = ApiExportTokenRouteImport.update({
+  id: '/api/export/token',
+  path: '/api/export/token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiDesignVisualReviewRoute = ApiDesignVisualReviewRouteImport.update({
   id: '/api/design/visual-review',
   path: '/api/design/visual-review',
@@ -200,6 +218,7 @@ export interface FileRoutesByFullPath {
   '/docs': typeof DocsRoute
   '/export-view': typeof ExportViewRoute
   '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
   '/api/chat': typeof ApiChatRoute
@@ -215,6 +234,8 @@ export interface FileRoutesByFullPath {
   '/api/design/memory': typeof ApiDesignMemoryRoute
   '/api/design/signals': typeof ApiDesignSignalsRoute
   '/api/design/visual-review': typeof ApiDesignVisualReviewRoute
+  '/api/export/token': typeof ApiExportTokenRoute
+  '/api/export/verify': typeof ApiExportVerifyRoute
   '/api/media/resolve-batch': typeof ApiMediaResolveBatchRoute
   '/api/media/stock-import': typeof ApiMediaStockImportRoute
   '/api/media/stock-search': typeof ApiMediaStockSearchRoute
@@ -232,6 +253,7 @@ export interface FileRoutesByTo {
   '/docs': typeof DocsRoute
   '/export-view': typeof ExportViewRoute
   '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
   '/api/chat': typeof ApiChatRoute
@@ -247,6 +269,8 @@ export interface FileRoutesByTo {
   '/api/design/memory': typeof ApiDesignMemoryRoute
   '/api/design/signals': typeof ApiDesignSignalsRoute
   '/api/design/visual-review': typeof ApiDesignVisualReviewRoute
+  '/api/export/token': typeof ApiExportTokenRoute
+  '/api/export/verify': typeof ApiExportVerifyRoute
   '/api/media/resolve-batch': typeof ApiMediaResolveBatchRoute
   '/api/media/stock-import': typeof ApiMediaStockImportRoute
   '/api/media/stock-search': typeof ApiMediaStockSearchRoute
@@ -265,6 +289,7 @@ export interface FileRoutesById {
   '/docs': typeof DocsRoute
   '/export-view': typeof ExportViewRoute
   '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
   '/api/chat': typeof ApiChatRoute
@@ -280,6 +305,8 @@ export interface FileRoutesById {
   '/api/design/memory': typeof ApiDesignMemoryRoute
   '/api/design/signals': typeof ApiDesignSignalsRoute
   '/api/design/visual-review': typeof ApiDesignVisualReviewRoute
+  '/api/export/token': typeof ApiExportTokenRoute
+  '/api/export/verify': typeof ApiExportVerifyRoute
   '/api/media/resolve-batch': typeof ApiMediaResolveBatchRoute
   '/api/media/stock-import': typeof ApiMediaStockImportRoute
   '/api/media/stock-search': typeof ApiMediaStockSearchRoute
@@ -299,6 +326,7 @@ export interface FileRouteTypes {
     | '/docs'
     | '/export-view'
     | '/privacy'
+    | '/terms'
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
     | '/api/chat'
@@ -314,6 +342,8 @@ export interface FileRouteTypes {
     | '/api/design/memory'
     | '/api/design/signals'
     | '/api/design/visual-review'
+    | '/api/export/token'
+    | '/api/export/verify'
     | '/api/media/resolve-batch'
     | '/api/media/stock-import'
     | '/api/media/stock-search'
@@ -331,6 +361,7 @@ export interface FileRouteTypes {
     | '/docs'
     | '/export-view'
     | '/privacy'
+    | '/terms'
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
     | '/api/chat'
@@ -346,6 +377,8 @@ export interface FileRouteTypes {
     | '/api/design/memory'
     | '/api/design/signals'
     | '/api/design/visual-review'
+    | '/api/export/token'
+    | '/api/export/verify'
     | '/api/media/resolve-batch'
     | '/api/media/stock-import'
     | '/api/media/stock-search'
@@ -363,6 +396,7 @@ export interface FileRouteTypes {
     | '/docs'
     | '/export-view'
     | '/privacy'
+    | '/terms'
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
     | '/api/chat'
@@ -378,6 +412,8 @@ export interface FileRouteTypes {
     | '/api/design/memory'
     | '/api/design/signals'
     | '/api/design/visual-review'
+    | '/api/export/token'
+    | '/api/export/verify'
     | '/api/media/resolve-batch'
     | '/api/media/stock-import'
     | '/api/media/stock-search'
@@ -396,6 +432,7 @@ export interface RootRouteChildren {
   DocsRoute: typeof DocsRoute
   ExportViewRoute: typeof ExportViewRoute
   PrivacyRoute: typeof PrivacyRoute
+  TermsRoute: typeof TermsRoute
   DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
   DotwellKnownOauthProtectedResourceRoute: typeof DotwellKnownOauthProtectedResourceRoute
   ApiChatRoute: typeof ApiChatRoute
@@ -411,6 +448,8 @@ export interface RootRouteChildren {
   ApiDesignMemoryRoute: typeof ApiDesignMemoryRoute
   ApiDesignSignalsRoute: typeof ApiDesignSignalsRoute
   ApiDesignVisualReviewRoute: typeof ApiDesignVisualReviewRoute
+  ApiExportTokenRoute: typeof ApiExportTokenRoute
+  ApiExportVerifyRoute: typeof ApiExportVerifyRoute
   ApiMediaResolveBatchRoute: typeof ApiMediaResolveBatchRoute
   ApiMediaStockImportRoute: typeof ApiMediaStockImportRoute
   ApiMediaStockSearchRoute: typeof ApiMediaStockSearchRoute
@@ -425,6 +464,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/privacy': {
       id: '/privacy'
       path: '/privacy'
@@ -586,6 +632,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMediaResolveBatchRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/export/verify': {
+      id: '/api/export/verify'
+      path: '/api/export/verify'
+      fullPath: '/api/export/verify'
+      preLoaderRoute: typeof ApiExportVerifyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/export/token': {
+      id: '/api/export/token'
+      path: '/api/export/token'
+      fullPath: '/api/export/token'
+      preLoaderRoute: typeof ApiExportTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/design/visual-review': {
       id: '/api/design/visual-review'
       path: '/api/design/visual-review'
@@ -644,6 +704,7 @@ const rootRouteChildren: RootRouteChildren = {
   DocsRoute: DocsRoute,
   ExportViewRoute: ExportViewRoute,
   PrivacyRoute: PrivacyRoute,
+  TermsRoute: TermsRoute,
   DotwellKnownOauthAuthorizationServerRoute:
     DotwellKnownOauthAuthorizationServerRoute,
   DotwellKnownOauthProtectedResourceRoute:
@@ -661,6 +722,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiDesignMemoryRoute: ApiDesignMemoryRoute,
   ApiDesignSignalsRoute: ApiDesignSignalsRoute,
   ApiDesignVisualReviewRoute: ApiDesignVisualReviewRoute,
+  ApiExportTokenRoute: ApiExportTokenRoute,
+  ApiExportVerifyRoute: ApiExportVerifyRoute,
   ApiMediaResolveBatchRoute: ApiMediaResolveBatchRoute,
   ApiMediaStockImportRoute: ApiMediaStockImportRoute,
   ApiMediaStockSearchRoute: ApiMediaStockSearchRoute,

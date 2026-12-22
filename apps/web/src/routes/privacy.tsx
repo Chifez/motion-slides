@@ -7,7 +7,7 @@ export const Route = createFileRoute('/privacy')({
 })
 
 export function PrivacyPolicyPage() {
-  const lastUpdated = 'September 20, 2026'
+  const lastUpdated = 'December 22, 2026'
 
   return (
     <div className="min-h-screen text-zinc-100 bg-[#050507] selection:bg-purple-500/30 selection:text-purple-200">
@@ -98,13 +98,22 @@ export function PrivacyPolicyPage() {
             </p>
             <ul className="list-disc list-inside space-y-2 text-zinc-300 pl-2">
               <li>
-                <strong className="text-zinc-200">Cloudflare Workers:</strong> For edge computing, application hosting, and global Content Delivery Network (CDN) acceleration.
+                <strong className="text-zinc-200">Cloudflare (Workers, R2 &amp; Workers AI):</strong> Edge application hosting, global CDN delivery, uploaded image/audio asset storage in R2, and built-in AI voiceover synthesis.
               </li>
               <li>
-                <strong className="text-zinc-200">Neon PostgreSQL:</strong> For managed serverless relational database storage of accounts and synced presentations.
+                <strong className="text-zinc-200">Neon PostgreSQL:</strong> Managed serverless relational database storage for user accounts, synced presentations, version history, and OAuth/MCP tokens.
               </li>
               <li>
-                <strong className="text-zinc-200">OAuth Providers (Google & GitHub):</strong> To provide secure single sign-on without requiring MotionSlides to handle or store your external account passwords.
+                <strong className="text-zinc-200">Fly.io:</strong> Isolated headless Chromium and FFmpeg workers used to render MP4, WebM, GIF, and PDF exports and optional visual deck reviews.
+              </li>
+              <li>
+                <strong className="text-zinc-200">Resend:</strong> Transactional email delivery for password resets and account verification links.
+              </li>
+              <li>
+                <strong className="text-zinc-200">AI &amp; Media Providers (OpenAI, Anthropic, Groq, ElevenLabs, Unsplash, Pexels):</strong> Invoked only when you trigger Copilot generation, visual review, voiceovers, transcription, or stock media search. Personal API keys (BYOK) are stored encrypted with AES-256-GCM.
+              </li>
+              <li>
+                <strong className="text-zinc-200">OAuth Providers (Google &amp; GitHub):</strong> Secure single sign-on without requiring MotionSlides to handle or store your external account passwords.
               </li>
             </ul>
           </section>
@@ -153,8 +162,13 @@ export function PrivacyPolicyPage() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-zinc-900 bg-[#050507] py-8 text-center text-xs text-zinc-600">
-        <p>© {new Date().getFullYear()} MotionSlides. Released under the MIT License.</p>
+      <footer className="border-t border-zinc-900 bg-[#050507] py-8 px-6 text-center text-xs text-zinc-600">
+        <div className="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+          <p className="m-0">© {new Date().getFullYear()} MotionSlides. Released under the MIT License.</p>
+          <Link to="/terms" className="text-zinc-500 hover:text-zinc-200 transition-colors no-underline">
+            Terms of Service
+          </Link>
+        </div>
       </footer>
     </div>
   )
