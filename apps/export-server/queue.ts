@@ -13,6 +13,7 @@ import fs from 'fs'
 import { HeadlessRenderer } from './renderer/HeadlessRenderer.js'
 import type { ExportProgressEvent } from '@motionslides/shared'
 import { getStorageDir, getStorageProvider } from './storage.js'
+import { buildSignedLocalDownloadUrl } from './security.js'
 
 const REDIS_URL = process.env.REDIS_URL || 'redis://127.0.0.1:6379'
 const OUTPUT_DIR = process.env.OUTPUT_DIR || path.join(getStorageDir(), 'exports')
@@ -101,17 +102,48 @@ export function getExportHash(sceneGraph: any, format: string): string {
   return crypto.createHash('sha256').update(data).digest('hex')
 }
 
+export interface CachedExportResult {
+  jobId: string
+  url: string
+}
+
+interface StoredCacheEntry {
+  jobId: string
+  storageKey?: string
+}
+
 /**
- * Checks if an export exists in the Redis cache.
+ * Checks if an export exists in the per-user Redis cache.
+ * Supports both R2/S3 storage keys (issuing fresh signed URLs) and local disk files.
  */
-export async function getCachedExport(hash: string): Promise<string | null> {
-  const cacheKey = `export:cache:${hash}`
-  const fileId = await redisConnection.get(cacheKey)
-  if (!fileId) return null
+export async function getCachedExport(userId: string, hash: string): Promise<CachedExportResult | null> {
+  const cacheKey = `export:cache:${userId}:${hash}`
+  const raw = await redisConnection.get(cacheKey)
+  if (!raw) return null
+
+  let entry: StoredCacheEntry
+  try {
+    entry = JSON.parse(raw) as StoredCacheEntry
+  } catch {
+    // Legacy plain jobId entry
+    entry = { jobId: raw }
+  }
+
+  if (!entry.jobId) return null
+
+  if (entry.storageKey) {
+    try {
+      const url = await getStorageProvider().getDownloadUrl(entry.storageKey)
+      return { jobId: entry.jobId, url }
+    } catch {
+      await redisConnection.del(cacheKey)
+      return null
+    }
+  }
 
   const extensions = ['mp4', 'webm', 'gif', 'pdf']
   const filePath = extensions
-    .map(ext => path.join(OUTPUT_DIR, `${fileId}.${ext}`))
+    .map(ext => path.join(OUTPUT_DIR, `${entry.jobId}.${ext}`))
     .find(p => fs.existsSync(p))
 
   if (!filePath) {
@@ -119,16 +151,21 @@ export async function getCachedExport(hash: string): Promise<string | null> {
     return null
   }
 
-  return fileId
+  return { jobId: entry.jobId, url: buildSignedLocalDownloadUrl(entry.jobId) }
 }
 
 /**
- * Caches a completed export in Redis.
+ * Caches a completed export in Redis scoped to the owning user.
  * Default TTL: 24 hours.
  */
-export async function setCachedExport(hash: string, fileId: string, ttlSeconds = 86400): Promise<void> {
-  const cacheKey = `export:cache:${hash}`
-  await redisConnection.setex(cacheKey, ttlSeconds, fileId)
+export async function setCachedExport(
+  userId: string,
+  hash: string,
+  entry: StoredCacheEntry,
+  ttlSeconds = 86400,
+): Promise<void> {
+  const cacheKey = `export:cache:${userId}:${hash}`
+  await redisConnection.setex(cacheKey, ttlSeconds, JSON.stringify(entry))
 }
 
 // ─── Pub/Sub Progress Helper ──────────────────────────────────────────────────
@@ -140,21 +177,34 @@ export function publishJobProgress(jobId: string, progressEvent: ExportProgressE
 // ─── Background Worker ────────────────────────────────────────────────────────
 export interface ExportJobData {
   jobId: string
+  userId: string
   sceneGraph: any
   format: string
   outPath: string
   hash: string
 }
 
-export let exportWorker: Worker | null = null
+export interface ExportJobReturnValue {
+  url: string
+  storageKey?: string
+}
+
+const MIME_BY_EXT: Record<string, string> = {
+  '.pdf': 'application/pdf',
+  '.webm': 'video/webm',
+  '.gif': 'image/gif',
+  '.mp4': 'video/mp4',
+}
+
+export let exportWorker: Worker<ExportJobData, ExportJobReturnValue> | null = null
 
 export function initExportWorker(): void {
   if (exportWorker) return
 
-  exportWorker = new Worker<ExportJobData>(
+  exportWorker = new Worker<ExportJobData, ExportJobReturnValue>(
     queueName,
-    async (job: Job<ExportJobData>) => {
-      const { jobId, sceneGraph, format, outPath, hash } = job.data
+    async (job: Job<ExportJobData, ExportJobReturnValue>) => {
+      const { jobId, userId, sceneGraph, format, outPath, hash } = job.data
 
       console.log(`[Worker] Started processing job ${jobId} (${format})`)
 
@@ -182,22 +232,24 @@ export function initExportWorker(): void {
       try {
         await renderer.render(sceneGraph)
 
-        let finalUrl = `/api/download/${jobId}`
+        let finalUrl = buildSignedLocalDownloadUrl(jobId)
+        let storageKey: string | undefined
         const storage = getStorageProvider()
-        
+
         if (process.env.STORAGE_PROVIDER === 's3' || process.env.STORAGE_PROVIDER === 'r2') {
           const fileData = await fs.promises.readFile(outPath)
-          const ext = path.extname(outPath)
-          const mimeType = ext === '.pdf' ? 'application/pdf' : (ext === '.webm' ? 'video/webm' : 'video/mp4')
+          const ext = path.extname(outPath).toLowerCase()
+          const mimeType = MIME_BY_EXT[ext] ?? 'video/mp4'
           const filename = path.basename(outPath)
           const uploadRes = await storage.uploadFile(fileData, filename, mimeType)
           finalUrl = uploadRes.url
+          storageKey = uploadRes.key
           if (fs.existsSync(outPath)) {
             await fs.promises.unlink(outPath)
           }
         }
 
-        await setCachedExport(hash, jobId)
+        await setCachedExport(userId, hash, { jobId, storageKey })
 
         sendProgress({
           stage: 'done',
@@ -205,6 +257,8 @@ export function initExportWorker(): void {
           message: 'Export complete!',
           url: finalUrl,
         })
+
+        return { url: finalUrl, storageKey }
       } catch (err: any) {
         console.error(`[Worker] Failed job ${jobId}: ${err?.message || err}`)
         sendProgress({

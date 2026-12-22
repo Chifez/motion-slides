@@ -12,15 +12,16 @@
 
 import 'dotenv/config'
 import express, { Request, Response } from 'express'
-import cors    from 'cors'
-import fs      from 'fs'
-import path    from 'path'
-import os      from 'os'
-import { v4 as uuid }  from 'uuid'
+import cors from 'cors'
+import fs from 'fs'
+import path from 'path'
+import os from 'os'
+import { v4 as uuid } from 'uuid'
 import Redis from 'ioredis'
-import { getStorageDir } from './storage.js'
+import { getStorageDir, getStorageProvider } from './storage.js'
 import {
   exportQueue,
+  redisConnection,
   initExportWorker,
   getExportHash,
   getCachedExport,
@@ -29,12 +30,20 @@ import {
 import { workbench } from '@getworkbench/express'
 import { timingSafeEqual } from 'node:crypto'
 import { SnapshotPool } from './renderer/SnapshotPool.js'
+import {
+  buildAllowedOrigins,
+  buildSignedLocalDownloadUrl,
+  checkExportRateLimit,
+  safeEqual,
+  verifyDownloadToken,
+  verifyExportSessionToken,
+} from './security.js'
 import type { ExportProject } from '@motionslides/shared'
 
 // ─── Setup ────────────────────────────────────────────────────────────────────
 
-const app        = express()
-const PORT       = process.env.PORT ?? 3001
+const app = express()
+const PORT = process.env.PORT ?? 3001
 const INTERNAL_FRONTEND_URL = process.env.INTERNAL_FRONTEND_URL || process.env.AUTH_SERVICE_URL || process.env.FRONTEND_URL || 'http://localhost:3000'
 const OUTPUT_DIR = process.env.OUTPUT_DIR || path.join(getStorageDir(), 'exports')
 const EXPORT_TIMEOUT = parseInt(process.env.EXPORT_TIMEOUT_MS ?? '300000')
@@ -42,9 +51,18 @@ const snapshotPool = new SnapshotPool(INTERNAL_FRONTEND_URL, process.env.CHROME_
 
 fs.mkdirSync(OUTPUT_DIR, { recursive: true })
 
+const allowedOrigins = buildAllowedOrigins()
+
 app.use(cors({
-  origin: process.env.FRONTEND_URL ?? 'http://localhost:3000',
-  methods: ['GET', 'POST'],
+  origin: (origin, callback) => {
+    // Allow non-browser / same-origin requests with no Origin header
+    if (!origin || allowedOrigins.has(origin)) {
+      return callback(null, true)
+    }
+    return callback(null, false)
+  },
+  methods: ['GET', 'POST', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
   credentials: true,
 }))
 app.use(express.json({ limit: '50mb' }))  // Safe limit for large base64 images
@@ -69,25 +87,26 @@ app.post('/api/render/snapshots', async (req: Request, res: Response) => {
 })
 
 const basicAuth = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const adminUser = process.env.ADMIN_USER
+  const adminPass = process.env.ADMIN_PASS
   const authHeader = req.headers.authorization
-  if (!authHeader) {
+  if (!adminUser || !adminPass || !authHeader || !authHeader.startsWith('Basic ')) {
     res.setHeader('WWW-Authenticate', 'Basic realm="Workbench"')
     return res.status(401).send('Authentication required')
   }
 
   try {
-    const authParts = Buffer.from(authHeader.split(' ')[1], 'base64').toString().split(':')
-    const user = authParts[0]
-    const pass = authParts[1]
-
-    const adminUser = process.env.ADMIN_USER ?? 'admin'
-    const adminPass = process.env.ADMIN_PASS ?? 'admin'
-
-    if (user === adminUser && pass === adminPass) {
-      return next()
+    const decoded = Buffer.from(authHeader.slice(6), 'base64').toString('utf8')
+    const sep = decoded.indexOf(':')
+    if (sep >= 0) {
+      const user = decoded.slice(0, sep)
+      const pass = decoded.slice(sep + 1)
+      if (safeEqual(user, adminUser) && safeEqual(pass, adminPass)) {
+        return next()
+      }
     }
-  } catch (err) {
-    // Fail silently
+  } catch {
+    // Fail closed
   }
 
   res.setHeader('WWW-Authenticate', 'Basic realm="Workbench"')
@@ -98,8 +117,36 @@ async function verifySession(req: express.Request, res: express.Response, next: 
   const cookie = req.headers.cookie
   const authorization = req.headers.authorization
 
+  // 1. Fast path: local HMAC verification when EXPORT_INTERNAL_SECRET is shared
+  const verifiedTokenUser = verifyExportSessionToken(authorization)
+  if (verifiedTokenUser) {
+    ;(req as any).user = verifiedTokenUser
+    return next()
+  }
+
   const frontendUrl = INTERNAL_FRONTEND_URL
 
+  // 2. Fallback: verify bearer token with the web app (works even without EXPORT_INTERNAL_SECRET)
+  if (authorization?.startsWith('Bearer ')) {
+    try {
+      const verifyRes = await fetch(`${frontendUrl}/api/export/verify`, {
+        headers: { authorization },
+      })
+      if (verifyRes.ok) {
+        const verifyData = (await verifyRes.json()) as { user?: { id?: string } } | null
+        if (verifyData?.user?.id) {
+          ;(req as any).user = verifyData.user
+          return next()
+        }
+      }
+      return res.status(401).json({ error: 'Unauthorized: Invalid or expired export token' })
+    } catch (err: any) {
+      console.error('[ExportServer Bearer Verify Error]:', err?.message || err)
+      return res.status(401).json({ error: 'Unauthorized: Authentication service unavailable' })
+    }
+  }
+
+  // 3. Same-site / local-dev cookie fallback
   try {
     const response = await fetch(`${frontendUrl}/api/auth/get-session`, {
       headers: {
@@ -153,17 +200,30 @@ app.post('/api/export', verifySession, async (req: Request, res: Response) => {
     return res.status(400).json({ error: 'sceneGraph.playbackSettings is required and must contain exportResolution.' })
   }
 
+  const userId = String((req as any).user?.id ?? '')
+  if (!userId) {
+    return res.status(401).json({ error: 'Unauthorized: Missing user session.' })
+  }
+
+  const rateLimit = await checkExportRateLimit(redisConnection, userId)
+  if (!rateLimit.allowed) {
+    res.setHeader('Retry-After', String(rateLimit.retryAfterSec))
+    return res.status(429).json({
+      error: 'Export rate limit exceeded. Please wait before starting another render.',
+    })
+  }
+
   const hash = getExportHash(sceneGraph, format)
 
   try {
-    const cachedJobId = await getCachedExport(hash)
-    if (cachedJobId) {
-      console.log(`[ExportServer] Cache HIT for hash ${hash} -> jobId ${cachedJobId}`)
+    const cached = await getCachedExport(userId, hash)
+    if (cached) {
+      console.log(`[ExportServer] Cache HIT for hash ${hash} -> jobId ${cached.jobId}`)
       return res.json({
         status: 'done',
-        jobId: cachedJobId,
+        jobId: cached.jobId,
         cached: true,
-        url: `/api/download/${cachedJobId}`
+        url: cached.url,
       })
     }
 
@@ -173,7 +233,7 @@ app.post('/api/export', verifySession, async (req: Request, res: Response) => {
 
     await exportQueue.add(
       'render',
-      { jobId, sceneGraph, format, outPath, hash },
+      { jobId, userId, sceneGraph, format, outPath, hash },
       {
         jobId,
         attempts: 3,
@@ -202,16 +262,22 @@ app.post('/api/export', verifySession, async (req: Request, res: Response) => {
 
 app.get('/api/export/status/:jobId/stream', verifySession, async (req: Request, res: Response) => {
   const { jobId } = req.params
+  const userId = String((req as any).user?.id ?? '')
 
   // Validate — only allow UUID format to prevent path traversal
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(jobId)) {
     return res.status(400).send('Invalid job ID')
   }
 
+  const existingJob = await exportQueue.getJob(jobId).catch(() => null)
+  if (existingJob?.data?.userId && existingJob.data.userId !== userId) {
+    return res.status(403).json({ error: 'Forbidden: You do not own this export job.' })
+  }
+
   // ── Configure SSE ──────────────────────────────────────────────────────────
-  res.setHeader('Content-Type',  'text/event-stream')
+  res.setHeader('Content-Type', 'text/event-stream')
   res.setHeader('Cache-Control', 'no-cache')
-  res.setHeader('Connection',    'keep-alive')
+  res.setHeader('Connection', 'keep-alive')
   // @ts-ignore
   res.setHeader('X-Accel-Buffering', 'no')   // disable nginx buffering
   // @ts-ignore
@@ -235,16 +301,20 @@ app.get('/api/export/status/:jobId/stream', verifySession, async (req: Request, 
   const channel = `job:progress:${jobId}`
 
   try {
-    const job = await exportQueue.getJob(jobId)
-    if (job) {
-      const state = await job.getState()
+    if (existingJob) {
+      const state = await existingJob.getState()
       if (state === 'completed') {
-        send({ stage: 'done', percent: 100, message: 'Export complete!', url: `/api/download/${jobId}` })
+        const ret = existingJob.returnvalue as { url?: string; storageKey?: string } | undefined
+        let resolvedUrl = ret?.url || buildSignedLocalDownloadUrl(jobId)
+        if (ret?.storageKey) {
+          resolvedUrl = await getStorageProvider().getDownloadUrl(ret.storageKey)
+        }
+        send({ stage: 'done', percent: 100, message: 'Export complete!', url: resolvedUrl })
         res.end()
         await subscriber.disconnect()
         return
       } else if (state === 'failed') {
-        send({ stage: 'error', percent: 0, message: job.failedReason ?? 'Render failed.' })
+        send({ stage: 'error', percent: 0, message: existingJob.failedReason ?? 'Render failed.' })
         res.end()
         await subscriber.disconnect()
         return
@@ -277,7 +347,7 @@ app.get('/api/export/status/:jobId/stream', verifySession, async (req: Request, 
 
 // ─── GET /api/download/:jobId ─────────────────────────────────────────────────
 
-app.get('/api/download/:jobId', (req: Request, res: Response) => {
+app.get('/api/download/:jobId', async (req: Request, res: Response) => {
   const { jobId } = req.params
 
   // Validate — only allow UUID format to prevent path traversal
@@ -285,8 +355,35 @@ app.get('/api/download/:jobId', (req: Request, res: Response) => {
     return res.status(400).send('Invalid job ID')
   }
 
+  const token = typeof req.query.token === 'string' ? req.query.token : undefined
+  let authorized = verifyDownloadToken(jobId, token)
+
+  if (!authorized && (req.headers.cookie || req.headers.authorization)) {
+    try {
+      const response = await fetch(`${INTERNAL_FRONTEND_URL}/api/auth/get-session`, {
+        headers: {
+          ...(req.headers.cookie ? { cookie: req.headers.cookie } : {}),
+          ...(req.headers.authorization ? { authorization: req.headers.authorization } : {}),
+        },
+      })
+      if (response.ok) {
+        const sessionData = (await response.json()) as { user?: { id?: string } } | null
+        const job = await exportQueue.getJob(jobId).catch(() => null)
+        if (sessionData?.user?.id && (!job?.data?.userId || job.data.userId === sessionData.user.id)) {
+          authorized = true
+        }
+      }
+    } catch {
+      authorized = false
+    }
+  }
+
+  if (!authorized) {
+    return res.status(401).send('Unauthorized: Missing or expired download token')
+  }
+
   const extensions = ['mp4', 'webm', 'gif', 'pdf']
-  const filePath   = extensions
+  const filePath = extensions
     .map(ext => path.join(OUTPUT_DIR, `${jobId}.${ext}`))
     .find(p => fs.existsSync(p))
 
@@ -296,10 +393,10 @@ app.get('/api/download/:jobId', (req: Request, res: Response) => {
 
   const ext = path.extname(filePath).slice(1)
   const mimeTypes: Record<string, string> = {
-    mp4:  'video/mp4',
+    mp4: 'video/mp4',
     webm: 'video/webm',
-    gif:  'image/gif',
-    pdf:  'application/pdf',
+    gif: 'image/gif',
+    pdf: 'application/pdf',
   }
 
   const filenameQuery = req.query.filename as string | undefined
@@ -319,8 +416,8 @@ app.get('/health', async (_req, res) => {
     const activeCount = await exportQueue.getActiveCount()
     const waitingCount = await exportQueue.getWaitingCount()
     res.json({
-      ok:      true,
-      queue:   waitingCount,
+      ok: true,
+      queue: waitingCount,
       pending: activeCount,
     })
   } catch (err: any) {

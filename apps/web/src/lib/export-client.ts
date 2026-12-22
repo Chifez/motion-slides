@@ -23,7 +23,7 @@ type ProgressCallback = (event: ExportProgressEvent) => void
  * @returns          The final Blob URL, or null on error
  */
 export async function startExport(
-  format:     ExportFormat,
+  format: ExportFormat,
   onProgress: ProgressCallback,
 ): Promise<string | null> {
   const serverUrl = import.meta.env.VITE_EXPORT_SERVER_URL ?? (
@@ -41,13 +41,45 @@ export async function startExport(
     return null
   }
 
+  // ── Mint short-lived bearer token on same origin for cross-domain export auth ──
+  let authToken: string | null = null
+  try {
+    const tokenRes = await fetch('/api/export/token', {
+      method: 'POST',
+      credentials: 'include',
+    })
+    const tokenBody = (await tokenRes.json().catch(() => ({}))) as {
+      token?: string | null
+      error?: string
+    }
+    if (!tokenRes.ok) {
+      onProgress({
+        stage: 'error',
+        percent: 0,
+        message: tokenBody.error || `Export auth failed (${tokenRes.status})`,
+      })
+      return null
+    }
+    authToken = typeof tokenBody.token === 'string' && tokenBody.token ? tokenBody.token : null
+  } catch {
+    onProgress({ stage: 'error', percent: 0, message: 'Failed to authenticate export session.' })
+    return null
+  }
+
+  const authHeaders: Record<string, string> = authToken
+    ? { Authorization: `Bearer ${authToken}` }
+    : {}
+
   // ── POST to backend to enqueue job (or get cache hit) ────────────────────
   let response: Response
   try {
     response = await fetch(`${serverUrl}/api/export`, {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ sceneGraph, format }),
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...authHeaders,
+      },
+      body: JSON.stringify({ sceneGraph, format }),
       credentials: 'include',
     })
   } catch (err) {
@@ -56,7 +88,14 @@ export async function startExport(
   }
 
   if (!response.ok) {
-    onProgress({ stage: 'error', percent: 0, message: `Server error: ${response.status}` })
+    let errorMessage = `Server error: ${response.status}`
+    try {
+      const errBody = (await response.json()) as { error?: string }
+      if (typeof errBody?.error === 'string' && errBody.error) {
+        errorMessage = errBody.error
+      }
+    } catch { }
+    onProgress({ stage: 'error', percent: 0, message: errorMessage })
     return null
   }
 
@@ -74,9 +113,7 @@ export async function startExport(
   // ── Handle Cache Hit ─────────────────────────────────────────────────────
   if (data.status === 'done' && data.url) {
     onProgress({ stage: 'done', percent: 100, message: 'Export complete (cached)!' })
-    const downloadUrl = data.url.startsWith('http')
-      ? data.url
-      : `${serverUrl}${data.url}?filename=${encodeURIComponent(safeName)}`
+    const downloadUrl = resolveDownloadUrl(serverUrl, data.url, safeName)
     triggerDownload(downloadUrl, `${safeName}.${format}`)
     return downloadUrl
   }
@@ -93,6 +130,7 @@ export async function startExport(
   let sseResponse: Response
   try {
     sseResponse = await fetch(`${serverUrl}/api/export/status/${jobId}/stream`, {
+      headers: authHeaders,
       credentials: 'include',
     })
   } catch (err) {
@@ -111,10 +149,10 @@ export async function startExport(
   }
 
   // ── Read SSE progress events ─────────────────────────────────────────────
-  const reader  = sseResponse.body.getReader()
+  const reader = sseResponse.body.getReader()
   const decoder = new TextDecoder()
-  let   buffer  = ''
-  let   downloadUrl: string | null = null
+  let buffer = ''
+  let downloadUrl: string | null = null
 
   while (true) {
     const { done, value } = await reader.read()
@@ -122,7 +160,7 @@ export async function startExport(
 
     buffer += decoder.decode(value, { stream: true })
     const lines = buffer.split('\n')
-    buffer      = lines.pop() ?? ''
+    buffer = lines.pop() ?? ''
 
     for (const line of lines) {
       if (!line.startsWith('data: ')) continue
@@ -131,9 +169,7 @@ export async function startExport(
         onProgress(event)
 
         if (event.stage === 'done' && event.url) {
-          downloadUrl = event.url.startsWith('http')
-            ? event.url
-            : `${serverUrl}${event.url}?filename=${encodeURIComponent(safeName)}`
+          downloadUrl = resolveDownloadUrl(serverUrl, event.url, safeName)
           triggerDownload(downloadUrl, `${safeName}.${format}`)
         }
 
@@ -148,12 +184,20 @@ export async function startExport(
   return downloadUrl
 }
 
-// ─── Helper ───────────────────────────────────────────────────────────────────
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function resolveDownloadUrl(serverUrl: string, rawUrl: string, safeName: string): string {
+  if (rawUrl.startsWith('http')) {
+    return rawUrl
+  }
+  const separator = rawUrl.includes('?') ? '&' : '?'
+  return `${serverUrl}${rawUrl}${separator}filename=${encodeURIComponent(safeName)}`
+}
 
 function triggerDownload(url: string, filename: string): void {
-  const a      = document.createElement('a')
-  a.href       = url
-  a.download   = filename
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
   a.style.display = 'none'
   document.body.appendChild(a)
   a.click()
