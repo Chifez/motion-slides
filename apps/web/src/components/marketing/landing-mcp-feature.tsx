@@ -31,8 +31,8 @@ export function LandingMcpFeature() {
   const shouldReduceMotion = useReducedMotion()
 
   return (
-    <section id="mcp" className="max-w-[1120px] mx-auto px-[24px] py-[104px]">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-[48px] items-center">
+    <section id="mcp" className="max-w-[1120px] mx-auto px-[16px] sm:px-[24px] py-[64px] md:py-[104px]">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-[32px] lg:gap-[48px] items-center">
         <div className="lg:col-span-5">
           <ScrollReveal y={24} scale={1} duration={0.48}>
             <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-zinc-500 mb-[12px]">
@@ -92,27 +92,27 @@ export function LandingMcpFeature() {
 
         <ScrollReveal y={48} scale={0.95} duration={0.65} delay={0.12} clip className="lg:col-span-7">
           <div className="rounded-[16px] border border-white/[0.08] bg-[#0C0C0F] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_28px_70px_rgba(0,0,0,0.35)] overflow-hidden">
-            <div className="h-[48px] px-[16px] border-b border-white/[0.06] bg-[#09090C] flex items-center justify-between gap-[12px]">
+            <div className="h-[48px] px-[14px] sm:px-[16px] border-b border-white/[0.06] bg-[#09090C] flex items-center justify-between gap-[10px] sm:gap-[12px]">
               <div className="flex items-center gap-[9px] min-w-0">
                 <Cable size={14} className="text-blue-400 shrink-0" />
                 <span className="text-[12px] font-medium text-zinc-200 truncate">motionslides · remote connector</span>
               </div>
-              <div className="inline-flex items-center gap-[6px] rounded-full border border-emerald-400/15 bg-emerald-400/[0.06] px-[9px] py-[4px]">
+              <div className="inline-flex items-center gap-[6px] rounded-full border border-emerald-400/15 bg-emerald-400/[0.06] px-[9px] py-[4px] shrink-0">
                 <span className="w-[6px] h-[6px] rounded-full bg-emerald-400" />
                 <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-emerald-300">Connected</span>
               </div>
             </div>
 
-            <div className="p-[20px] sm:p-[24px] flex flex-col gap-[18px]">
-              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-[10px]">
-                <div className="rounded-[10px] border border-white/[0.08] bg-[#121216] px-[12px] py-[11px] min-w-0">
-                  <p className="font-mono text-[9px] uppercase tracking-[0.1em] text-zinc-600 m-0">MCP client</p>
-                  <p className="text-[12px] font-medium text-zinc-200 mt-[3px] mb-0 truncate">Claude / Cursor</p>
+            <div className="p-[14px] sm:p-[24px] flex flex-col gap-[16px] sm:gap-[18px]">
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-[6px] sm:gap-[10px]">
+                <div className="rounded-[10px] border border-white/[0.08] bg-[#121216] px-[10px] sm:px-[12px] py-[9px] sm:py-[11px] min-w-0">
+                  <p className="font-mono text-[8px] sm:text-[9px] uppercase tracking-[0.06em] sm:tracking-[0.1em] text-zinc-600 m-0 truncate">MCP client</p>
+                  <p className="text-[11px] sm:text-[12px] font-medium text-zinc-200 mt-[3px] mb-0 truncate">Claude / Cursor</p>
                 </div>
                 <svg
                   aria-hidden="true"
                   viewBox="0 0 64 16"
-                  className="w-[56px] h-[16px] shrink-0 overflow-visible text-zinc-600"
+                  className="w-[32px] sm:w-[56px] h-[16px] shrink-0 overflow-visible text-zinc-600"
                 >
                   <motion.path
                     d="M 2 8 L 58 8"
@@ -157,14 +157,14 @@ export function LandingMcpFeature() {
                     />
                   )}
                 </svg>
-                <div className="rounded-[10px] border border-blue-400/20 bg-blue-400/[0.06] px-[12px] py-[11px] min-w-0">
-                  <p className="font-mono text-[9px] uppercase tracking-[0.1em] text-blue-400 m-0">Streamable HTTP</p>
-                  <p className="text-[12px] font-medium text-zinc-100 mt-[3px] mb-0 truncate">/api/mcp</p>
+                <div className="rounded-[10px] border border-blue-400/20 bg-blue-400/[0.06] px-[10px] sm:px-[12px] py-[9px] sm:py-[11px] min-w-0">
+                  <p className="font-mono text-[8px] sm:text-[9px] uppercase tracking-[0.06em] sm:tracking-[0.1em] text-blue-400 m-0 truncate">Streamable HTTP</p>
+                  <p className="text-[11px] sm:text-[12px] font-medium text-zinc-100 mt-[3px] mb-0 truncate">/api/mcp</p>
                 </div>
               </div>
 
               <div className="rounded-[12px] border border-white/[0.07] bg-[#070709] overflow-hidden">
-                <div className="px-[13px] py-[9px] border-b border-white/[0.06] flex items-center justify-between gap-[12px]">
+                <div className="px-[13px] py-[9px] border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-x-[12px] gap-y-[4px]">
                   <span className="font-mono text-[10px] text-zinc-500">Agent activity</span>
                   <span className="font-mono text-[9px] text-zinc-600">OAuth 2.1 · write scope</span>
                 </div>
@@ -196,7 +196,7 @@ export function LandingMcpFeature() {
                 </div>
               </div>
 
-              <div className="rounded-[10px] border border-white/[0.08] bg-[#121216] px-[13px] py-[11px] flex items-center justify-between gap-[12px]">
+              <div className="rounded-[10px] border border-white/[0.08] bg-[#121216] px-[13px] py-[11px] flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-[12px] gap-y-[6px]">
                 <div className="min-w-0">
                   <p className="text-[11px] font-medium text-zinc-200 m-0 truncate">Architecture walkthrough updated</p>
                   <p className="font-mono text-[9px] text-zinc-600 mt-[3px] mb-0 truncate">revision 8 · editable native elements</p>

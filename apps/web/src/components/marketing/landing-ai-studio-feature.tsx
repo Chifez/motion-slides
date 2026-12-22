@@ -119,10 +119,10 @@ export function LandingAIStudioFeature() {
   const active = TABS.find((t) => t.id === activeId) ?? TABS[0]
 
   return (
-    <section id="copilot" className="max-w-[1120px] mx-auto px-[24px] py-[104px]">
+    <section id="copilot" className="max-w-[1120px] mx-auto px-[16px] sm:px-[24px] py-[64px] md:py-[104px]">
       <div>
         {/* Header */}
-        <div className="max-w-[640px] mb-[40px]">
+        <div className="max-w-[640px] mb-[32px] sm:mb-[40px]">
           <ScrollReveal y={24} scale={1} duration={0.48}>
             <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-zinc-500 mb-[12px]">
               02 / COPILOT
@@ -177,7 +177,7 @@ export function LandingAIStudioFeature() {
           {/* 2-Column Body */}
           <div className="grid grid-cols-1 lg:grid-cols-12">
             {/* Narrative Left Column */}
-            <div className="lg:col-span-5 p-[28px] lg:p-[32px] border-b lg:border-b-0 lg:border-r border-white/[0.06] flex flex-col justify-between gap-[24px]">
+            <div className="lg:col-span-5 p-[20px] sm:p-[28px] lg:p-[32px] border-b lg:border-b-0 lg:border-r border-white/[0.06] flex flex-col justify-between gap-[24px]">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={active.id}
@@ -214,7 +214,7 @@ export function LandingAIStudioFeature() {
             </div>
 
             {/* Right Column: Miniature Docked Copilot Rail */}
-            <div className="lg:col-span-7 p-[24px] lg:p-[32px] bg-[#070709]/60 flex items-center justify-center">
+            <div className="lg:col-span-7 p-[16px] sm:p-[24px] lg:p-[32px] bg-[#070709]/60 flex items-center justify-center">
               <motion.div
                 initial={
                   shouldReduceMotion
@@ -254,7 +254,7 @@ export function LandingAIStudioFeature() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
                     transition={{ duration: 0.18, ease: EASE_OUT }}
-                    className="p-[18px] flex flex-col gap-[18px]"
+                    className="p-[14px] sm:p-[18px] flex flex-col gap-[16px] sm:gap-[18px]"
                   >
                     {/* User Turn Card */}
                     <div className="rounded-[10px] border border-white/[0.08] bg-[#18181D] px-[14px] py-[12px] flex flex-col gap-[8px]">
@@ -299,12 +299,12 @@ export function LandingAIStudioFeature() {
                                   delay: shouldReduceMotion ? 0 : idx * 0.06,
                                   ease: EASE_OUT,
                                 }}
-                                className="flex items-center gap-[10px]"
+                                className="flex items-start gap-[10px]"
                               >
-                                <span className="relative z-10 flex w-[10px] h-[10px] items-center justify-center bg-[#121216]">
+                                <span className="relative z-10 mt-[4px] flex w-[10px] h-[10px] shrink-0 items-center justify-center bg-[#121216]">
                                   <span className="w-[5px] h-[5px] rounded-full bg-zinc-600" />
                                 </span>
-                                <span className="text-[12px] text-zinc-400 truncate">
+                                <span className="text-[12px] leading-[1.45] text-zinc-400">
                                   {active.id === 'audit' && step.includes('96/100') ? (
                                     <>
                                       Quality audit completed (Score: <NumberTicker value={96} suffix="/100" className="text-zinc-200 font-medium" />)
@@ -347,7 +347,7 @@ export function LandingAIStudioFeature() {
           </div>
 
           {/* 4-cell Capability Bar */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-t border-white/[0.06] divide-y sm:divide-y-0 sm:divide-x divide-white/[0.06] bg-[#09090C]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-white/[0.06] border-t border-white/[0.06]">
             {CAPABILITY_BAR.map((cell, idx) => (
               <motion.div
                 key={cell.label}
@@ -359,7 +359,7 @@ export function LandingAIStudioFeature() {
                   delay: shouldReduceMotion ? 0 : idx * 0.09,
                   ease: EASE_OUT,
                 }}
-                className="px-[20px] py-[16px]"
+                className="bg-[#09090C] px-[18px] sm:px-[20px] py-[14px] sm:py-[16px]"
               >
                 <p className="font-mono text-[12px] font-medium text-zinc-200 mb-[2px]">
                   {cell.label}

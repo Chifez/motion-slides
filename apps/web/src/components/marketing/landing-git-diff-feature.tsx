@@ -54,13 +54,13 @@ function DiffLine({ line, instant }: { line: CodeLine; instant: boolean }) {
       animate={{ opacity: 1, x: 0 }}
       exit={instant ? { opacity: 0 } : { opacity: 0, x: 6 }}
       transition={instant ? { duration: 0.01 } : LINE_SPRING}
-      className="flex items-center gap-[10px] font-mono text-[12px] rounded-[6px] px-[10px] py-[4px]"
+      className="flex items-center gap-[10px] font-mono text-[11px] sm:text-[12px] rounded-[6px] px-[10px] py-[4px]"
       style={{ background: bg }}
     >
       <span className="w-[12px] text-right text-zinc-600 text-[10px] select-none shrink-0">
         {prefix}
       </span>
-      <span style={{ color: textColor }}>{line.text}</span>
+      <span className="whitespace-pre" style={{ color: textColor }}>{line.text}</span>
     </motion.div>
   )
 }
@@ -77,8 +77,8 @@ export function LandingGitDiffFeature() {
   ]
 
   return (
-    <section id="code-git" className="max-w-[1120px] mx-auto px-[24px] py-[104px]">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-[48px] items-center">
+    <section id="code-git" className="max-w-[1120px] mx-auto px-[16px] sm:px-[24px] py-[64px] md:py-[104px]">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-[32px] lg:gap-[48px] items-center">
         {/* Text column */}
         <div>
           <ScrollReveal y={24} scale={1} duration={0.48}>
@@ -177,15 +177,17 @@ export function LandingGitDiffFeature() {
               </div>
             </div>
 
-            <div className="p-[16px] flex flex-col gap-[4px] min-h-[156px]">
-              <AnimatePresence mode="popLayout" initial={false}>
-                {(showDiff ? AFTER_LINES : BEFORE_LINES).map((line) => (
-                  <DiffLine key={line.key} line={line} instant={Boolean(shouldReduceMotion)} />
-                ))}
-              </AnimatePresence>
+            <div className="overflow-x-auto">
+              <div className="p-[14px] sm:p-[16px] flex flex-col gap-[4px] min-h-[156px] min-w-max">
+                <AnimatePresence mode="popLayout" initial={false}>
+                  {(showDiff ? AFTER_LINES : BEFORE_LINES).map((line) => (
+                    <DiffLine key={line.key} line={line} instant={Boolean(shouldReduceMotion)} />
+                  ))}
+                </AnimatePresence>
+              </div>
             </div>
 
-            <div className="px-[16px] py-[10px] border-t border-white/[0.06] flex items-center justify-between bg-[#09090C]">
+            <div className="px-[14px] sm:px-[16px] py-[10px] border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-x-[12px] gap-y-[6px] bg-[#09090C]">
               {showDiff ? (
                 <div className="flex items-center gap-[12px] font-mono text-[11px]">
                   <span className="inline-flex items-center gap-[4px] text-emerald-400">
@@ -204,15 +206,15 @@ export function LandingGitDiffFeature() {
 
           {/* Deck Branches & Commits card */}
           <ScrollReveal y={44} scale={0.96} delay={0.14} duration={0.62} amount={0.2}>
-          <div className="rounded-[16px] border border-white/[0.08] bg-[#0C0C0F] p-[18px] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
-            <div className="flex items-center justify-between mb-[14px]">
+          <div className="rounded-[16px] border border-white/[0.08] bg-[#0C0C0F] p-[16px] sm:p-[18px] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+            <div className="flex flex-wrap items-center justify-between gap-x-[12px] gap-y-[8px] mb-[14px]">
               <div className="flex items-center gap-[8px]">
-                <GitCommit size={13} className="text-zinc-500" />
+                <GitCommit size={13} className="text-zinc-500 shrink-0" />
                 <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-zinc-400">
                   Deck Branches &amp; Commits
                 </span>
               </div>
-              <div className="flex items-center gap-[6px]">
+              <div className="flex flex-wrap items-center gap-[6px]">
                 <span className="inline-flex items-center gap-[4px] rounded-[6px] border border-white/[0.08] bg-[#121216] px-[8px] py-[2px] font-mono text-[10px] text-zinc-300">
                   <GitBranch size={10} className="text-zinc-500" /> main
                 </span>

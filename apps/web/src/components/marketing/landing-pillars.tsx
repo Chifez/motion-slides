@@ -11,18 +11,18 @@ function MagicMoveVisual() {
   const nodes =
     step === '01'
       ? [
-        { id: 'api', label: 'API', left: '10%', top: '34%' },
-        { id: 'worker', label: 'Worker', left: '41%', top: '34%' },
-        { id: 'db', label: 'Postgres', left: '72%', top: '34%' },
+        { id: 'api', label: 'API', left: '17%', top: '50%' },
+        { id: 'worker', label: 'Worker', left: '50%', top: '50%' },
+        { id: 'db', label: 'Postgres', left: '83%', top: '50%' },
       ]
       : [
-        { id: 'api', label: 'API', left: '12%', top: '16%' },
-        { id: 'worker', label: 'Worker', left: '54%', top: '16%' },
-        { id: 'db', label: 'Postgres', left: '34%', top: '58%' },
+        { id: 'api', label: 'API', left: '24%', top: '28%' },
+        { id: 'worker', label: 'Worker', left: '74%', top: '28%' },
+        { id: 'db', label: 'Postgres', left: '50%', top: '74%' },
       ]
 
-  const pathOne = step === '01' ? 'M 22 48 L 48 48' : 'M 26 28 L 58 28'
-  const pathTwo = step === '01' ? 'M 55 48 L 78 48' : 'M 64 38 L 48 64'
+  const pathOne = step === '01' ? 'M 17 50 L 50 50' : 'M 24 28 L 74 28'
+  const pathTwo = step === '01' ? 'M 50 50 L 83 50' : 'M 74 28 L 50 74'
 
   return (
     <div className="relative h-[208px] w-full rounded-[12px] border border-white/[0.08] bg-[#070709] p-[12px] overflow-hidden flex flex-col justify-between">
@@ -104,9 +104,9 @@ function MagicMoveVisual() {
             layout
             transition={transition}
             style={{ left: node.left, top: node.top }}
-            className="absolute w-[74px] h-[36px] rounded-[8px] border border-white/[0.12] bg-[#121216] flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] z-10"
+            className="absolute -translate-x-1/2 -translate-y-1/2 w-[64px] sm:w-[76px] h-[34px] sm:h-[36px] rounded-[8px] border border-white/[0.12] bg-[#121216] flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] z-10"
           >
-            <span className="font-mono text-[11px] font-medium text-zinc-200">{node.label}</span>
+            <span className="font-mono text-[10px] sm:text-[11px] font-medium text-zinc-200">{node.label}</span>
           </motion.div>
         ))}
       </div>
@@ -127,23 +127,23 @@ function DiagramChartVisual() {
   const activeBar = activeBarIndex !== null ? bars[activeBarIndex] : null
 
   return (
-    <div className="relative h-[208px] w-full rounded-[12px] border border-white/[0.08] bg-[#070709] p-[14px] flex items-stretch gap-[12px] overflow-hidden">
+    <div className="relative h-auto sm:h-[208px] w-full rounded-[12px] border border-white/[0.08] bg-[#070709] p-[12px] sm:p-[14px] flex flex-col sm:flex-row items-stretch gap-[10px] sm:gap-[12px] overflow-hidden">
       {/* Architecture tier */}
-      <div className="flex-1 rounded-[10px] border border-dashed border-white/[0.14] bg-white/[0.02] p-[10px] flex flex-col justify-between">
+      <div className="flex-1 min-h-[118px] sm:min-h-0 rounded-[10px] border border-dashed border-white/[0.14] bg-white/[0.02] p-[10px] flex flex-col justify-between gap-[10px]">
         <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-zinc-400">
           Processing Tier
         </span>
-        <div className="flex items-center justify-center gap-[6px] my-auto">
+        <div className="flex items-center justify-center gap-[4px] sm:gap-[6px] my-auto">
           {['Gateway', 'Queue', 'Worker'].map((label, i) => (
-            <div key={label} className="flex items-center gap-[6px] shrink-0">
-              <div className="rounded-[6px] border border-white/[0.1] bg-[#121216] px-[8px] py-[6px] text-center">
-                <span className="font-mono text-[10px] text-zinc-200 block leading-none">{label}</span>
+            <div key={label} className="flex items-center gap-[4px] sm:gap-[6px] shrink-0">
+              <div className="rounded-[6px] border border-white/[0.1] bg-[#121216] px-[6px] sm:px-[8px] py-[5px] sm:py-[6px] text-center">
+                <span className="font-mono text-[9px] sm:text-[10px] text-zinc-200 block leading-none">{label}</span>
               </div>
               {i < 2 && (
                 <motion.svg
                   aria-hidden="true"
                   viewBox="0 0 16 10"
-                  className="w-[16px] min-w-[16px] h-[10px] text-zinc-500 shrink-0"
+                  className="w-[12px] min-w-[12px] sm:w-[16px] sm:min-w-[16px] h-[10px] text-zinc-500 shrink-0"
                   initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, x: -3 }}
                   whileInView={{ opacity: 1, x: 0 }}
                   viewport={{ once: true, amount: 0.4 }}
@@ -177,7 +177,7 @@ function DiagramChartVisual() {
       </div>
 
       {/* Native chart card */}
-      <div className="w-[116px] shrink-0 rounded-[10px] border border-white/[0.08] bg-[#0C0C0F] p-[10px] flex flex-col justify-between">
+      <div className="w-full sm:w-[116px] shrink-0 rounded-[10px] border border-white/[0.08] bg-[#0C0C0F] p-[10px] flex flex-col justify-between">
         <div className="flex items-center justify-between gap-[4px]">
           <span className="font-mono text-[9px] text-zinc-400">
             {activeBar ? activeBar.label : 'Latency'}
@@ -186,7 +186,7 @@ function DiagramChartVisual() {
             {activeBar ? activeBar.value : 'ms'}
           </span>
         </div>
-        <div className="flex items-end gap-[6px] h-[82px] pt-[8px]">
+        <div className="flex items-end gap-[6px] h-[64px] sm:h-[82px] pt-[8px]">
           {bars.map((bar, idx) => {
             const isHighlighted = activeBarIndex === idx || (activeBarIndex === null && idx === 3)
             return (
@@ -232,7 +232,7 @@ function AudioTimelineVisual() {
   const playheadLeft = useTransform(smoothPct, (v) => `${v}%`)
   const waveform = [24, 52, 38, 76, 44, 68, 86, 48, 62, 30, 74, 58, 42, 82, 54, 36, 66, 40, 56, 32]
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+  const updateScrubPosition = (e: React.PointerEvent<HTMLDivElement>) => {
     if (shouldReduceMotion) return
     const rect = e.currentTarget.getBoundingClientRect()
     if (rect.width <= 0) return
@@ -246,19 +246,21 @@ function AudioTimelineVisual() {
   }
 
   return (
-    <div className="relative h-[208px] w-full rounded-[12px] border border-white/[0.08] bg-[#070709] p-[14px] flex flex-col justify-between overflow-hidden">
+    <div className="relative h-[208px] w-full rounded-[12px] border border-white/[0.08] bg-[#070709] p-[12px] sm:p-[14px] flex flex-col justify-between overflow-hidden">
       {/* Ruler */}
-      <div className="flex items-center justify-between pl-[84px] pr-[6px] border-b border-white/[0.06] pb-[6px] font-mono text-[9px] text-zinc-600">
+      <div className="flex items-center justify-between pl-[64px] sm:pl-[84px] pr-[6px] border-b border-white/[0.06] pb-[6px] font-mono text-[9px] text-zinc-600">
         <span>00:00</span>
+        <span className="text-zinc-500 sm:hidden">Tap to scrub</span>
         <span className="text-zinc-500 hidden sm:inline">Hover to scrub</span>
         <span>00:10</span>
       </div>
 
       {/* Tracks */}
       <div
-        onPointerMove={handlePointerMove}
+        onPointerDown={updateScrubPosition}
+        onPointerMove={updateScrubPosition}
         onPointerLeave={handlePointerLeave}
-        className="relative flex-1 flex flex-col justify-center gap-[10px] py-[6px] cursor-crosshair"
+        className="relative flex-1 flex flex-col justify-center gap-[10px] py-[6px] cursor-crosshair touch-none"
       >
         {/* Playhead */}
         <motion.div
@@ -270,24 +272,24 @@ function AudioTimelineVisual() {
         </motion.div>
 
         {/* Track 1: Slides */}
-        <div className="flex items-center gap-[10px]">
-          <span className="w-[74px] shrink-0 font-mono text-[10px] text-zinc-500 truncate">Slides</span>
-          <div className="flex-1 grid grid-cols-3 gap-[4px] h-[24px]">
+        <div className="flex items-center gap-[8px] sm:gap-[10px]">
+          <span className="w-[56px] sm:w-[74px] shrink-0 font-mono text-[9px] sm:text-[10px] text-zinc-500 truncate">Slides</span>
+          <div className="flex-1 min-w-0 grid grid-cols-3 gap-[4px] h-[24px]">
             {['Intro', 'Architecture', 'Metrics'].map((s) => (
               <div
                 key={s}
-                className="rounded-[5px] border border-white/[0.08] bg-[#121216] px-[6px] flex items-center"
+                className="rounded-[5px] border border-white/[0.08] bg-[#121216] px-[5px] sm:px-[6px] flex items-center min-w-0"
               >
-                <span className="font-mono text-[9px] text-zinc-400 truncate">{s}</span>
+                <span className="font-mono text-[8px] sm:text-[9px] text-zinc-400 truncate">{s}</span>
               </div>
             ))}
           </div>
         </div>
 
         {/* Track 2: Voiceover */}
-        <div className="flex items-center gap-[10px]">
-          <span className="w-[74px] shrink-0 font-mono text-[10px] text-zinc-300 truncate">Voiceover</span>
-          <div className="flex-1 h-[28px] rounded-[5px] border border-white/[0.1] bg-[#121216] px-[8px] flex items-center gap-[3px]">
+        <div className="flex items-center gap-[8px] sm:gap-[10px]">
+          <span className="w-[56px] sm:w-[74px] shrink-0 font-mono text-[9px] sm:text-[10px] text-zinc-300 truncate">Voiceover</span>
+          <div className="flex-1 min-w-0 h-[28px] rounded-[5px] border border-white/[0.1] bg-[#121216] px-[6px] sm:px-[8px] flex items-center gap-[2px] sm:gap-[3px]">
             {waveform.map((pct, i) => (
               <span
                 key={i}
@@ -299,14 +301,14 @@ function AudioTimelineVisual() {
         </div>
 
         {/* Track 3: Captions */}
-        <div className="flex items-center gap-[10px]">
-          <span className="w-[74px] shrink-0 font-mono text-[10px] text-zinc-500 truncate">Captions</span>
-          <div className="flex-1 grid grid-cols-2 gap-[6px] h-[22px]">
-            <div className="rounded-[5px] border border-white/[0.06] bg-white/[0.02] px-[6px] flex items-center">
-              <span className="font-mono text-[9px] text-zinc-500 truncate">“Traffic enters the edge...”</span>
+        <div className="flex items-center gap-[8px] sm:gap-[10px]">
+          <span className="w-[56px] sm:w-[74px] shrink-0 font-mono text-[9px] sm:text-[10px] text-zinc-500 truncate">Captions</span>
+          <div className="flex-1 min-w-0 grid grid-cols-2 gap-[4px] sm:gap-[6px] h-[22px]">
+            <div className="rounded-[5px] border border-white/[0.06] bg-white/[0.02] px-[5px] sm:px-[6px] flex items-center min-w-0">
+              <span className="font-mono text-[8px] sm:text-[9px] text-zinc-500 truncate">“Traffic enters the edge...”</span>
             </div>
-            <div className="rounded-[5px] border border-white/[0.06] bg-white/[0.02] px-[6px] flex items-center">
-              <span className="font-mono text-[9px] text-zinc-500 truncate">“Workers scale via queue...”</span>
+            <div className="rounded-[5px] border border-white/[0.06] bg-white/[0.02] px-[5px] sm:px-[6px] flex items-center min-w-0">
+              <span className="font-mono text-[8px] sm:text-[9px] text-zinc-500 truncate">“Workers scale via queue...”</span>
             </div>
           </div>
         </div>
@@ -320,57 +322,60 @@ function PrototypeFlowVisual() {
   const [focusedNode, setFocusedNode] = useState<'01' | '02' | '03' | '04'>('02')
 
   const nodes = [
-    { id: '01' as const, label: '01 Intro', x: 14, y: 58 },
-    { id: '02' as const, label: '02 Arch', x: 118, y: 26 },
-    { id: '03' as const, label: '03 Metrics', x: 244, y: 26 },
-    { id: '04' as const, label: '04 Deep Dive', x: 244, y: 94 },
+    { id: '01' as const, label: '01 Intro', x: 15, y: 58 },
+    { id: '02' as const, label: '02 Arch', x: 46, y: 30 },
+    { id: '03' as const, label: '03 Metrics', x: 80, y: 30 },
+    { id: '04' as const, label: '04 Deep Dive', x: 80, y: 76 },
   ]
 
   const activeBranchPath =
     focusedNode === '03'
-      ? 'M 198 42 L 244 42'
+      ? 'M 46 30 L 80 30'
       : focusedNode === '04'
-        ? 'M 198 46 C 222 46, 218 110, 244 110'
+        ? 'M 46 32 C 62 32, 62 76, 80 76'
         : null
 
   return (
-    <div className="relative h-[208px] w-full rounded-[12px] border border-white/[0.08] bg-[#070709] p-[14px] flex flex-col justify-between overflow-hidden">
-      <div className="flex items-center justify-between">
-        <span className="font-mono text-[10px] text-zinc-500">Click node to inspect trigger</span>
-        <span className="font-mono text-[10px] text-zinc-400">
+    <div className="relative h-[208px] w-full rounded-[12px] border border-white/[0.08] bg-[#070709] p-[12px] sm:p-[14px] flex flex-col justify-between gap-[6px] overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-x-[8px] gap-y-[2px]">
+        <span className="font-mono text-[9px] sm:text-[10px] text-zinc-500">Tap node to inspect trigger</span>
+        <span className="font-mono text-[9px] sm:text-[10px] text-zinc-400">
           {focusedNode === '04' ? 'Hotspot → Slide 04' : `Slide ${focusedNode} active`}
         </span>
       </div>
 
       <div className="relative flex-1 w-full">
-        <svg viewBox="0 0 360 132" className="w-full h-full">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full h-full">
           {/* Connecting paths */}
           <motion.path
-            d="M 88 74 C 102 74, 102 42, 118 42"
+            d="M 15 58 C 28 58, 30 30, 46 30"
             fill="none"
             stroke="rgba(255,255,255,0.22)"
             strokeWidth="1.2"
+            vectorEffect="non-scaling-stroke"
             initial={shouldReduceMotion ? { pathLength: 1 } : { pathLength: 0 }}
             whileInView={{ pathLength: 1 }}
             viewport={{ once: true, amount: 0.5 }}
             transition={{ duration: shouldReduceMotion ? 0.01 : 0.5, delay: 0, ease: EASE_OUT }}
           />
           <motion.path
-            d="M 198 42 L 244 42"
+            d="M 46 30 L 80 30"
             fill="none"
             stroke="rgba(255,255,255,0.22)"
             strokeWidth="1.2"
+            vectorEffect="non-scaling-stroke"
             initial={shouldReduceMotion ? { pathLength: 1 } : { pathLength: 0 }}
             whileInView={{ pathLength: 1 }}
             viewport={{ once: true, amount: 0.5 }}
             transition={{ duration: shouldReduceMotion ? 0.01 : 0.5, delay: shouldReduceMotion ? 0 : 0.08, ease: EASE_OUT }}
           />
           <motion.path
-            d="M 198 46 C 222 46, 218 110, 244 110"
+            d="M 46 32 C 62 32, 62 76, 80 76"
             fill="none"
             stroke="rgba(255,255,255,0.18)"
             strokeWidth="1.2"
             strokeDasharray="4 3"
+            vectorEffect="non-scaling-stroke"
             initial={shouldReduceMotion ? { pathLength: 1 } : { pathLength: 0 }}
             whileInView={{ pathLength: 1 }}
             viewport={{ once: true, amount: 0.5 }}
@@ -384,6 +389,7 @@ function PrototypeFlowVisual() {
               stroke="#3B82F6"
               strokeWidth="1.6"
               strokeDasharray={focusedNode === '04' ? '4 3' : undefined}
+              vectorEffect="non-scaling-stroke"
               initial={shouldReduceMotion ? { pathLength: 1 } : { pathLength: 0 }}
               animate={{ pathLength: 1 }}
               transition={{ duration: shouldReduceMotion ? 0.01 : 0.35, ease: EASE_OUT }}
@@ -398,8 +404,8 @@ function PrototypeFlowVisual() {
               key={node.id}
               type="button"
               onClick={() => setFocusedNode(node.id)}
-              style={{ left: `${(node.x / 360) * 100}%`, top: `${(node.y / 132) * 100}%` }}
-              className={`absolute h-[30px] px-[10px] rounded-[7px] font-mono text-[10px] font-medium cursor-pointer transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97] whitespace-nowrap ${active
+              style={{ left: `${node.x}%`, top: `${node.y}%` }}
+              className={`absolute z-10 -translate-x-1/2 -translate-y-1/2 h-[26px] sm:h-[30px] px-[7px] sm:px-[10px] rounded-[7px] font-mono text-[9px] sm:text-[10px] font-medium cursor-pointer transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97] whitespace-nowrap ${active
                 ? 'bg-blue-500/15 border border-blue-500/60 text-blue-300'
                 : 'bg-[#121216] border border-white/[0.1] text-zinc-300 hover:border-white/[0.22]'
                 }`}
@@ -480,7 +486,7 @@ function PillarCard({ card, index, shouldReduceMotion, onInView, registerRef }: 
       whileInView={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
       viewport={{ once: true, amount: 0.2 }}
       transition={{ duration: shouldReduceMotion ? 0.2 : 0.62, ease: EASE_OUT }}
-      className="rounded-[16px] border border-white/[0.08] bg-[#0C0C0F] p-[28px] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] flex flex-col justify-between gap-[24px]"
+      className="rounded-[16px] border border-white/[0.08] bg-[#0C0C0F] p-[18px] sm:p-[28px] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] flex flex-col justify-between gap-[18px] sm:gap-[24px]"
     >
       <Visual />
 
@@ -514,8 +520,8 @@ export function LandingPillars() {
   }
 
   return (
-    <section id="capabilities" className="max-w-[1160px] mx-auto px-[24px] py-[104px]">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-[40px] lg:gap-[56px] items-start">
+    <section id="capabilities" className="max-w-[1160px] mx-auto px-[16px] sm:px-[24px] py-[64px] md:py-[104px]">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-[32px] lg:gap-[56px] items-start">
         {/* Sticky Left Narrative & Index */}
         <div className={`lg:col-span-5 ${shouldReduceMotion ? '' : 'lg:sticky lg:top-[112px]'}`}>
           <ScrollReveal y={24} scale={1} duration={0.5}>
@@ -542,9 +548,8 @@ export function LandingPillars() {
                   key={card.id}
                   type="button"
                   onClick={() => handleIndexClick(index)}
-                  className={`relative text-left pl-[18px] py-[10px] border-none bg-transparent cursor-pointer transition-[color,transform] duration-200 active:scale-[0.99] flex items-center gap-[10px] ${
-                    isActive ? 'text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'
-                  }`}
+                  className={`relative text-left pl-[18px] py-[10px] border-none bg-transparent cursor-pointer transition-[color,transform] duration-200 active:scale-[0.99] flex items-center gap-[10px] ${isActive ? 'text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'
+                    }`}
                 >
                   {isActive && (
                     <motion.span

@@ -93,10 +93,10 @@ export function LandingExportOffline() {
   const active = DELIVERY_TABS.find((t) => t.id === activeTab) ?? DELIVERY_TABS[0]
 
   return (
-    <section id="export" className="max-w-[1120px] mx-auto px-[24px] py-[104px]">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-[48px] items-center">
+    <section id="export" className="max-w-[1120px] mx-auto px-[16px] sm:px-[24px] py-[64px] md:py-[104px]">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-[32px] lg:gap-[48px] items-center">
         {/* Left: Interactive Export & Delivery Inspector */}
-        <div className="flex flex-col gap-[14px]">
+        <div className="order-2 lg:order-1 flex flex-col gap-[14px]">
           <ScrollReveal y={48} scale={0.95} duration={0.62} clip>
           <div className="rounded-[16px] border border-white/[0.08] bg-[#0C0C0F] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] overflow-hidden">
             {/* Inspector Tabs */}
@@ -128,7 +128,7 @@ export function LandingExportOffline() {
             </div>
 
             {/* Inspector Body */}
-            <div className="p-[22px] min-h-[236px] flex flex-col justify-between">
+            <div className="p-[16px] sm:p-[22px] min-h-[236px] flex flex-col justify-between">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={active.id}
@@ -143,7 +143,7 @@ export function LandingExportOffline() {
                       <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-blue-400">
                         {active.badge}
                       </span>
-                      <span className="w-[6px] h-[6px] rounded-full bg-emerald-500" />
+                      <span className="w-[6px] h-[6px] rounded-full bg-emerald-500 shrink-0" />
                     </div>
                     <h3 className="text-[16px] font-semibold text-zinc-100 m-0">
                       {active.title}
@@ -157,12 +157,12 @@ export function LandingExportOffline() {
                     {active.rows.map((row) => (
                       <div
                         key={row.name}
-                        className="flex items-center justify-between gap-[12px] rounded-[8px] border border-white/[0.06] bg-[#121216] px-[12px] py-[10px]"
+                        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-[3px] sm:gap-[12px] rounded-[8px] border border-white/[0.06] bg-[#121216] px-[12px] py-[10px]"
                       >
-                        <span className="text-[12px] font-medium text-zinc-200 truncate">
+                        <span className="text-[12px] font-medium text-zinc-200">
                           {row.name}
                         </span>
-                        <span className="font-mono text-[11px] text-zinc-400 shrink-0 text-right">
+                        <span className="font-mono text-[11px] text-zinc-400 sm:shrink-0 sm:text-right">
                           {row.spec}
                         </span>
                       </div>
@@ -176,16 +176,16 @@ export function LandingExportOffline() {
 
           {/* Local-first status row */}
           <ScrollReveal y={28} scale={1} delay={0.14} duration={0.5} amount={0.3}>
-          <div className="rounded-[12px] border border-white/[0.08] bg-[#0C0C0F] px-[16px] py-[12px] flex items-center justify-between gap-[12px]">
+          <div className="rounded-[12px] border border-white/[0.08] bg-[#0C0C0F] px-[14px] sm:px-[16px] py-[12px] flex items-center justify-between gap-[12px]">
             <div className="flex items-center gap-[10px] min-w-0">
               <div className="w-[30px] h-[30px] rounded-[8px] border border-white/[0.08] bg-[#121216] flex items-center justify-center shrink-0 text-zinc-400">
                 <Database size={13} />
               </div>
               <div className="min-w-0">
-                <p className="text-[12px] font-medium text-zinc-200 m-0 truncate">
+                <p className="text-[12px] font-medium text-zinc-200 m-0">
                   IndexedDB + Optional Cloud Sync
                 </p>
-                <p className="font-mono text-[10px] text-zinc-500 m-0 truncate">
+                <p className="font-mono text-[10px] leading-[1.45] text-zinc-500 m-0">
                   Edit offline anytime · Syncs to PostgreSQL on sign-in
                 </p>
               </div>
@@ -196,7 +196,7 @@ export function LandingExportOffline() {
         </div>
 
         {/* Right: Narrative */}
-        <div>
+        <div className="order-1 lg:order-2">
           <ScrollReveal y={24} scale={1} duration={0.48}>
             <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-zinc-500 mb-[12px]">
               05 / DELIVERY &amp; EXPORT

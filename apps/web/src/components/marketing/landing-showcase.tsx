@@ -615,14 +615,12 @@ function ShowcaseBeatItem({
     >
       <span
         aria-hidden="true"
-        className={`absolute left-0 top-[26%] bottom-[26%] w-[2px] rounded-full transition-colors duration-300 ${
-          isActive ? "bg-blue-400" : "bg-white/[0.08] group-hover:bg-white/[0.2]"
-        }`}
+        className={`absolute left-0 top-[26%] bottom-[26%] w-[2px] rounded-full transition-colors duration-300 ${isActive ? "bg-blue-400" : "bg-white/[0.08] group-hover:bg-white/[0.2]"
+          }`}
       />
       <span
-        className={`font-mono text-[11px] uppercase tracking-[0.12em] mb-[10px] transition-colors duration-300 ${
-          isActive ? "text-blue-400" : "text-zinc-500"
-        }`}
+        className={`font-mono text-[11px] uppercase tracking-[0.12em] mb-[10px] transition-colors duration-300 ${isActive ? "text-blue-400" : "text-zinc-500"
+          }`}
       >
         {beat.number} · {beat.kicker}
       </span>
@@ -698,12 +696,12 @@ export function LandingShowcase() {
   const canvasCard = (
     <div className="w-full rounded-[16px] overflow-hidden border border-white/[0.08] bg-[#0B0B0E] shadow-[0_32px_100px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.06)] select-none">
       {/* Minimal top chrome */}
-      <div className="h-[42px] flex items-center justify-between gap-[12px] px-[14px] border-b border-white/[0.06] bg-[#0C0C0F]">
+      <div className="h-[42px] flex items-center justify-between gap-[8px] sm:gap-[12px] px-[10px] sm:px-[14px] border-b border-white/[0.06] bg-[#0C0C0F]">
         <div className="flex items-center gap-[8px] min-w-0">
           <span className="text-[11px] text-zinc-300 font-medium truncate">
             video-pipeline-rfc
           </span>
-          <div className="inline-flex items-center gap-[4px] bg-white/[0.04] border border-white/[0.08] rounded-[6px] px-[6px] py-[2px] shrink-0">
+          <div className="hidden sm:inline-flex items-center gap-[4px] bg-white/[0.04] border border-white/[0.08] rounded-[6px] px-[6px] py-[2px] shrink-0">
             <GitBranch size={9} className="text-zinc-400" />
             <span className="text-[10px] font-mono text-zinc-400">main</span>
           </div>
@@ -716,7 +714,7 @@ export function LandingShowcase() {
             animate={{ opacity: 1, y: 0 }}
             exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -5 }}
             transition={{ duration: shouldReduceMotion ? 0.01 : 0.22, ease: EASE_OUT }}
-            className="font-mono text-[10px] text-zinc-400 truncate shrink-0"
+            className="font-mono text-[10px] text-zinc-400 truncate min-w-0 text-right"
           >
             <span className="text-blue-400">{activeBeat.number}</span> · {activeBeat.title}
           </motion.span>
@@ -737,7 +735,7 @@ export function LandingShowcase() {
         />
 
         {/* Zoom badge */}
-        <div className="absolute top-3 right-3 z-20 flex items-center gap-1 bg-black/60 backdrop-blur-sm border border-zinc-800 rounded-md px-2 py-1">
+        <div className="hidden sm:flex absolute top-3 right-3 z-20 items-center gap-1 bg-black/60 backdrop-blur-sm border border-zinc-800 rounded-md px-2 py-1">
           <ZoomIn size={9} className="text-zinc-600" />
           <span className="text-[9px] text-zinc-500 font-mono tabular-nums">
             {Math.round(scale * 100)}%
@@ -880,10 +878,10 @@ export function LandingShowcase() {
                             shouldReduceMotion
                               ? { duration: 0.01 }
                               : {
-                                  duration: 0.55,
-                                  delay: lineIdx * 0.06,
-                                  ease: EASE_OUT,
-                                }
+                                duration: 0.55,
+                                delay: lineIdx * 0.06,
+                                ease: EASE_OUT,
+                              }
                           }
                         />
                         <foreignObject
@@ -1040,11 +1038,10 @@ export function LandingShowcase() {
               type="button"
               aria-label={`Go to slide ${i + 1}`}
               onClick={() => handleSlideClick(i)}
-              className={`rounded-full transition-[width,background-color] duration-200 border-none cursor-pointer p-0 ${
-                i === slideIndex
-                  ? "w-[18px] h-[5px] bg-blue-400"
-                  : "w-[5px] h-[5px] bg-zinc-700 hover:bg-zinc-500"
-              }`}
+              className={`rounded-full transition-[width,background-color] duration-200 border-none cursor-pointer p-0 ${i === slideIndex
+                ? "w-[18px] h-[5px] bg-blue-400"
+                : "w-[5px] h-[5px] bg-zinc-700 hover:bg-zinc-500"
+                }`}
             />
           ))}
         </div>
@@ -1077,9 +1074,9 @@ export function LandingShowcase() {
           </div>
         </div>
       ) : (
-        <div className="flex flex-col gap-[16px]">
+        <div className="flex flex-col gap-[14px] sm:gap-[16px]">
           {/* Active beat callout above canvas */}
-          <div className="px-[4px] min-h-[82px]">
+          <div className="px-[4px] min-h-[112px] sm:min-h-[88px]">
             <AnimatePresence mode="wait">
               <motion.div
                 key={activeBeat.id}
@@ -1091,7 +1088,7 @@ export function LandingShowcase() {
                 <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-blue-400 mb-[6px]">
                   {activeBeat.number} · {activeBeat.kicker}
                 </p>
-                <h2 className="text-[22px] sm:text-[24px] font-semibold tracking-[-0.025em] text-white mb-[4px] leading-[1.15]">
+                <h2 className="text-[20px] sm:text-[24px] font-semibold tracking-[-0.025em] text-white mb-[4px] leading-[1.15]">
                   {activeBeat.title}
                 </h2>
                 <p className="text-[13px] leading-[1.55] text-zinc-400 m-0">
@@ -1104,7 +1101,7 @@ export function LandingShowcase() {
           {canvasCard}
 
           {/* Clean mobile / reduced-motion control strip */}
-          <div className="flex items-center justify-between gap-[10px] rounded-[12px] border border-white/[0.08] bg-[#0C0C0F] px-[10px] py-[8px]">
+          <div className="flex items-center justify-between gap-[8px] sm:gap-[10px] rounded-[12px] border border-white/[0.08] bg-[#0C0C0F] px-[8px] sm:px-[10px] py-[8px]">
             <div className="flex items-center gap-[6px] overflow-x-auto min-w-0">
               {SHOWCASE_BEATS.map((beat, i) => {
                 const isActive = i === slideIndex;
@@ -1115,7 +1112,7 @@ export function LandingShowcase() {
                     aria-label={`${beat.number} ${beat.title}`}
                     aria-pressed={isActive}
                     onClick={() => handleSlideClick(i)}
-                    className={`px-[10px] py-[5px] rounded-[7px] font-mono text-[11px] font-medium cursor-pointer border transition-[transform,background-color,border-color,color] duration-150 shrink-0 active:scale-[0.97] ${
+                    className={`min-h-[32px] px-[10px] py-[5px] rounded-[7px] font-mono text-[11px] font-medium cursor-pointer border transition-[transform,background-color,border-color,color] duration-150 shrink-0 active:scale-[0.97] ${
                       isActive
                         ? "bg-blue-500/15 text-blue-300 border-blue-500/40"
                         : "bg-transparent text-zinc-400 border-white/[0.08] hover:text-white"
@@ -1130,7 +1127,7 @@ export function LandingShowcase() {
             <button
               type="button"
               onClick={() => setUserPlayingOverride(!isPlaying)}
-              className="inline-flex items-center gap-[6px] px-[10px] py-[5px] rounded-[7px] text-[11px] font-medium cursor-pointer border border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08] text-zinc-200 transition-[transform,background-color] duration-150 shrink-0 active:scale-[0.97]"
+              className="min-h-[32px] inline-flex items-center gap-[6px] px-[10px] py-[5px] rounded-[7px] text-[11px] font-medium cursor-pointer border border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08] text-zinc-200 transition-[transform,background-color] duration-150 shrink-0 active:scale-[0.97]"
             >
               {isPlaying ? <Pause size={10} /> : <Play size={10} />}
               {isPlaying ? "Pause" : "Play"}

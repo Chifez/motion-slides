@@ -68,10 +68,10 @@ export function LandingComparison() {
   const shouldReduceMotion = useReducedMotion()
 
   return (
-    <section id="compare" className="max-w-[1120px] mx-auto px-[24px] py-[104px]">
+    <section id="compare" className="max-w-[1120px] mx-auto px-[16px] sm:px-[24px] py-[64px] md:py-[104px]">
       <div>
         {/* Header */}
-        <div className="max-w-[640px] mb-[40px]">
+        <div className="max-w-[640px] mb-[28px] sm:mb-[40px]">
           <ScrollReveal y={24} scale={1} duration={0.48}>
             <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-zinc-500 mb-[12px]">
               06 / COMPARE
@@ -89,26 +89,30 @@ export function LandingComparison() {
           </ScrollReveal>
         </div>
 
+        <p className="md:hidden font-mono text-[10px] uppercase tracking-[0.08em] text-zinc-500 mb-[10px] text-right">
+          Swipe to compare →
+        </p>
+
         {/* Table */}
         <ScrollReveal y={40} scale={0.97} duration={0.6} amount={0.15}>
           <div className="rounded-[16px] border border-white/[0.08] bg-[#0C0C0F] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] overflow-x-auto">
-            <div className="min-w-[640px]">
+            <div className="min-w-[540px] md:min-w-[640px]">
               {/* Column headers */}
-              <div className="grid border-b border-white/[0.08] bg-[#09090C]" style={{ gridTemplateColumns: '1fr repeat(4, 128px)' }}>
-                <div className="px-[20px] py-[16px] flex items-center">
-                  <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-zinc-500">
+              <div className="grid grid-cols-[minmax(172px,1fr)_repeat(4,92px)] md:grid-cols-[1fr_repeat(4,128px)] border-b border-white/[0.08] bg-[#09090C]">
+                <div className="sticky left-0 z-10 bg-[#09090C] border-r border-white/[0.06] md:border-r-0 px-[14px] sm:px-[20px] py-[14px] sm:py-[16px] flex items-center">
+                  <span className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.08em] text-zinc-500">
                     Capability
                   </span>
                 </div>
                 {COLUMNS.map((col) => (
                   <div
                     key={col.key}
-                    className={`px-[12px] py-[16px] text-center flex items-center justify-center ${
+                    className={`px-[8px] sm:px-[12px] py-[14px] sm:py-[16px] text-center flex items-center justify-center ${
                       col.highlight ? 'bg-blue-500/[0.06] border-l border-r border-blue-500/20' : ''
                     }`}
                   >
                     <span
-                      className={`text-[12px] font-semibold ${
+                      className={`text-[11px] sm:text-[12px] font-semibold leading-tight ${
                         col.highlight ? 'text-blue-400' : 'text-zinc-400'
                       }`}
                     >
@@ -130,18 +134,21 @@ export function LandingComparison() {
                     delay: shouldReduceMotion ? 0 : i * 0.055,
                     ease: EASE_OUT,
                   }}
-                  className={`grid items-center border-b border-white/[0.05] last:border-b-0 ${
+                  className={`grid grid-cols-[minmax(172px,1fr)_repeat(4,92px)] md:grid-cols-[1fr_repeat(4,128px)] items-center border-b border-white/[0.05] last:border-b-0 ${
                     i % 2 === 0 ? '' : 'bg-white/[0.015]'
                   }`}
-                  style={{ gridTemplateColumns: '1fr repeat(4, 128px)' }}
                 >
-                  <div className="px-[20px] py-[14px]">
-                    <span className="text-[13px] text-zinc-300">{feature.name}</span>
+                  <div
+                    className={`sticky left-0 z-10 border-r border-white/[0.06] md:border-r-0 px-[14px] sm:px-[20px] py-[12px] sm:py-[14px] ${
+                      i % 2 === 0 ? 'bg-[#0C0C0F]' : 'bg-[#101014]'
+                    }`}
+                  >
+                    <span className="text-[12px] sm:text-[13px] leading-[1.4] text-zinc-300">{feature.name}</span>
                   </div>
                   {COLUMNS.map((col) => (
                     <div
                       key={col.key}
-                      className={`px-[12px] py-[14px] ${
+                      className={`px-[8px] sm:px-[12px] py-[12px] sm:py-[14px] ${
                         col.highlight ? 'bg-blue-500/[0.04] border-l border-r border-blue-500/15' : ''
                       }`}
                     >
@@ -156,7 +163,7 @@ export function LandingComparison() {
 
         {/* Legend */}
         <ScrollReveal y={16} scale={1} delay={0.18} duration={0.45}>
-          <div className="flex flex-wrap items-center justify-end gap-[20px] mt-[16px]">
+          <div className="flex flex-wrap items-center justify-start sm:justify-end gap-x-[16px] sm:gap-x-[20px] gap-y-[8px] mt-[16px]">
             {[
               { color: 'text-blue-400', bg: 'bg-blue-500/20 border-blue-500/40', icon: <Check size={10} />, label: 'Full support' },
               { color: 'text-amber-400', bg: 'bg-amber-500/10 border-amber-500/20', icon: <Minus size={10} />, label: 'Partial / plugin' },

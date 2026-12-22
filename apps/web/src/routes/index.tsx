@@ -25,7 +25,7 @@ export const Route = createFileRoute('/')({
 
 function SectionDivider() {
   return (
-    <div className="max-w-[1120px] mx-auto px-[24px]">
+    <div className="max-w-[1120px] mx-auto px-[16px] sm:px-[24px]">
       <div className="h-px bg-gradient-to-r from-transparent via-white/[0.08] to-transparent" />
     </div>
   )
@@ -59,20 +59,20 @@ function LandingPage() {
       <LandingNavbar />
 
       {/* Hero */}
-      <section className="relative z-10 pt-[132px] pb-[64px] px-[24px] max-w-[1120px] mx-auto text-center">
+      <section className="relative z-10 pt-[104px] sm:pt-[132px] pb-[44px] sm:pb-[64px] px-[16px] sm:px-[24px] max-w-[1120px] mx-auto text-center">
         <div className="flex flex-col items-center">
           <motion.div
             initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: shouldReduceMotion ? 0.2 : 0.42, delay: 0, ease: EASE_OUT }}
-            className="inline-flex items-center border border-white/[0.08] bg-white/[0.03] rounded-full px-[12px] py-[5px] mb-[24px]"
+            className="inline-flex items-center border border-white/[0.08] bg-white/[0.03] rounded-full px-[12px] py-[5px] mb-[20px] sm:mb-[24px]"
           >
-            <span className="font-mono text-[11px] tracking-[0.08em] text-zinc-400 uppercase">
+            <span className="font-mono text-[10px] sm:text-[11px] tracking-[0.08em] text-zinc-400 uppercase">
               Open-source presentation engine
             </span>
           </motion.div>
 
-          <h1 className="text-[clamp(32px,5vw,66px)] font-semibold leading-[1.06] tracking-[-0.035em] max-w-[1000px] mb-[22px]">
+          <h1 className="text-[clamp(30px,6.8vw,66px)] sm:text-[clamp(36px,5vw,66px)] font-semibold leading-[1.08] sm:leading-[1.06] tracking-[-0.035em] max-w-[1000px] mb-[18px] sm:mb-[22px]">
             <MaskedLineReveal
               lines={['Presentations engineered for', 'systems, code, and motion.']}
               delay={0.04}
@@ -84,7 +84,7 @@ function LandingPage() {
             initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: shouldReduceMotion ? 0.2 : 0.42, delay: shouldReduceMotion ? 0 : 0.14, ease: EASE_OUT }}
-            className="text-[16px] sm:text-[18px] leading-[1.6] tracking-[-0.01em] text-zinc-400 max-w-[620px] mb-[32px]"
+            className="text-[15px] sm:text-[18px] leading-[1.6] tracking-[-0.01em] text-zinc-400 max-w-[620px] mb-[28px] sm:mb-[32px]"
           >
             Design architecture walkthroughs, animate syntax-aware code diffs, branch decks like Git, and direct an embedded AI Copilot—then present live or export to MP4, GIF, and PDF.
           </motion.p>
@@ -93,11 +93,11 @@ function LandingPage() {
             initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: shouldReduceMotion ? 0.2 : 0.42, delay: shouldReduceMotion ? 0 : 0.2, ease: EASE_OUT }}
-            className="flex items-center gap-[12px] flex-wrap justify-center"
+            className="w-full sm:w-auto flex flex-col sm:flex-row items-center gap-[10px] sm:gap-[12px] justify-center"
           >
             <Link
               to="/dashboard"
-              className="inline-flex items-center gap-[8px] bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-[14px] px-[24px] py-[12px] rounded-full no-underline transition-[transform,background-color] duration-150 ease-out active:scale-[0.97]"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-[8px] bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-[14px] px-[24px] py-[12px] rounded-full no-underline transition-[transform,background-color] duration-150 ease-out active:scale-[0.97]"
             >
               Start building <ArrowRight size={15} />
             </Link>
@@ -105,7 +105,7 @@ function LandingPage() {
               href="https://github.com/Chifez/motion-slides"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-[8px] border border-white/[0.1] bg-white/[0.03] hover:bg-white/[0.07] hover:border-white/[0.18] text-zinc-200 text-[14px] font-medium px-[24px] py-[12px] rounded-full no-underline transition-[transform,background-color,border-color] duration-150 ease-out active:scale-[0.97]"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-[8px] border border-white/[0.1] bg-white/[0.03] hover:bg-white/[0.07] hover:border-white/[0.18] text-zinc-200 text-[14px] font-medium px-[24px] py-[12px] rounded-full no-underline transition-[transform,background-color,border-color] duration-150 ease-out active:scale-[0.97]"
             >
               <Github size={15} />
               View on GitHub
@@ -116,19 +116,19 @@ function LandingPage() {
             initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: shouldReduceMotion ? 0.2 : 0.42, delay: shouldReduceMotion ? 0 : 0.26, ease: EASE_OUT }}
-            className="mt-[28px] flex flex-wrap items-center justify-center gap-x-[16px] sm:gap-x-[20px] gap-y-[8px] font-mono text-[11px] text-zinc-500"
+            className="mt-[24px] sm:mt-[28px] flex flex-wrap items-center justify-center gap-x-[12px] sm:gap-x-[20px] gap-y-[6px] font-mono text-[11px] text-zinc-500"
           >
             <span>No signup required</span>
-            <span className="hidden sm:inline text-zinc-700">·</span>
+            <span className="text-zinc-700">·</span>
             <span>Local-first IndexedDB + Cloud Sync</span>
-            <span className="hidden sm:inline text-zinc-700">·</span>
+            <span className="text-zinc-700">·</span>
             <span>MIT License</span>
           </motion.div>
         </div>
       </section>
 
       {/* Interactive Editor Showcase */}
-      <section className="relative z-10 max-w-[1200px] mx-auto px-[24px] py-[24px] md:py-[48px]">
+      <section className="relative z-10 max-w-[1200px] mx-auto px-[16px] sm:px-[24px] py-[20px] md:py-[48px]">
         <LandingShowcase />
       </section>
 
@@ -169,24 +169,24 @@ function LandingPage() {
       </div>
 
       {/* Closing CTA */}
-      <section className="relative z-10 max-w-[1072px] mx-auto px-[24px] py-[96px]">
+      <section className="relative z-10 max-w-[1072px] mx-auto px-[16px] sm:px-[24px] py-[64px] sm:py-[96px]">
         <motion.div
           initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 44, scale: 0.96 }}
           whileInView={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
           viewport={{ once: true, amount: 0.25 }}
           transition={{ duration: shouldReduceMotion ? 0.2 : 0.62, ease: EASE_OUT }}
-          className="rounded-[16px] border border-white/[0.08] bg-[#0C0C0F] px-[32px] py-[64px] text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] flex flex-col items-center"
+          className="rounded-[16px] border border-white/[0.08] bg-[#0C0C0F] px-[20px] sm:px-[32px] py-[44px] sm:py-[64px] text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] flex flex-col items-center"
         >
-          <h2 className="text-[clamp(28px,4vw,44px)] font-semibold tracking-[-0.03em] leading-[1.1] text-white mb-[14px] max-w-[600px]">
+          <h2 className="text-[clamp(26px,4vw,44px)] font-semibold tracking-[-0.03em] leading-[1.1] text-white mb-[14px] max-w-[600px]">
             Build your next technical deck in minutes.
           </h2>
-          <p className="text-[16px] leading-[1.6] text-zinc-400 max-w-[500px] mb-[28px]">
+          <p className="text-[15px] sm:text-[16px] leading-[1.6] text-zinc-400 max-w-[500px] mb-[28px]">
             Open the canvas right in your browser—no credit card, no mandatory account, full local persistence.
           </p>
-          <div className="flex items-center gap-[12px] flex-wrap justify-center">
+          <div className="w-full sm:w-auto flex flex-col sm:flex-row items-center gap-[10px] sm:gap-[12px] justify-center">
             <Link
               to="/dashboard"
-              className="inline-flex items-center gap-[8px] bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-[14px] px-[24px] py-[12px] rounded-full no-underline transition-[transform,background-color] duration-150 ease-out active:scale-[0.97]"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-[8px] bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-[14px] px-[24px] py-[12px] rounded-full no-underline transition-[transform,background-color] duration-150 ease-out active:scale-[0.97]"
             >
               Open Editor <ArrowRight size={15} />
             </Link>
@@ -194,7 +194,7 @@ function LandingPage() {
               href="https://github.com/Chifez/motion-slides"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-[8px] border border-white/[0.1] bg-white/[0.03] hover:bg-white/[0.07] hover:border-white/[0.18] text-zinc-200 text-[14px] font-medium px-[24px] py-[12px] rounded-full no-underline transition-[transform,background-color,border-color] duration-150 ease-out active:scale-[0.97]"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-[8px] border border-white/[0.1] bg-white/[0.03] hover:bg-white/[0.07] hover:border-white/[0.18] text-zinc-200 text-[14px] font-medium px-[24px] py-[12px] rounded-full no-underline transition-[transform,background-color,border-color] duration-150 ease-out active:scale-[0.97]"
             >
               <Github size={15} />
               Star on GitHub

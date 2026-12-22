@@ -12,6 +12,7 @@ vi.mock('framer-motion', async () => {
   }
 })
 
+import { LandingNavbar } from '../landing-navbar'
 import { LandingShowcase } from './landing-showcase'
 import { LandingPillars } from './landing-pillars'
 import { LandingAIStudioFeature } from './landing-ai-studio-feature'
@@ -158,5 +159,15 @@ describe('Landing page scrollytelling & choreographed reveals', () => {
 
     expect(screen.getByText(/Identity-based Magic Move & spring physics/i)).toBeDefined()
     expect(screen.getByText(/Local-first offline editing/i)).toBeDefined()
+  })
+
+  it('toggles mobile navigation drawer in LandingNavbar', () => {
+    render(<LandingNavbar />)
+    const toggle = screen.getByRole('button', { name: /Open navigation menu/i })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+
+    fireEvent.click(toggle)
+    expect(screen.getByRole('navigation', { name: /Mobile navigation/i })).toBeDefined()
+    expect(screen.getByRole('button', { name: /Close navigation menu/i }).getAttribute('aria-expanded')).toBe('true')
   })
 })
