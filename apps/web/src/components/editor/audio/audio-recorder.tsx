@@ -113,12 +113,11 @@ export function AudioRecorder({ existingAudio, onSave }: AudioRecorderProps) {
         body: formData,
       })
 
+      const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        throw new Error('Upload failed')
+        throw new Error(typeof data.error === 'string' ? data.error : 'Upload failed')
       }
 
-      const data = await res.json()
-      
       const newAudio: SlideAudio = {
         id: Math.random().toString(36).substring(7),
         url: data.url,
@@ -130,11 +129,11 @@ export function AudioRecorder({ existingAudio, onSave }: AudioRecorderProps) {
         trimStart: 0,
         trimEnd: data.duration || duration,
       }
-      
+
       onSave(newAudio)
     } catch (err) {
       console.error('Upload failed:', err)
-      alert('Failed to upload audio asset.')
+      alert(err instanceof Error ? err.message : 'Failed to upload audio asset.')
     } finally {
       setIsUploading(false)
     }

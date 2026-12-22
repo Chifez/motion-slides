@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { auth } from '@/lib/auth'
 import { ALLOWED_RASTER_IMAGE_MIMES, MAX_IMAGE_UPLOAD_BYTES, detectRasterImageMime } from '@/lib/image-validation'
 import { getStorageProvider } from '@/lib/storage'
 
@@ -21,6 +22,24 @@ export const Route = createFileRoute('/api/upload/image')({
     handlers: {
       POST: async ({ request }) => {
         try {
+          const origin = request.headers.get('origin')
+          if (origin && origin !== new URL(request.url).origin) {
+            return Response.json({ error: 'Invalid request origin.' }, { status: 403 })
+          }
+
+          const session = await auth.api.getSession({ headers: request.headers })
+          if (!session?.user?.id) {
+            return Response.json({ error: 'Sign in to upload images.' }, { status: 401 })
+          }
+
+          const contentLength = Number(request.headers.get('content-length') ?? 0)
+          if (contentLength > MAX_IMAGE_UPLOAD_BYTES + 1024 * 1024) {
+            return Response.json(
+              { error: 'Image file must be between 1 byte and 10 MB.' },
+              { status: 413 },
+            )
+          }
+
           const formData = await request.formData()
           const file = formData.get('file')
           if (!(file instanceof File)) {
@@ -52,15 +71,21 @@ export const Route = createFileRoute('/api/upload/image')({
           const storage = getStorageProvider(request)
           const { url, key } = await storage.uploadFile(bytes, safeName, detectedMime)
 
-          return new Response(
-            JSON.stringify({
+          return Response.json(
+            {
               url,
               assetId: key,
               fileName: safeName,
               mimeType: detectedMime,
               size: bytes.byteLength,
-            }),
-            { status: 200, headers: { 'Content-Type': 'application/json' } },
+            },
+            {
+              status: 200,
+              headers: {
+                'Cache-Control': 'no-store',
+                'X-Content-Type-Options': 'nosniff',
+              },
+            },
           )
         } catch (err: unknown) {
           console.error('[API Upload Image] Failed:', err)

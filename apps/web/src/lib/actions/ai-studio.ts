@@ -3,7 +3,8 @@
 import axios from 'axios'
 import { db } from '../db'
 import { user } from '../db/schema'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
+import { MAX_AUDIO_UPLOAD_BYTES } from '../audio-validation'
 import { decryptWithMetadata, encrypt } from '../encryption'
 import { auth } from '../auth'
 import { getRequest } from '@tanstack/react-start/server'
@@ -110,10 +111,10 @@ async function interceptAIAction<T>(
 
   const result = await actionFn(keys)
 
-  // Only deduct tokens if the user didn't provide their own custom API key
-  if (!userHasCustomKey) {
+  // Atomically deduct tokens if the user didn't provide their own custom API key
+  if (!userHasCustomKey && cost > 0) {
     await db.update(user)
-      .set({ tokenBalance: Math.max(0, userBalance - cost) })
+      .set({ tokenBalance: sql`greatest(0, ${user.tokenBalance} - ${cost})` })
       .where(eq(user.id, userId))
   }
 
@@ -125,8 +126,11 @@ export const transcribeAudioAction = createServerFn({ method: 'POST' })
   .handler(async ({ data }: { data: FormData }) => {
     const formData = data
     return interceptAIAction('openai', async (keys) => {
-      const file = formData.get('audio') as File
-      if (!file) throw new Error('No audio file provided')
+      const file = formData.get('audio')
+      if (!(file instanceof File)) throw new Error('No audio file provided')
+      if (file.size <= 0 || file.size > MAX_AUDIO_UPLOAD_BYTES) {
+        throw new Error('Audio file must be between 1 byte and 25 MB.')
+      }
 
       try {
         const apiFormData = new FormData();

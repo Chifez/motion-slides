@@ -48,6 +48,7 @@ export const Route = createFileRoute('/api/uploads/$filename')({
           if (object.httpEtag) headers.set('etag', object.httpEtag)
           headers.set('Accept-Ranges', 'bytes')
           headers.set('X-Content-Type-Options', 'nosniff')
+          headers.set('Content-Security-Policy', "default-src 'none'; sandbox")
           headers.set('Cache-Control', 'private, max-age=31536000, immutable')
 
           if (object.body instanceof Uint8Array) {

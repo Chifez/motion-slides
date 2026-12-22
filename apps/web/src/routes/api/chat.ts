@@ -4,7 +4,7 @@ import { createOpenAI } from '@ai-sdk/openai'
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { db } from '@/lib/db'
 import { user } from '@/lib/db/schema'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { auth } from '@/lib/auth'
 import { decrypt } from '@/lib/encryption'
 import { agentToolSchemas } from '@/lib/agent/tools'
@@ -114,6 +114,11 @@ export const Route = createFileRoute('/api/chat')({
   server: {
     handlers: {
       POST: async ({ request }: { request: Request }) => {
+        const origin = request.headers.get('origin')
+        if (origin && origin !== new URL(request.url).origin) {
+          return Response.json({ error: 'Invalid request origin.' }, { status: 403 })
+        }
+
         // ── Auth & Key resolution ──────────────────────────────────────
         const session = await auth.api.getSession({ headers: request.headers })
 
@@ -242,13 +247,8 @@ export const Route = createFileRoute('/api/chat')({
               const tokensUsed = (usage?.inputTokens || 0) + (usage?.outputTokens || 0)
               if (tokensUsed > 0) {
                 try {
-                  const latestUser = await db.query.user.findFirst({
-                    where: eq(user.id, userId),
-                  })
-                  const defaultQuota = Number(process.env.DEFAULT_TOKEN_QUOTA || 100000)
-                  const currentBalance = latestUser?.tokenBalance ?? defaultQuota
                   await db.update(user)
-                    .set({ tokenBalance: Math.max(0, currentBalance - tokensUsed) })
+                    .set({ tokenBalance: sql`greatest(0, ${user.tokenBalance} - ${tokensUsed})` })
                     .where(eq(user.id, userId))
                 } catch (err) {
                   console.error('Failed to deduct user token quota:', err)

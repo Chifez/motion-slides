@@ -76,6 +76,17 @@ export const auth = betterAuth({
   secret: process.env.BETTER_AUTH_SECRET || process.env.ENCRYPTION_KEY,
   plugins: [tanstackStartCookies(), lastLoginMethod()],
   baseURL: defaultAuthUrl,
+  rateLimit: {
+    enabled: process.env.NODE_ENV === 'production',
+    window: 60,
+    max: 60,
+    customRules: {
+      '/sign-up/email': { window: 60, max: 5 },
+      '/sign-in/email': { window: 60, max: 10 },
+      '/request-password-reset': { window: 60, max: 5 },
+      '/forget-password': { window: 60, max: 5 },
+    },
+  },
   trustedOrigins: [
     "http://localhost:3000",
     "http://localhost:3001",
@@ -174,8 +185,38 @@ export const auth = betterAuth({
       }
     }),
   },
+  emailVerification: {
+    sendOnSignUp: process.env.REQUIRE_EMAIL_VERIFICATION === 'true',
+    sendOnSignIn: process.env.REQUIRE_EMAIL_VERIFICATION === 'true',
+    autoSignInAfterVerification: true,
+    sendVerificationEmail: async ({ user, url }) => {
+      const verifyUrl = url.startsWith('http') ? url : `${defaultAuthUrl}${url}`
+      await sendTransactionalEmail({
+        to: user.email,
+        subject: 'Verify your MotionSlides email',
+        text: `Verify your MotionSlides email address: ${verifyUrl}\n\nIf you did not create an account, you can safely ignore this email.`,
+        html: `
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 32px 24px; background: #0a0a0c; color: #f4f4f5; border-radius: 16px; border: 1px solid #27272a;">
+            <h2 style="font-size: 22px; font-weight: 700; color: #ffffff; margin-bottom: 12px;">Verify your MotionSlides email</h2>
+            <p style="font-size: 14px; line-height: 1.6; color: #a1a1aa; margin-bottom: 24px;">
+              Confirm your email address to activate cloud sync and AI Copilot access on MotionSlides.
+            </p>
+            <p style="margin-bottom: 28px;">
+              <a href="${verifyUrl}" style="background-color: #2563eb; color: #ffffff; padding: 12px 28px; border-radius: 10px; font-size: 14px; font-weight: 600; text-decoration: none; display: inline-block;">
+                Verify Email
+              </a>
+            </p>
+            <p style="font-size: 12px; color: #71717a; line-height: 1.5; border-top: 1px solid #27272a; padding-top: 20px;">
+              If you didn't create a MotionSlides account, you can safely ignore this email.
+            </p>
+          </div>
+        `,
+      })
+    },
+  },
   emailAndPassword: {
     enabled: true,
+    requireEmailVerification: process.env.REQUIRE_EMAIL_VERIFICATION === 'true',
     resetPasswordTokenExpiresIn: 60 * 60, // 1 hour
     sendResetPassword: async ({ user, url }) => {
       const resetUrl = url.startsWith('http') ? url : `${defaultAuthUrl}${url}`

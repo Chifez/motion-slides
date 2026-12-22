@@ -35,20 +35,34 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
           : `${window.location.pathname}${window.location.search}${window.location.hash}`
 
         if (mode === 'signup') {
-          const { error } = await authClient.signUp.email({
+          const { data, error } = await authClient.signUp.email({
             email,
             password,
             name,
             callbackURL
           })
           if (error) return { error: error.message || 'Signup failed', success: null }
+          if (!data?.token) {
+            return {
+              error: null,
+              success: `Account created! Check ${email} for a verification link to sign in.`,
+            }
+          }
         } else if (mode === 'login') {
           const { error } = await authClient.signIn.email({
             email,
             password,
             callbackURL
           })
-          if (error) return { error: error.message || 'Login failed', success: null }
+          if (error) {
+            if (error.code === 'EMAIL_NOT_VERIFIED') {
+              return {
+                error: 'Please verify your email before signing in. We sent a fresh verification link to your inbox.',
+                success: null,
+              }
+            }
+            return { error: error.message || 'Login failed', success: null }
+          }
         } else if (mode === 'forgot-password') {
           const { error } = await authClient.requestPasswordReset({
             email,
