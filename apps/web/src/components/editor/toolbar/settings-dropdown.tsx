@@ -58,11 +58,13 @@ export function SettingsDropdown({
   }
 
   return (
-    <div className="relative" ref={ref}>
-      <button 
-        className={isMobile ? "absolute inset-0 w-full h-full opacity-0 cursor-pointer" : btnBase} 
-        onClick={() => setOpen(!open)} 
+    <div className={isMobile ? 'absolute inset-0' : 'relative'} ref={ref}>
+      <button
+        type="button"
+        className={isMobile ? 'absolute inset-0 w-full h-full opacity-0 cursor-pointer' : btnBase}
+        onClick={() => setOpen(!open)}
         title="Project Settings"
+        aria-label="Project Settings"
       >
         {!isMobile && <Settings size={13} />}
       </button>

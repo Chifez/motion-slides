@@ -1,8 +1,8 @@
 /**
  * exportClient.ts
  *
- * Sends the ExportProject to the backend and reads progress via SSE
- * from the same POST response body (no separate progress endpoint).
+ * Sends the ExportProject to the backend and reads progress via SSE.
+ * Supports AbortSignal cancellation and server-side job cancellation.
  */
 
 import { generateSceneGraph } from './scene-graph'
@@ -12,6 +12,37 @@ export type { ExportProgressEvent }
 
 type ProgressCallback = (event: ExportProgressEvent) => void
 
+export interface StartExportOptions {
+  signal?: AbortSignal
+  onJobStarted?: (jobId: string, authToken: string | null) => void
+}
+
+function getExportServerUrl(): string {
+  return (
+    import.meta.env.VITE_EXPORT_SERVER_URL ??
+    (import.meta.env.PROD ? 'https://motionslides-export.fly.dev' : 'http://localhost:3001')
+  )
+}
+
+export async function cancelRemoteExport(
+  jobId: string,
+  authToken: string | null,
+): Promise<void> {
+  const serverUrl = getExportServerUrl()
+  const headers: Record<string, string> = authToken
+    ? { Authorization: `Bearer ${authToken}` }
+    : {}
+  try {
+    await fetch(`${serverUrl}/api/export/cancel/${encodeURIComponent(jobId)}`, {
+      method: 'POST',
+      headers,
+      credentials: 'include',
+    })
+  } catch {
+    // Best-effort cancellation on server
+  }
+}
+
 // ─── Main entry-point ─────────────────────────────────────────────────────────
 
 /**
@@ -20,15 +51,16 @@ type ProgressCallback = (event: ExportProgressEvent) => void
  *
  * @param format     Output format: 'mp4' | 'webm' | 'gif' | 'pdf'
  * @param onProgress Callback for progress events (use to update UI)
- * @returns          The final Blob URL, or null on error
+ * @param options    Optional AbortSignal and job lifecycle callbacks
+ * @returns          The final download URL, or null on error / cancellation
  */
 export async function startExport(
   format: ExportFormat,
   onProgress: ProgressCallback,
+  options?: StartExportOptions,
 ): Promise<string | null> {
-  const serverUrl = import.meta.env.VITE_EXPORT_SERVER_URL ?? (
-    import.meta.env.PROD ? 'https://motionslides-export.fly.dev' : 'http://localhost:3001'
-  )
+  const serverUrl = getExportServerUrl()
+  const signal = options?.signal
 
   // ── Serialize the project ────────────────────────────────────────────────
   onProgress({ stage: 'preparing', percent: 0, message: 'Serializing project…' })
@@ -41,12 +73,15 @@ export async function startExport(
     return null
   }
 
+  if (signal?.aborted) return null
+
   // ── Mint short-lived bearer token on same origin for cross-domain export auth ──
   let authToken: string | null = null
   try {
     const tokenRes = await fetch('/api/export/token', {
       method: 'POST',
       credentials: 'include',
+      signal,
     })
     const tokenBody = (await tokenRes.json().catch(() => ({}))) as {
       token?: string | null
@@ -61,10 +96,13 @@ export async function startExport(
       return null
     }
     authToken = typeof tokenBody.token === 'string' && tokenBody.token ? tokenBody.token : null
-  } catch {
+  } catch (err: any) {
+    if (signal?.aborted || err?.name === 'AbortError') return null
     onProgress({ stage: 'error', percent: 0, message: 'Failed to authenticate export session.' })
     return null
   }
+
+  if (signal?.aborted) return null
 
   const authHeaders: Record<string, string> = authToken
     ? { Authorization: `Bearer ${authToken}` }
@@ -81,8 +119,10 @@ export async function startExport(
       },
       body: JSON.stringify({ sceneGraph, format }),
       credentials: 'include',
+      signal,
     })
-  } catch (err) {
+  } catch (err: any) {
+    if (signal?.aborted || err?.name === 'AbortError') return null
     onProgress({ stage: 'error', percent: 0, message: 'Could not reach export server. Is it running?' })
     return null
   }
@@ -94,7 +134,7 @@ export async function startExport(
       if (typeof errBody?.error === 'string' && errBody.error) {
         errorMessage = errBody.error
       }
-    } catch { }
+    } catch {}
     onProgress({ stage: 'error', percent: 0, message: errorMessage })
     return null
   }
@@ -124,6 +164,13 @@ export async function startExport(
     return null
   }
 
+  options?.onJobStarted?.(jobId, authToken)
+
+  if (signal?.aborted) {
+    void cancelRemoteExport(jobId, authToken)
+    return null
+  }
+
   // ── Establish SSE connection to stream status ────────────────────────────
   onProgress({ stage: 'preparing', percent: 5, message: 'Job enqueued. Connecting to progress stream…' })
 
@@ -132,8 +179,10 @@ export async function startExport(
     sseResponse = await fetch(`${serverUrl}/api/export/status/${jobId}/stream`, {
       headers: authHeaders,
       credentials: 'include',
+      signal,
     })
-  } catch (err) {
+  } catch (err: any) {
+    if (signal?.aborted || err?.name === 'AbortError') return null
     onProgress({ stage: 'error', percent: 0, message: 'Failed to connect to export status stream.' })
     return null
   }
@@ -154,31 +203,41 @@ export async function startExport(
   let buffer = ''
   let downloadUrl: string | null = null
 
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
+  try {
+    while (true) {
+      if (signal?.aborted) {
+        await reader.cancel().catch(() => {})
+        return null
+      }
+      const { done, value } = await reader.read()
+      if (done) break
 
-    buffer += decoder.decode(value, { stream: true })
-    const lines = buffer.split('\n')
-    buffer = lines.pop() ?? ''
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() ?? ''
 
-    for (const line of lines) {
-      if (!line.startsWith('data: ')) continue
-      try {
-        const event = JSON.parse(line.slice(6)) as ExportProgressEvent
-        onProgress(event)
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue
+        try {
+          const event = JSON.parse(line.slice(6)) as ExportProgressEvent
+          if (signal?.aborted) return null
+          onProgress(event)
 
-        if (event.stage === 'done' && event.url) {
-          downloadUrl = resolveDownloadUrl(serverUrl, event.url, safeName)
-          triggerDownload(downloadUrl, `${safeName}.${format}`)
-        }
+          if (event.stage === 'done' && event.url) {
+            downloadUrl = resolveDownloadUrl(serverUrl, event.url, safeName)
+            triggerDownload(downloadUrl, `${safeName}.${format}`)
+          }
 
-        if (event.stage === 'error') {
-          return null
-        }
-      } catch {
+          if (event.stage === 'error') {
+            return null
+          }
+        } catch {}
       }
     }
+  } catch (err: any) {
+    if (signal?.aborted || err?.name === 'AbortError') return null
+    onProgress({ stage: 'error', percent: 0, message: 'Export stream interrupted.' })
+    return null
   }
 
   return downloadUrl
@@ -203,4 +262,3 @@ function triggerDownload(url: string, filename: string): void {
   a.click()
   document.body.removeChild(a)
 }
-

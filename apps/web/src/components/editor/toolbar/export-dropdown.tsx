@@ -1,11 +1,9 @@
-import { useState, useRef, useCallback } from 'react'
-import { Download, Film, FileText, Share2 } from 'lucide-react'
+import { useState, useRef } from 'react'
+import { Download, Film, FileText, Share2, X } from 'lucide-react'
 import { useEditorStore } from '@/store/editor-store'
 import { useClickOutside } from '@/hooks/use-click-outside'
-import { startExport, type ExportProgressEvent } from '@/lib/export-client'
 import { downloadBlob } from '@/lib/export-engine'
 import { SOCIAL_PRESETS, type SocialPreset } from '@/lib/social-export'
-import { ExportProgressToast } from './export-progress-toast'
 import { useIsMobile } from '@/hooks/use-media-query'
 import { recordMaturedPreferenceSignals } from '@/lib/agent/design/preference-signals-client'
 
@@ -59,119 +57,151 @@ function PlatformIcon({ id }: { id: string }) {
   }
 }
 
-export function ExportDropdown({ isMobile }: { isMobile?: boolean }) {
+export function ExportDropdown({
+  isMobile,
+  onActionComplete,
+}: {
+  isMobile?: boolean
+  onActionComplete?: () => void
+}) {
   const [open, setOpen] = useState(false)
-  const [progress, setProgress] = useState<ExportProgressEvent | null>(null)
+  const isViewportMobile = useIsMobile()
+  const startEditorExport = useEditorStore((s) => s.startEditorExport)
   const ref = useRef<HTMLDivElement>(null)
   useClickOutside(ref, () => setOpen(false))
 
-  const handleExportJSON = useCallback(() => {
+  const handleExportJSON = () => {
     const proj = useEditorStore.getState().activeProject()
     if (!proj) return
     const blob = new Blob([JSON.stringify(proj, null, 2)], { type: 'application/json' })
     downloadBlob(blob, `${proj.name.replace(/\s+/g, '_')}.motionslides.json`)
     setOpen(false)
-  }, [])
+    onActionComplete?.()
+  }
 
-  const handleExportFormat = useCallback(async (format: 'mp4' | 'webm' | 'gif' | 'pdf') => {
+  const handleExportFormat = async (format: 'mp4' | 'webm' | 'gif' | 'pdf') => {
     setOpen(false)
+    onActionComplete?.()
     const project = useEditorStore.getState().activeProject()
     if (project) void recordMaturedPreferenceSignals(project).catch(() => {})
-    await startExport(format, (p) => setProgress(p))
-    setTimeout(() => setProgress(null), 5000)
-  }, [])
+    void startEditorExport(format, format.toUpperCase())
+  }
 
-  const handleSocialExport = useCallback(async (preset: SocialPreset) => {
+  const handleSocialExport = async (preset: SocialPreset) => {
     useEditorStore.getState().updatePlaybackSettings({
       aspectRatio: preset.aspectRatio,
       exportResolution: { ...preset.resolution },
     })
 
     setOpen(false)
+    onActionComplete?.()
 
-    await new Promise((r) => setTimeout(r, 500))
-
-    await startExport('mp4', (p) => setProgress(p))
-    setTimeout(() => setProgress(null), 5000)
-  }, [])
+    await new Promise((r) => setTimeout(r, 300))
+    void startEditorExport('mp4', `${preset.name} MP4`)
+  }
 
   return (
-    <>
-      <div className="relative" ref={ref}>
-        <button 
-          className={isMobile ? "absolute inset-0 w-full h-full opacity-0 cursor-pointer" : btnBase} 
-          onClick={() => setOpen(!open)} 
-          title="Export"
+    <div className={isMobile ? 'absolute inset-0' : 'relative'} ref={ref}>
+      <button
+        type="button"
+        className={isMobile ? 'absolute inset-0 w-full h-full opacity-0 cursor-pointer' : btnBase}
+        onClick={() => setOpen((prev) => !prev)}
+        title="Export"
+        aria-label="Export"
+      >
+        {!isMobile && <Download size={13} />}
+        {!isMobile && !isViewportMobile && 'Export'}
+      </button>
+      {open && (
+        <div
+          className={
+            isMobile
+              ? 'fixed inset-x-4 top-20 bg-(--ms-bg-elevated) border border-(--ms-border-strong) rounded-xl shadow-2xl z-[120] p-4 max-h-[80vh] overflow-y-auto transition-colors'
+              : 'absolute right-0 top-full mt-1.5 bg-(--ms-bg-elevated) border border-(--ms-border) rounded-lg shadow-2xl z-999 p-3 w-64 transition-colors'
+          }
         >
-          {!isMobile && <Download size={13} />} {!isMobile && !useIsMobile() && "Export"}
-        </button>
-        {open && (
-          <div className={isMobile ? "fixed inset-x-4 top-20 bg-(--ms-bg-elevated) border border-(--ms-border) rounded-xl shadow-2xl z-[110] p-4 transition-colors" : "absolute right-0 top-full mt-1.5 bg-(--ms-bg-elevated) border border-(--ms-border) rounded-lg shadow-2xl z-999 p-3 w-64 transition-colors"}>
-            <div className="space-y-1 mb-3">
+          {isMobile && (
+            <div className="flex items-center justify-between mb-3 pb-2 border-b border-(--ms-border)">
+              <span className="text-xs font-semibold text-(--ms-text-primary)">Export Deck</span>
               <button
-                onClick={() => handleExportFormat('mp4')}
-                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[12px] text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent text-left"
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close export menu"
+                className="p-1 rounded-md text-(--ms-text-muted) hover:text-(--ms-text-primary) bg-transparent border-none cursor-pointer"
               >
-                <Film size={14} className="text-blue-400" />
-                <div>
-                  <div className="font-medium">Video (MP4)</div>
-                  <div className="text-[10px] text-(--ms-text-muted)">Standard compatibility</div>
-                </div>
-              </button>
-              <button
-                onClick={() => handleExportFormat('gif')}
-                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[12px] text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent text-left"
-              >
-                <Film size={14} className="text-purple-400" />
-                <div>
-                  <div className="font-medium">Animated GIF</div>
-                  <div className="text-[10px] text-(--ms-text-muted)">Looping image</div>
-                </div>
-              </button>
-              <button
-                onClick={() => handleExportFormat('pdf')}
-                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[12px] text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent text-left"
-              >
-                <FileText size={14} className="text-red-400" />
-                <div>
-                  <div className="font-medium">PDF Document</div>
-                  <div className="text-[10px] text-(--ms-text-muted)">Static slide deck</div>
-                </div>
-              </button>
-              <button
-                onClick={handleExportJSON}
-                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[12px] text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent text-left"
-              >
-                <FileText size={14} className="text-emerald-400" />
-                <div>
-                  <div className="font-medium">Project (JSON)</div>
-                  <div className="text-[10px] text-(--ms-text-muted)">Backup / import</div>
-                </div>
+                <X size={14} />
               </button>
             </div>
+          )}
 
-            <div className="border-t border-(--ms-border) pt-2.5">
-              <span className="text-[10px] font-semibold text-(--ms-text-muted) uppercase tracking-wider block mb-2">Export for Social</span>
-              <div className="grid grid-cols-3 gap-1.5">
-                {SOCIAL_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    onClick={() => handleSocialExport(preset)}
-                    className="flex flex-col items-center gap-1 px-1.5 py-2 rounded-md hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent group"
-                    title={`${preset.resolution.width}×${preset.resolution.height}${preset.maxDurationHint ? ` • max ${preset.maxDurationHint}` : ''}`}
-                  >
-                    <PlatformIcon id={preset.id} />
-                    <span className="text-[9px] text-(--ms-text-muted) group-hover:text-(--ms-text-primary) transition-colors leading-tight text-center">
-                      {preset.name}
-                    </span>
-                  </button>
-                ))}
+          <div className="space-y-1 mb-3">
+            <button
+              type="button"
+              onClick={() => handleExportFormat('mp4')}
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[12px] text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent text-left"
+            >
+              <Film size={14} className="text-blue-400" />
+              <div>
+                <div className="font-medium">Video (MP4)</div>
+                <div className="text-[10px] text-(--ms-text-muted)">Standard compatibility</div>
               </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExportFormat('gif')}
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[12px] text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent text-left"
+            >
+              <Film size={14} className="text-purple-400" />
+              <div>
+                <div className="font-medium">Animated GIF</div>
+                <div className="text-[10px] text-(--ms-text-muted)">Looping image</div>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExportFormat('pdf')}
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[12px] text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent text-left"
+            >
+              <FileText size={14} className="text-red-400" />
+              <div>
+                <div className="font-medium">PDF Document</div>
+                <div className="text-[10px] text-(--ms-text-muted)">Static slide deck</div>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportJSON}
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[12px] text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent text-left"
+            >
+              <FileText size={14} className="text-emerald-400" />
+              <div>
+                <div className="font-medium">Project (JSON)</div>
+                <div className="text-[10px] text-(--ms-text-muted)">Backup / import</div>
+              </div>
+            </button>
+          </div>
+
+          <div className="border-t border-(--ms-border) pt-2.5">
+            <span className="text-[10px] font-semibold text-(--ms-text-muted) uppercase tracking-wider block mb-2">Export for Social</span>
+            <div className="grid grid-cols-3 gap-1.5">
+              {SOCIAL_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => handleSocialExport(preset)}
+                  className="flex flex-col items-center gap-1 px-1.5 py-2 rounded-md hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent group"
+                  title={`${preset.resolution.width}×${preset.resolution.height}${preset.maxDurationHint ? ` • max ${preset.maxDurationHint}` : ''}`}
+                >
+                  <PlatformIcon id={preset.id} />
+                  <span className="text-[9px] text-(--ms-text-muted) group-hover:text-(--ms-text-primary) transition-colors leading-tight text-center">
+                    {preset.name}
+                  </span>
+                </button>
+              ))}
             </div>
           </div>
-        )}
-      </div>
-      <ExportProgressToast progress={progress} />
-    </>
+        </div>
+      )}
+    </div>
   )
 }

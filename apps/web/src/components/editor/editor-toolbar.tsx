@@ -4,6 +4,7 @@ import { useEffect, useState, useRef } from 'react'
 import { useEditorStore } from '@/store/editor-store'
 import { SettingsDropdown } from './toolbar/settings-dropdown'
 import { ExportDropdown } from './toolbar/export-dropdown'
+import { ExportProgressToast } from './toolbar/export-progress-toast'
 import { Logo } from '@/components/ui/logo'
 import { useIsMobile } from '@/hooks/use-media-query'
 import { ThemeToggle } from '@/components/ui/theme-toggle'
@@ -441,7 +442,7 @@ export function EditorToolbar({ projectId }: Props) {
                       <div className="relative h-10 w-full flex items-center gap-2.5 px-3 rounded-lg hover:bg-(--ms-border) transition-colors">
                         <Download size={16} className="text-(--ms-text-muted)" />
                         <span className="text-sm text-(--ms-text-secondary)">Export</span>
-                        <ExportDropdown isMobile />
+                        <ExportDropdown isMobile onActionComplete={() => setMobileMoreOpen(false)} />
                       </div>
                       {canShare && (
                         <div className="relative h-10 w-full flex items-center gap-2.5 px-3 rounded-lg hover:bg-(--ms-border) transition-colors">
@@ -546,6 +547,7 @@ export function EditorToolbar({ projectId }: Props) {
           </div>
         )}
       </header>
+      <ExportProgressToast />
     </>
   )
 }

@@ -38,18 +38,26 @@ export function ShareMenu({ project, isMobile }: Props) {
   const isCollaborative = project.visibility === 'collaborative'
 
   return (
-    <div className="relative" ref={ref}>
+    <div className={isMobile ? 'absolute inset-0' : 'relative'} ref={ref}>
       <button
+        type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={isMobile ? "absolute inset-0 w-full h-full opacity-0 cursor-pointer" : "inline-flex items-center gap-1.5 bg-white/5 hover:bg-white/10 text-(--ms-text-secondary) hover:text-(--ms-text-primary) text-xs font-medium px-3 py-1.5 rounded-md transition border border-(--ms-border) cursor-pointer"}
+        className={isMobile ? 'absolute inset-0 w-full h-full opacity-0 cursor-pointer' : 'inline-flex items-center gap-1.5 bg-white/5 hover:bg-white/10 text-(--ms-text-secondary) hover:text-(--ms-text-primary) text-xs font-medium px-3 py-1.5 rounded-md transition border border-(--ms-border) cursor-pointer'}
         title="Share Project"
+        aria-label="Share Project"
       >
         {!isMobile && <Share2 size={13} />}
-        <span className="hidden md:inline">Share</span>
+        {!isMobile && <span className="hidden md:inline">Share</span>}
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 top-full mt-2 w-80 bg-(--ms-bg-elevated) border border-(--ms-border) rounded-xl shadow-2xl z-100 p-4 animate-in fade-in slide-in-from-top-2 duration-200">
+        <div
+          className={
+            isMobile
+              ? 'fixed inset-x-4 top-20 bg-(--ms-bg-elevated) border border-(--ms-border-strong) rounded-xl shadow-2xl z-[120] p-4 max-h-[80vh] overflow-y-auto'
+              : 'absolute right-0 top-full mt-2 w-80 bg-(--ms-bg-elevated) border border-(--ms-border) rounded-xl shadow-2xl z-100 p-4 animate-in fade-in slide-in-from-top-2 duration-200'
+          }
+        >
           <div className="flex items-center justify-between mb-5">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-lg bg-blue-600/20 flex items-center justify-center text-blue-400">

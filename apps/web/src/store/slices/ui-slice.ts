@@ -1,8 +1,14 @@
 import type { StateCreator } from 'zustand'
 import type { EditorState } from '@/store/editor-store'
-import type { Slide, SlideTransition } from '@motionslides/shared'
+import type { ExportFormat, ExportProgressEvent, Slide, SlideTransition } from '@motionslides/shared'
 import type { ProjectSuggestion } from '@/lib/actions/suggestions'
 import { getStorageItem, setStorageItem } from '@/lib/safe-storage'
+import { cancelRemoteExport, startExport } from '@/lib/export-client'
+
+let activeExportAbort: AbortController | null = null
+let activeExportJobId: string | null = null
+let activeExportAuthToken: string | null = null
+let exportDismissTimer: ReturnType<typeof setTimeout> | null = null
 
 export interface ToastInfo {
   id: string
@@ -34,9 +40,15 @@ export interface UISlice {
   editorMode: 'design' | 'prototype' | 'timeline'
   timelineTracksVisible: boolean
   isGitPanelOpen: boolean
+  exportProgress: ExportProgressEvent | null
+  exportFormatLabel: string | null
+  isExporting: boolean
   setEditorMode: (mode: 'design' | 'prototype' | 'timeline') => void
   setTimelineTracksVisible: (visible: boolean) => void
   toggleGitPanel: () => void
+  startEditorExport: (format: ExportFormat, label?: string) => Promise<void>
+  cancelEditorExport: () => void
+  dismissExportProgress: () => void
 }
 
 const getInitialTheme = (): 'dark' | 'light' => {
@@ -69,6 +81,111 @@ export const createUISlice: StateCreator<EditorState, [], [], UISlice> = (set, g
   editorMode: 'design',
   timelineTracksVisible: true,
   isGitPanelOpen: false,
+  exportProgress: null,
+  exportFormatLabel: null,
+  isExporting: false,
+  startEditorExport: async (format, label) => {
+    if (exportDismissTimer) {
+      clearTimeout(exportDismissTimer)
+      exportDismissTimer = null
+    }
+    if (activeExportAbort) {
+      activeExportAbort.abort()
+      if (activeExportJobId) {
+        void cancelRemoteExport(activeExportJobId, activeExportAuthToken)
+      }
+    }
+
+    const controller = new AbortController()
+    activeExportAbort = controller
+    activeExportJobId = null
+    activeExportAuthToken = null
+
+    set({
+      isExporting: true,
+      exportFormatLabel: label ?? format.toUpperCase(),
+      exportProgress: {
+        stage: 'preparing',
+        percent: 0,
+        message: 'Starting export…',
+      },
+    })
+
+    let lastEvent: ExportProgressEvent | null = null
+    try {
+      await startExport(
+        format,
+        (event) => {
+          if (controller.signal.aborted) return
+          lastEvent = event
+          set({
+            exportProgress: event,
+            isExporting: event.stage !== 'done' && event.stage !== 'error',
+          })
+        },
+        {
+          signal: controller.signal,
+          onJobStarted: (jobId, authToken) => {
+            if (activeExportAbort === controller) {
+              activeExportJobId = jobId
+              activeExportAuthToken = authToken
+            }
+          },
+        },
+      )
+    } finally {
+      if (activeExportAbort === controller) {
+        activeExportAbort = null
+        activeExportJobId = null
+        activeExportAuthToken = null
+        set({ isExporting: false })
+
+        const finalStage = (lastEvent as ExportProgressEvent | null)?.stage
+        if (!controller.signal.aborted && finalStage === 'done') {
+          exportDismissTimer = setTimeout(() => {
+            set({ exportProgress: null, exportFormatLabel: null })
+            exportDismissTimer = null
+          }, 6000)
+        }
+      }
+    }
+  },
+  cancelEditorExport: () => {
+    if (exportDismissTimer) {
+      clearTimeout(exportDismissTimer)
+      exportDismissTimer = null
+    }
+    const jobId = activeExportJobId
+    const authToken = activeExportAuthToken
+    if (activeExportAbort) {
+      activeExportAbort.abort()
+      activeExportAbort = null
+    }
+    activeExportJobId = null
+    activeExportAuthToken = null
+    if (jobId) {
+      void cancelRemoteExport(jobId, authToken)
+    }
+    set({
+      isExporting: false,
+      exportProgress: {
+        stage: 'error',
+        percent: 0,
+        message: 'Export cancelled.',
+      },
+    })
+    exportDismissTimer = setTimeout(() => {
+      set({ exportProgress: null, exportFormatLabel: null })
+      exportDismissTimer = null
+    }, 2500)
+  },
+  dismissExportProgress: () => {
+    if (exportDismissTimer) {
+      clearTimeout(exportDismissTimer)
+      exportDismissTimer = null
+    }
+    set({ exportProgress: null, exportFormatLabel: null })
+  },
   toggleGitPanel: () => {
     const { isGitPanelOpen, activeProjectId, projects, user } = get()
     const willOpen = !isGitPanelOpen
