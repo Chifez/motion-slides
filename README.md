@@ -1,243 +1,236 @@
-<img width="1200" height="630" alt="MotionSlides — Presentations engineered for systems, code, and motion." src="apps/web/public/og-image.png" />
+<p align="center">
+  <img width="1200" height="630" alt="MotionSlides — Presentations engineered for systems, code, and motion." src="apps/web/public/og-image.png" />
+</p>
 
-# MotionSlides
+<h1 align="center">MotionSlides</h1>
 
-**MotionSlides** is a high-fidelity, agentic presentation studio designed to bridge the gap between static design tools and cinematic motion. It brings Apple Keynote-level "Magic Move" transitions, developer-centric diagramming, and an integrated AI Design Studio to the browser.
+<p align="center">
+  <strong>Presentations engineered for systems, code, and motion.</strong><br />
+  Design architecture walkthroughs, animate syntax-aware code diffs, branch decks like Git, collaborate with an embedded AI Copilot or remote MCP agents—then present live, embed anywhere, or export to MP4, GIF, PDF, and editable PowerPoint (.pptx).
+</p>
 
-Built for engineers, architects, and presenters who demand fluid, physics-based animations, MotionSlides treats every slide as a scene state, automatically interpolating motion, color, and structure using an advanced FLIP-based engine.
+<p align="center">
+  <a href="https://motionslides.app"><strong>Launch App</strong></a> ·
+  <a href="https://motionslides.app/docs">Documentation</a> ·
+  <a href="#remote-mcp-server--oauth-21">MCP Integration</a> ·
+  <a href="#getting-started">Self-Hosting & Local Dev</a>
+</p>
 
 ---
 
 ## Table of Contents
-1. [Key Features](#-key-features)
-2. [AI Design Studio](#-ai-design-studio)
-3. [Magic Move Engine](#-magic-move-engine)
-4. [Architecture & Infrastructure Diagramming](#-architecture--infrastructure-diagramming)
-5. [Sharing & Collaboration](#-sharing--collaboration)
-6. [Professional Export](#-professional-export)
-7. [Shortcuts & Hotkeys](#️-shortcuts--hotkeys)
-8. [How To Guide](#-how-to-guide)
-9. [Tech Stack](#️-tech-stack)
-10. [Project Structure](#-project-structure)
-11. [Architecture: How it Works](#-architecture-how-it-works)
-12. [Developer's Guide (Backend)](#-developers-guide-backend)
-13. [Getting Started](#-getting-started)
-14. [License](#-license)
+
+1. [Core Capabilities](#core-capabilities)
+2. [AI Copilot & Design System](#ai-copilot--design-system)
+3. [Remote MCP Server & OAuth 2.1](#remote-mcp-server--oauth-21)
+4. [Magic Move & Motion Engine](#magic-move--motion-engine)
+5. [Git-Style Version Control](#git-style-version-control)
+6. [Sharing, Embeds & Export](#sharing-embeds--export)
+7. [Keyboard Shortcuts](#keyboard-shortcuts)
+8. [Tech Stack & Architecture](#tech-stack--architecture)
+9. [Project Structure](#project-structure)
+10. [Getting Started](#getting-started)
+11. [License](#license)
 
 ---
 
-## Key Features
+## Core Capabilities
 
-### Premium Design Surface
-- **Infinite Canvas & Camera**: Pan, zoom, and navigate a responsive workspace inspired by Figma.
-- **Unsplash Integration**: Built-in background image library with curated presets and custom URL support.
-- **Smart Identity Tracking**: Every element has a unique ID used for seamless state interpolation.
-- **Theme Awareness**: Toggle between sleek Dark and Light modes for both the editor and the presentation viewer.
+### Three Focused Workspace Modes
+- **Design**: Infinite pan-and-zoom canvas built on a deterministic `1280×720` stage (with 16:9, 4:3, 1:1, 9:16, and custom aspect ratios) and Dark/Light themes.
+- **Prototype**: Visualize and connect multi-slide navigation flows on an interactive graph canvas.
+- **Timeline**: Sequence slide hold durations, transition timings, narration scripts, and multi-track audio voiceovers with scrubbing and playback preview.
 
-### View-Only Mode
-- **Cinematic Experience**: A specialized guest interface that hides administrative panels and toolbars for a distraction-free presentation.
-- **Responsive Viewer**: Automatically scales the canvas to fit any screen size while maintaining the intended aspect ratio (16:9, 4:3, 1:1, or 9:16).
+### Native, Semantic Primitives
+Elements remain structured and editable—never flattened into static images:
+- **Architecture Diagrams**: Hierarchical **ELK** and **Dagre** auto-layout, smart anchor ports, obstacle-aware orthogonal/curved/branching connectors, **Section** boundaries (VPCs, subnets, trust zones), and **800+ cloud & system icons** (AWS, GCP, infrastructure).
+- **Syntax-Aware Code Blocks**: Powered by **Shiki**, with line spotlighting, dimming of unfocused lines, and line-level diff tones (`added`, `removed`, `changed`).
+- **Native Charts & Tables**: Structured **Recharts** visualizations (`bar`, `line`, `area`, `pie`, multi-series) and styled tables with cell tones, badges, and column weights.
+- **Rich Typography & Media**: Optical typography, badges, lists, text gradients, Unsplash/Pexels photography, bundled editorial plates, and custom image/audio uploads.
 
----
-
-## AI Design Studio
-
-MotionSlides includes a unified agentic chat interface designed for rapid technical storytelling:
-- **Iterative Refinement**: A single chat input handles initial generation and continuous refinements. No more context switching.
-- **System Generation**: Describe an architecture (e.g., "A multi-region Kubernetes cluster with RDS"), and the AI builds the complete diagram.
-- **Content Hydration**: Paste a technical README or transcript, and the AI extracts themes, code blocks, and key takeaways into a structured deck.
-- **Icon Intelligence**: Automatic contextual injection of **800+ AWS and GCP assets** via a localized RAG icon resolver.
+### Offline-First with Cloud Sync
+- Create and edit immediately without signing up—projects persist locally in **IndexedDB** via **Zustand**.
+- Sign in for multi-device **PostgreSQL** cloud sync with monotonic Last-Write-Wins (LWW) conflict resolution, automatic sync on tab visibility/reconnect, and offline resilience.
 
 ---
 
-## Magic Move Engine
+## AI Copilot & Design System
 
-Unlike traditional "slide-by-slide" tools, MotionSlides uses a **State-Based Diffing Engine**:
-- **FLIP Animation**: Elements present across multiple slides are automatically matched. The engine calculates the delta and applies smooth interpolation.
-- **Code Morphing**: Powered by **Shiki** and stable syntax-token identity. Unchanged tokens slide to new positions, while additions and deletions cascade with staggered delays. LCS matching is used for text-character morphing.
-- **Spring Physics**: All motion uses second-order differential equations (Springs), providing a weighted, premium feel without rigid linear paths.
-- **Identity Heuristics**: Even if you change an element's type or color, MotionSlides maintains its motion identity.
-
----
-
-## Architecture & Infrastructure Diagramming
-
-Designed for technical documentation and cloud architecture reviews:
-- **Smart Anchors**: Elements feature "snap-to" handles (Top, Right, Bottom, Left, Center) for precise line routing.
-- **Advanced Connectors**: Support for Elbow, Curved, Straight, and **Branching** lines that stay attached to their targets during transforms.
-- **Tiers & Boundaries**: Use the **Section Tool** to define VPC boundaries, security perimeters, or logical groupings with custom dashed borders and corner radii.
-- **Clustering**: Automatically stack and cluster similar infrastructure icons (e.g., EC2 instances) to clean up complex diagrams.
+MotionSlides embeds a state-aware, tool-calling AI design studio directly inside the editor:
+- **Prompt to Native Elements**: Generate full decks, architecture diagrams, code walkthroughs, KPI slides, or tables—or patch existing slides while preserving element IDs for Magic Move continuity.
+- **Document Hydration**: Upload or paste Markdown, PDFs, DOCX files, or technical READMEs to synthesize structured presentations.
+- **Brand Kits & AI Taste**: Define reusable custom **Brand Kits** (palettes, typography, surfaces) and steer generation preferences via **AI Taste & Memory**.
+- **Deck Health / Critic Score**: Automated design auditing for contrast, density, collisions, and hierarchy.
+- **Voiceovers & Narration**: Built-in TTS narration via **Cloudflare Workers AI** (`@cf/deepgram/aura-1`) plus per-user **BYOK ElevenLabs** voices.
+- **Flexible Model Providers**: Supports **OpenAI**, **Anthropic**, **Groq**, **Cloudflare Workers AI**, and local **Ollama** endpoints.
 
 ---
 
-## Sharing & Collaboration
+## Remote MCP Server & OAuth 2.1
 
-MotionSlides features a robust, offline-first synchronization architecture:
-- **Link-Based Sharing**: Toggle between Private, Link-Shared, and Collaborative modes.
-- **Monotonic Sync Engine**: Uses a **Last-Write-Wins (LWW)** conflict resolution strategy hardened with monotonic timestamps to prevent clock-skew from blocking updates.
-- **Incognito Support**: Access shared projects instantly via secure Share Keys without requiring a login.
-- **Persistence**: Hybrid storage using **Zustand** for state, **IndexedDB** for local persistence, and **Drizzle/Postgres** for cloud synchronization.
+Connect external agents (**Claude**, **Cursor**, or any MCP client) directly to your MotionSlides workspace over Streamable HTTP (`/api/mcp`):
+
+```json
+{
+  "mcpServers": {
+    "motionslides": {
+      "url": "https://motionslides.app/api/mcp"
+    }
+  }
+}
+```
+
+- **Auth**: Supports interactive **OAuth 2.1 + PKCE** discovery (`/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource`) as well as scoped **Personal Access Tokens (PATs)**.
+- **Safe Mutations**: Enforces granular scopes (`read`, `propose`, `write`), optimistic concurrency via `expectedRevision`, atomic `batch_operations`, and reviewable proposals that return direct `projectUrl` and `embedUrl` links.
 
 ---
 
-## Professional Export
+## Magic Move & Motion Engine
 
-Capture your transitions with frame-perfect accuracy:
-- **Deterministic Capture Engine**: Uses a virtual clock to "freeze" the browser during capture, ensuring every frame of a Magic Move transition is rendered without drops.
-- **Multi-Format Support**: Export high-bitrate **MP4**, looping **GIF**, 1-page-per-slide **PDF**, or editable **PowerPoint (.pptx)** decks compatible with Google Slides and PowerPoint.
-- **Frame Pipelining**: Puppeteer-driven server architecture that pipes raw frame buffers directly into FFmpeg for maximum performance.
+MotionSlides treats every slide as a **scene state** rather than a disconnected frame:
+1. **Identity Matching**: Elements sharing an ID across adjacent slides are automatically matched and interpolated via a FLIP diffing engine.
+2. **Spring Physics**: Transitions and morphs use physics-based spring dynamics with reduced-motion accessibility support.
+3. **Code Morphing**: Shiki token-level diffing slides unchanged syntax tokens smoothly into place while staggering additions and removals.
+4. **Directional Flow**: Connectors support animated `forward`, `reverse`, `packet`, and `dash-and-packet` data-flow cues for explaining distributed systems.
 
 ---
 
-## Shortcuts & Hotkeys
+## Git-Style Version Control
+
+Version technical presentations the same way you version code:
+- **Commits & Branches**: Commit narrative milestones, spin up exploratory branches (`main`, `feature/q4-review`, etc.), and switch branches from the toolbar without duplicating projects.
+- **Visual Diffs & PR Review**: Compare branches slide-by-slide and review human or AI-proposed changes in the **PR Review Overlay** before merging.
+- **Time Travel**: Check out any historical commit in read-only preview mode and return to `HEAD` with one click.
+
+---
+
+## Sharing, Embeds & Export
+
+### Sharing & Live Embeds
+- **Granular Visibility**: Switch any synced deck between **Private**, **Link-Shared** (view-only share link with key rotation), **Public (Allow Embeds)**, and **Collaborative Edit**.
+- **Responsive Embeds**: Copy ready-to-paste responsive `<iframe>` HTML or Markdown snippets (`/embed/$projectId`) with configurable theme (`dark`/`light`), autoplay, looping, and player controls.
+
+### Multi-Format Export
+- **PowerPoint (`.pptx`) — Client-Side**: Instant, offline-capable native OOXML export (`pptxgenjs`) compatible with **Google Slides** and **Microsoft PowerPoint**—preserving editable text, shapes, tables, native charts, styled code frames, lines, and speaker notes.
+- **Deterministic Server Export (`apps/export-server`)**:
+  - **Video (MP4)** — Frame-perfect capture of Magic Move transitions, entrance animations, and audio tracks.
+  - **Animated GIF** — Looping motion previews.
+  - **PDF Document** — Crisp **1-page-per-slide** static decks captured once transitions and animations settle.
+  - **Social Media Presets** — One-click aspect ratio & resolution presets for TikTok, Instagram Reels/Post, X/Twitter, YouTube, and LinkedIn.
+  - **Live Progress & Cancellation** — Real-time SSE progress bar with mid-job cancellation.
+- **Project JSON**: Export and re-import complete deck definitions for backup or portability.
+
+---
+
+## Keyboard Shortcuts
 
 ### Editor Mode
 | Shortcut | Action |
 | :--- | :--- |
+| `Arrow Keys` | Nudge selected element(s) by `1px` |
+| `Shift + Arrow Keys` | Nudge selected element(s) by `10px` |
+| `Arrow Up / Down` | Navigate previous / next slide *(when nothing is selected)* |
 | `Cmd/Ctrl + D` | Duplicate selected element(s) |
-| `Cmd/Ctrl + G` | **Group** selected elements |
-| `Cmd/Ctrl + Shift + G` | **Ungroup** selected group |
-| `Backspace / Delete` | Delete selected element(s) |
-| `Arrow Up / Down` | Navigate between slides |
+| `Cmd/Ctrl + G` | Group selected elements |
+| `Cmd/Ctrl + Shift + G` | Ungroup selected group |
+| `Backspace` / `Delete` | Delete selected element(s) |
 
 ### Presentation Mode
 | Shortcut | Action |
 | :--- | :--- |
-| `Space` or `Arrow Right` | Next Slide / Build Step |
-| `Arrow Left` | Previous Slide / Build Step |
-| `Escape` | Exit Presentation |
+| `Space` or `Arrow Right` | Next slide / build step |
+| `Arrow Left` | Previous slide / build step |
+| `Escape` | Exit presentation |
 
 ---
 
-## How-To Guide
+## Tech Stack & Architecture
 
-### Grouping Elements
-Managing complex diagrams is easy with grouping:
-1. **Multi-Select**: Click and drag on the canvas to lasso elements, or hold `Shift` while clicking.
-2. **Group**: Press `Cmd/Ctrl + G`. A dashed bounding box will appear.
-3. **Transform**: Dragging or scaling the group handles will affect all children proportionally.
-4. **Ungroup**: Press `Cmd/Ctrl + Shift + G` to break the group back into individual elements.
+### Web Studio (`apps/web` → Cloudflare Workers)
+- **Framework**: [TanStack Start](https://tanstack.com/start) + [React 19](https://react.dev/) + [Vite 8](https://vite.dev/) + [Nitro](https://nitro.build/)
+- **Styling & Motion**: [Tailwind CSS v4](https://tailwindcss.com/) + [Framer Motion](https://www.framer.com/motion/) + [Lucide Icons](https://lucide.dev/)
+- **State & Persistence**: [Zustand](https://zustand-demo.pmnd.rs/) + IndexedDB (`idb-keyval`)
+- **Diagramming, Code & Data**: [@xyflow/react](https://reactflow.dev/), [ELKjs](https://github.com/kieler/elkjs), [Dagre](https://github.com/dagrejs/dagre), [Shiki](https://shiki.style/), [Recharts](https://recharts.org/), [PptxGenJS](https://gitbrent.github.io/PptxGenJS/)
+- **Backend, Auth & Storage**: [Better Auth](https://www.better-auth.com/), [Drizzle ORM](https://orm.drizzle.team/) + [Neon PostgreSQL](https://neon.tech/), **Cloudflare R2**, [Resend](https://resend.com/)
+- **AI**: [Vercel AI SDK](https://sdk.vercel.ai/) (OpenAI, Anthropic, Groq, Ollama, Cloudflare Workers AI)
 
-### Mastering Magic Move
-To create a "Magic Move" transition:
-1. Create an element/elements on Slide 1.
-2. Duplicate Slide 1 using the icon next to the slide thumbnail, or copy and paste that element into Slide 2.
-3. Modify its properties on Slide 2 (change position, size, color, or rotation).
-4. MotionSlides will automatically detect the identical IDs and smoothly animate the transition between states.
-
----
-
-## Tech Stack
-
-### Frontend
-- **Framework**: [Next.js](https://nextjs.org/) / [TanStack Start](https://tanstack.com/start) (React 19)
-- **Animation**: [Framer Motion](https://www.framer.com/motion/)
-- **State**: [Zustand](https://zustand-demo.pmnd.rs/) + IndexedDB
-- **Styling**: [Tailwind CSS 4](https://tailwindcss.com/)
-- **Diagramming Core**: [@xyflow/react](https://reactflow.dev/)
-- **Icons**: [Lucide](https://lucide.dev/)
-
-### Backend & AI
-- **Auth**: [Better-Auth](https://www.better-auth.com/)
-- **Database**: [PostgreSQL](https://www.postgresql.org/) + [Drizzle ORM](https://orm.drizzle.team/)
-- **AI Pipeline**: Vercel AI SDK (GPT-4o, Claude 3.5 Sonnet)
-- **Syntax Highlighting**: [Shiki](https://shiki.style/)
+### Headless Export Service (`apps/export-server` → Fly.io)
+- **Runtime & Queue**: Express, **BullMQ** + **Redis** (`ioredis`), `p-queue`
+- **Deterministic Capture**: Puppeteer + injected **VirtualClock** + `Page.captureScreenshot` piped directly into **FFmpeg** (MP4/GIF) and **PDFKit** (1-page-per-slide PDF)
+- **Cross-Domain Security**: Short-lived (3-min) audience-scoped, domain-separated HMAC-SHA256 bearer tokens (`EXPORT_INTERNAL_SECRET`) with Redis per-user rate limiting and signed download URLs / R2 caching.
 
 ---
 
 ## Project Structure
 
-- **`apps/web`**: Main React application, editor UI, and TanStack Start server handlers.
-- **`apps/export-server`**: Dedicated Node.js service for headless Puppeteer + FFmpeg rendering.
-- **`packages/shared`**: Centralized Scene Graph definitions and TypeScript types.
-- **`scripts/`**: Tools for asset manifest generation and RAG indexing.
-
----
-
-## Architecture: How it Works
-
-The Magic Move engine operates on a 5-step lifecycle:
-1. **Match**: The `motionEngine` compares Slide A and Slide B to find elements with matching IDs or matching heuristics.
-2. **Diff**: It identifies which elements are *Continuing*, *Added*, or *Removed*.
-3. **Measure**: The browser records the "Final" layout of all elements.
-4. **Invert**: The engine calculates the delta from the "Initial" layout.
-5. **Animate**: Framer Motion projects the elements back to their initial state and animates the deltas using spring physics.
-
----
-
-## Developer's Guide (Backend)
-
-MotionSlides leverages a high-performance backend architecture for AI and media processing.
-
-### AI Generation Pipeline
-The backend (TanStack Start handlers) handles the transformation of raw text into structured slide data:
-1. **RAG Icon Resolver**: Scans the `public/icons` directory to build a contextual map of available SVG paths, ensuring the AI selects real assets.
-2. **Structured Output**: Uses **Zod** to enforce strict JSON schemas, guaranteeing that generated slides are always renderable.
-3. **SSE Streaming**: Progress events are streamed to the client in real-time.
-
-### Export Server
-The `export-server` handles high-bitrate video synthesis:
-- **Virtual Clock**: Injects a timing override into the browser to capture animations frame-by-frame with 100% determinism.
-- **Frame Pipelining**: Pipes raw JPEG buffers from Puppeteer directly into FFmpeg stdin to minimize disk I/O.
+```text
+motion-slides/
+├── apps/
+│   ├── web/            # TanStack Start React 19 studio, API routes, AI Copilot & MCP server
+│   └── export-server/  # Headless Chromium + VirtualClock + FFmpeg/PDFKit export worker
+├── packages/
+│   └── shared/         # Shared scene graph types, canvas constants & schemas
+├── launch/             # Remotion launch video workspace
+├── scripts/            # Asset manifest & icon indexing scripts
+├── docs/               # Architecture decision records (ADRs) & technical docs
+├── docker-compose.local.yml
+└── fly.toml            # Fly.io deployment config for apps/export-server
+```
 
 ---
 
 ## Getting Started
 
 ### Prerequisites
-- **Node.js** (v22.12+)
-- **npm** (recommended) or pnpm/yarn
+- **Node.js** `v22.12+`
+- **npm** (workspaces)
+- Optional for full local stack without host installs: **OrbStack** or **Docker**
 
-### Installation
-1. Clone the repository:
+### Option 1: Local Development (`npm`)
+1. Clone the repository and install dependencies:
    ```bash
    git clone https://github.com/Chifez/motion-slides.git
-   ```
-2. Install dependencies:
-   ```bash
+   cd motion-slides
    npm install
    ```
-3. Set up environment variables:
-   Create a `.env` file in `apps/web` with your database and AI provider keys.
-4. Start the development studio:
+2. Configure environment variables:
+   - Copy [`apps/web/.env.example`](apps/web/.env.example) to `apps/web/.env` and fill in your PostgreSQL `DATABASE_URL`, `BETTER_AUTH_SECRET`, `ENCRYPTION_KEY`, `EXPORT_INTERNAL_SECRET`, and desired AI provider key(s).
+   - Copy [`apps/export-server/.env.example`](apps/export-server/.env.example) to `apps/export-server/.env` if running video/PDF exports locally.
+3. Start the web studio and export server:
    ```bash
    npm run dev
    ```
-5. Open [http://localhost:3000](http://localhost:3000) in your browser.
+   Or start only the web studio:
+   ```bash
+   npm run dev:web
+   ```
+4. Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-### OrbStack / Docker Compose
-
-With OrbStack running, the complete local stack can be started without installing
-PostgreSQL, Redis, Chromium, or FFmpeg on the host:
+### Option 2: Full Local Stack via OrbStack / Docker Compose
+Run PostgreSQL, Redis, Chromium, FFmpeg, the web studio, and the export server in containers without installing system dependencies on your host:
 
 ```bash
 npm run orbstack:up
 ```
 
-This starts the web studio on [http://localhost:3100](http://localhost:3100),
-the export service on `http://localhost:3001`, PostgreSQL on host port `55432`,
-and Redis internally. The database schema is applied automatically before the
-web service starts. Source files are bind-mounted, so web changes hot reload.
+- **Web Studio**: [http://localhost:3100](http://localhost:3100)
+- **Export Server**: `http://localhost:3001`
+- **PostgreSQL**: host port `55432` (schema is applied automatically on startup)
 
-Useful commands:
+Source files are bind-mounted for hot reload, and optional AI provider keys are read from `apps/web/.env`.
 
 ```bash
-npm run orbstack:logs
-npm run orbstack:down
+npm run orbstack:logs   # Tail web & export-server logs
+npm run orbstack:down   # Stop containers
 ```
 
-The local stack reads `apps/web/.env` when present for optional AI provider
-keys. Local database, authentication, storage, and service URLs are overridden
-with safe development values. To completely reset local container data, run
-`docker compose -f docker-compose.local.yml down -v`; this permanently removes
-the local database and uploaded files.
+To reset all local container volumes (database + uploaded files):
+```bash
+docker compose -f docker-compose.local.yml down -v
+```
 
 ---
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-Built for the creative developer community.
+This project is licensed under the MIT License.
