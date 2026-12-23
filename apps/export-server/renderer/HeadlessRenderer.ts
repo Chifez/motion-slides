@@ -284,6 +284,25 @@ export class HeadlessRenderer {
     await this.page!.evaluate(() => new Promise<void>(r => (window as any).__realSetTimeout(r, 16)))
     await this.waitForAssetsToLoad()
 
+    // PDF exports capture exactly one settled frame per slide instead of 30fps video frames
+    if (this.opts.format === 'pdf') {
+      await this.tickClock(Math.max(transitionDuration, 1000) + 1500)
+      await this.tickClock(100)
+      await this.page!.evaluate(() => {
+        for (const animation of document.getAnimations()) {
+          try {
+            animation.finish()
+          } catch {
+            // Infinite decorative animations have no finite endpoint
+          }
+        }
+      })
+      await this.page!.evaluate(() => new Promise<void>(r => (window as any).__realSetTimeout(r, 32)))
+      await this.waitForAssetsToLoad()
+      await this.captureFrame()
+      return
+    }
+
     // ── Transition frames ────────────────────────────────────────────────────
     if (includeTransition && transitionDuration > 0) {
       const transFrameCount = Math.ceil(transitionDuration / FRAME_MS)
