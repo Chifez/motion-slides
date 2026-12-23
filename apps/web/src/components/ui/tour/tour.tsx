@@ -230,76 +230,68 @@ function TourContent() {
   const positionStyle = (() => {
     const vw = isSSR ? 1024 : window.innerWidth
     const vh = isSSR ? 768 : window.innerHeight
+    const pad = 16
 
     if (vw < 768) {
       return {
-        left: '16px',
-        bottom: '16px',
+        left: `${pad}px`,
+        bottom: `${pad}px`,
         position: 'fixed' as const,
-        width: 'calc(100% - 32px)',
+        width: `calc(100% - ${pad * 2}px)`,
       }
     }
+
+    const cardWidth = Math.min(cardSize.width, vw - pad * 2)
+    const cardHeight = cardSize.height
+    const clampLeft = (val: number) => Math.max(pad, Math.min(val, vw - cardWidth - pad))
+    const clampTop = (val: number) => Math.max(pad, Math.min(val, vh - cardHeight - pad))
 
     if (!targetRect) {
       return {
-        left: `calc(50% - ${cardSize.width / 2}px)`,
-        top: `calc(50% - ${cardSize.height / 2}px)`,
+        left: `${clampLeft((vw - cardWidth) / 2)}px`,
+        top: `${clampTop((vh - cardHeight) / 2)}px`,
         position: 'fixed' as const,
       }
     }
 
-    const pad = 16
-    const viewportWidth = vw
-    const viewportHeight = vh
-    const cardWidth = cardSize.width
-    const cardHeight = cardSize.height
-
-    const isSidebarOrStage = targetRect.height > viewportHeight * 0.6
+    const isSidebarOrStage = targetRect.height > vh * 0.6
 
     if (isSidebarOrStage) {
       const targetCenter = targetRect.left + targetRect.width / 2
-      const isLeft = targetCenter < viewportWidth / 2
+      const isLeft = targetCenter < vw / 2
 
       if (activeStepData.selector === '#tour-canvas-stage') {
         return {
-          left: `${targetRect.left + (targetRect.width - cardWidth) / 2}px`,
-          top: `${targetRect.top + pad}px`,
-          position: 'absolute' as const,
+          left: `${clampLeft(targetRect.left + (targetRect.width - cardWidth) / 2)}px`,
+          top: `${clampTop(targetRect.top + pad)}px`,
+          position: 'fixed' as const,
         }
       }
 
       if (isLeft) {
         return {
-          left: `${targetRect.right + pad}px`,
-          top: `${targetRect.top + pad}px`,
-          position: 'absolute' as const,
+          left: `${clampLeft(targetRect.right + pad)}px`,
+          top: `${clampTop(targetRect.top + pad)}px`,
+          position: 'fixed' as const,
         }
-      } else {
-        return {
-          left: `${targetRect.left - cardWidth - pad}px`,
-          top: `${targetRect.top + pad}px`,
-          position: 'absolute' as const,
-        }
+      }
+
+      return {
+        left: `${clampLeft(targetRect.left - cardWidth - pad)}px`,
+        top: `${clampTop(targetRect.top + pad)}px`,
+        position: 'fixed' as const,
       }
     }
 
     let top = targetRect.bottom + pad
-    let left = targetRect.left + (targetRect.width - cardWidth) / 2
-
-    if (left < pad) {
-      left = pad
-    } else if (left + cardWidth > viewportWidth - pad) {
-      left = viewportWidth - cardWidth - pad
-    }
-
-    if (top + cardHeight > viewportHeight) {
+    if (top + cardHeight > vh - pad) {
       top = targetRect.top - cardHeight - pad
     }
 
     return {
-      left: `${left}px`,
-      top: `${top}px`,
-      position: 'absolute' as const,
+      left: `${clampLeft(targetRect.left + (targetRect.width - cardWidth) / 2)}px`,
+      top: `${clampTop(top)}px`,
+      position: 'fixed' as const,
     }
   })()
 
@@ -308,38 +300,39 @@ function TourContent() {
   return (
     <motion.div
       ref={cardRef}
-      layout
-      initial={{ opacity: 0, y: 15, scale: 0.97 }}
+      initial={{ opacity: 0, y: 12, scale: 0.97 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 10, scale: 0.97 }}
-      transition={{ duration: 0.25, ease: 'easeOut' }}
+      transition={{ duration: 0.2, ease: 'easeOut' }}
       style={positionStyle}
-      className="w-full max-w-xs md:max-w-sm pointer-events-auto rounded-2xl border border-(--ms-border-strong) bg-(--ms-bg-elevated)/80 backdrop-blur-xl shadow-2xl p-5 select-none relative overflow-hidden"
+      className="w-full max-w-xs md:max-w-sm pointer-events-auto rounded-2xl border border-(--ms-border-strong) bg-(--ms-bg-elevated)/90 backdrop-blur-xl shadow-2xl p-5 select-none overflow-hidden transition-[left,top] duration-200 ease-out"
     >
       <div className="absolute -top-12 -left-12 w-24 h-24 rounded-full bg-blue-500/10 blur-xl pointer-events-none" />
       <div className="absolute -bottom-12 -right-12 w-24 h-24 rounded-full bg-purple-500/10 blur-xl pointer-events-none" />
 
       <button
+        type="button"
         onClick={skipTour}
-        className="absolute top-4 right-4 p-1 rounded-md text-(--ms-text-muted) hover:text-(--ms-text-primary) transition-colors border-none bg-transparent cursor-pointer"
+        aria-label="Skip Tour"
+        className="absolute top-4 right-4 z-20 p-1 rounded-md text-(--ms-text-muted) hover:text-(--ms-text-primary) hover:bg-(--ms-border)/60 transition-colors border-none bg-transparent cursor-pointer"
         title="Skip Tour"
       >
         <X size={15} />
       </button>
 
       <div className="flex flex-col gap-3 relative z-10">
-        <AnimatePresence mode="popLayout">
+        <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={activeStep}
-            initial={{ opacity: 0, x: 15 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -15 }}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.14, ease: 'easeOut' }}
             className="flex flex-col gap-3"
           >
-            <header className="flex items-center gap-2">
+            <header className="flex items-center gap-2 pr-7">
               {!targetRect && (
-                <div className="w-6 h-6 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400">
+                <div className="w-6 h-6 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
                   <Sparkles size={13} />
                 </div>
               )}
@@ -362,6 +355,7 @@ function TourContent() {
           <div className="flex items-center gap-2">
             {activeStep > 0 && (
               <button
+                type="button"
                 onClick={prevStep}
                 className="flex items-center gap-1 text-[11px] font-medium text-(--ms-text-secondary) hover:text-(--ms-text-primary) px-2.5 py-1.5 rounded-lg hover:bg-white/5 transition-colors border-none bg-transparent cursor-pointer"
               >
@@ -370,6 +364,7 @@ function TourContent() {
             )}
 
             <button
+              type="button"
               onClick={nextStep}
               className="flex items-center gap-1 bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold px-3 py-1.5 rounded-lg shadow-md shadow-blue-600/15 hover:shadow-blue-600/25 transition cursor-pointer border-none"
             >
