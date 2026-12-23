@@ -92,10 +92,17 @@ export function buildSignedLocalDownloadUrl(jobId: string): string {
   return `/api/download/${jobId}?token=${encodeURIComponent(token)}`
 }
 
+const EXPORT_TOKEN_AUDIENCE = 'motionslides-export'
+const EXPORT_KEY_DOMAIN = 'motionslides:export-session:v1'
+
+function deriveExportSigningKey(secret: string): Buffer {
+  return crypto.createHmac('sha256', secret).update(EXPORT_KEY_DOMAIN).digest()
+}
+
 /**
  * Verifies a short-lived HMAC-SHA256 bearer token minted by the web app
- * (`/api/export/token`) using the shared `EXPORT_INTERNAL_SECRET`.
- * Format: `Bearer <base64url({ sub, exp })>.<hexHmacSha256>`
+ * (`/api/export/token`) using a domain-separated subkey derived from `EXPORT_INTERNAL_SECRET`.
+ * Format: `Bearer <base64url({ sub, aud, exp })>.<hexHmacSha256>`
  */
 export function verifyExportSessionToken(
   authHeader: string | undefined,
@@ -112,8 +119,9 @@ export function verifyExportSessionToken(
   const payloadB64 = token.slice(0, dot)
   const suppliedSig = token.slice(dot + 1)
 
+  const key = deriveExportSigningKey(secret)
   const expectedSig = crypto
-    .createHmac('sha256', secret)
+    .createHmac('sha256', key)
     .update(payloadB64)
     .digest('hex')
 
@@ -124,11 +132,13 @@ export function verifyExportSessionToken(
   try {
     const decoded = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
       sub?: unknown
+      aud?: unknown
       exp?: unknown
     }
     if (
       typeof decoded.sub !== 'string' ||
       !decoded.sub ||
+      decoded.aud !== EXPORT_TOKEN_AUDIENCE ||
       typeof decoded.exp !== 'number' ||
       !Number.isInteger(decoded.exp) ||
       decoded.exp < Math.floor(Date.now() / 1000)
