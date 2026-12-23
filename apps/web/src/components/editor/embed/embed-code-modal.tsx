@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Eye, Settings, AlertTriangle } from 'lucide-react'
+import { X, Eye, Settings, AlertTriangle, Globe, Loader2 } from 'lucide-react'
 import type { Project } from '@motionslides/shared'
 import { useEmbedCode } from '@/hooks/use-embed-code'
+import { useShareMenu } from '@/hooks/use-share-menu'
 import { ThemeSelector } from './theme-selector'
 import { EmbedToggle } from './embed-toggle'
 import { CodeOutputPanel } from './code-output-panel'
@@ -19,6 +20,7 @@ export function EmbedCodeModal({ isOpen, onClose, project }: Props) {
   const [autoplay, setAutoplay] = useState(false)
   const [loop, setLoop] = useState(true)
   const [controls, setControls] = useState(true)
+  const { shareState, makePublic } = useShareMenu(project)
 
   const {
     activeTab,
@@ -74,16 +76,41 @@ export function EmbedCodeModal({ isOpen, onClose, project }: Props) {
           </div>
 
           <div className="flex-1 overflow-y-auto p-6 space-y-6">
-            {!isPublic && (
+            {!isPublic ? (
               <div
                 role="note"
-                className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200"
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200"
               >
-                <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-400" />
-                <div>
-                  <span className="font-semibold text-amber-100">Deck visibility is currently {project.visibility}.</span>{' '}
-                  External websites cannot view this embed until you set visibility to <span className="font-semibold text-amber-100">Public</span> in Share settings. Collaborative share keys are never embedded in public iframe markup.
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-400" />
+                  <div>
+                    <span className="font-semibold text-amber-100">Deck visibility is currently {project.visibility}.</span>{' '}
+                    External websites cannot view this embed until visibility is set to <span className="font-semibold text-amber-100">Public</span>.
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => void makePublic()}
+                  disabled={shareState.status === 'syncing'}
+                  className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-semibold text-xs px-3 py-1.5 border-none cursor-pointer transition-colors disabled:opacity-60 active:scale-[0.97]"
+                >
+                  {shareState.status === 'syncing' ? (
+                    <Loader2 size={12} className="animate-spin" />
+                  ) : (
+                    <Globe size={12} />
+                  )}
+                  <span>Make Public</span>
+                </button>
+              </div>
+            ) : (
+              <div
+                role="status"
+                className="flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-200"
+              >
+                <Globe size={14} className="shrink-0 text-emerald-400" />
+                <span>
+                  <span className="font-semibold text-emerald-100">Public embed active.</span> Any external website can render this iframe.
+                </span>
               </div>
             )}
 

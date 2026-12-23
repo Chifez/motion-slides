@@ -34,25 +34,29 @@ export function useShareMenu(project: Project) {
     await navigator.clipboard.writeText(url)
   }
 
-  const toggleSharing = async () => {
-    const isCurrentlyShared = project.visibility !== 'private'
-    const newVisibility = isCurrentlyShared ? 'private' : 'link-shared'
-    const shouldRotate = !isCurrentlyShared
-    
+  const setVisibility = async (
+    newVisibility: Project['visibility'],
+    rotateKey = false,
+  ) => {
     setIsMutating(true)
     try {
+      const store = useEditorStore.getState()
+      if (!project.synced && store.user) {
+        await store.syncProjects()
+      }
+
       const result = await updateProjectVisibilityAction({
         data: {
           projectId: project.id,
           visibility: newVisibility,
-          rotateKey: shouldRotate
-        }
+          rotateKey,
+        },
       })
       if (result.success) {
-        const updates: Partial<Project> = { 
+        const updates: Partial<Project> = {
           visibility: newVisibility,
           synced: true,
-          updatedAt: result.updatedAt ?? Date.now()
+          updatedAt: result.updatedAt ?? Date.now(),
         }
         if (result.shareKey) {
           updates.shareKey = result.shareKey
@@ -60,37 +64,33 @@ export function useShareMenu(project: Project) {
         updateProject(project.id, updates)
       }
     } catch (error) {
-      console.error('Failed to toggle sharing:', error)
+      console.error('Failed to update project visibility:', error)
     } finally {
       setIsMutating(false)
     }
   }
 
+  const toggleSharing = async () => {
+    const isCurrentlyShared = project.visibility !== 'private'
+    const newVisibility = isCurrentlyShared ? 'private' : 'link-shared'
+    await setVisibility(newVisibility, !isCurrentlyShared)
+  }
+
+  const togglePublic = async () => {
+    const isCurrentlyPublic = project.visibility === 'public'
+    const newVisibility = isCurrentlyPublic ? 'link-shared' : 'public'
+    await setVisibility(newVisibility, false)
+  }
+
+  const makePublic = async () => {
+    if (project.visibility === 'public') return
+    await setVisibility('public', false)
+  }
+
   const toggleCollaborative = async () => {
     const isCurrentlyCollab = project.visibility === 'collaborative'
     const newVisibility = isCurrentlyCollab ? 'link-shared' : 'collaborative'
-    
-    setIsMutating(true)
-    try {
-      const result = await updateProjectVisibilityAction({
-        data: {
-          projectId: project.id,
-          visibility: newVisibility,
-          rotateKey: false
-        }
-      })
-      if (result.success) {
-        updateProject(project.id, { 
-          visibility: newVisibility,
-          synced: true,
-          updatedAt: result.updatedAt ?? Date.now()
-        })
-      }
-    } catch (error) {
-      console.error('Failed to toggle collaborative mode:', error)
-    } finally {
-      setIsMutating(false)
-    }
+    await setVisibility(newVisibility, false)
   }
 
   const rotateKey = async () => {
@@ -118,8 +118,10 @@ export function useShareMenu(project: Project) {
     baseUrl,
     copyLink,
     toggleSharing,
+    togglePublic,
+    makePublic,
     toggleCollaborative,
-    rotateKey
+    rotateKey,
   }
 }
 

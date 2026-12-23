@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react'
-import { Share2, Copy, Lock, Check, Link as LinkIcon, Eye, Unlock, Code } from 'lucide-react'
+import { Share2, Copy, Lock, Check, Link as LinkIcon, Eye, Unlock, Code, Globe } from 'lucide-react'
 import type { Project } from '@motionslides/shared'
 import { useClickOutside } from '@/hooks/use-click-outside'
 import { motion } from 'framer-motion'
@@ -22,6 +22,7 @@ export function ShareMenu({ project, isMobile }: Props) {
     shareState,
     copyLink,
     toggleSharing,
+    togglePublic,
     toggleCollaborative,
     rotateKey
   } = useShareMenu(project)
@@ -35,6 +36,7 @@ export function ShareMenu({ project, isMobile }: Props) {
   }
 
   const isShared = project.visibility !== 'private'
+  const isPublic = project.visibility === 'public'
   const isCollaborative = project.visibility === 'collaborative'
 
   return (
@@ -124,6 +126,32 @@ export function ShareMenu({ project, isMobile }: Props) {
               </button>
             </div>
 
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className={`text-[11px] font-medium text-(--ms-text-secondary) flex items-center gap-1 transition-opacity duration-300 ${isShared ? 'opacity-100' : 'opacity-40'}`}>
+                  <Globe size={10} className={isPublic ? 'text-emerald-400' : ''} /> Public (Allow Embeds)
+                </span>
+                <button
+                  type="button"
+                  onClick={togglePublic}
+                  disabled={!isShared || shareState.status === 'syncing'}
+                  aria-label="Toggle public embed access"
+                  className={`relative w-7 h-4 rounded-full transition-colors border-none cursor-pointer outline-none disabled:cursor-not-allowed ${isPublic ? 'bg-emerald-500' : 'bg-neutral-800'}`}
+                >
+                  <motion.div
+                    animate={{ x: isPublic ? 14 : 2 }}
+                    initial={false}
+                    className="absolute top-0.5 left-0 w-3 h-3 bg-white rounded-full shadow-sm"
+                  />
+                </button>
+              </div>
+              <div className="text-[9px] text-(--ms-text-muted) pl-1">
+                {isPublic
+                  ? 'Anyone can view this deck via iframe embeds on external websites.'
+                  : isShared ? 'Enable public access so external websites can render this embed.' : 'Enable link sharing first to allow public embeds.'}
+              </div>
+            </div>
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">

@@ -79,10 +79,10 @@ export const Route = createFileRoute('/embed/$projectId')({
         { name: 'description', content: desc },
         { property: 'og:title', content: title },
         { property: 'og:description', content: desc },
-        { property: 'og:image', content: '/og-image.png' },
+        { property: 'og:image', content: 'https://motionslides.app/og-image.png' },
         { name: 'twitter:title', content: title },
         { name: 'twitter:description', content: desc },
-        { name: 'twitter:image', content: '/og-image.png' },
+        { name: 'twitter:image', content: 'https://motionslides.app/og-image.png' },
       ],
     }
   },
