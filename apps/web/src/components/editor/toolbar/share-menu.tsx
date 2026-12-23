@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react'
-import { Share2, Copy, Lock, Check, Link as LinkIcon, Eye, Unlock, Code, Globe } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { Share2, Copy, Lock, Check, Link as LinkIcon, Eye, Unlock, Code, Globe, X } from 'lucide-react'
 import type { Project } from '@motionslides/shared'
 import { useClickOutside } from '@/hooks/use-click-outside'
 import { motion } from 'framer-motion'
@@ -10,9 +11,10 @@ import { UI_SPRING } from '@/lib/motion-engine'
 interface Props {
   project: Project
   isMobile?: boolean
+  onCloseMobile?: () => void
 }
 
-export function ShareMenu({ project, isMobile }: Props) {
+export function ShareMenu({ project, isMobile, onCloseMobile }: Props) {
   const [isOpen, setIsOpen] = useState(false)
   const [copiedType, setCopiedType] = useState<'edit' | 'view' | null>(null)
   const [embedOpen, setEmbedOpen] = useState(false)
@@ -27,7 +29,14 @@ export function ShareMenu({ project, isMobile }: Props) {
     rotateKey
   } = useShareMenu(project)
 
-  useClickOutside(ref, () => setIsOpen(false))
+  useClickOutside(ref, () => {
+    if (!isMobile) setIsOpen(false)
+  })
+
+  const closeShare = () => {
+    setIsOpen(false)
+    if (isMobile) onCloseMobile?.()
+  }
 
   const handleCopy = async (type: 'edit' | 'view') => {
     await copyLink(type)
@@ -39,27 +48,28 @@ export function ShareMenu({ project, isMobile }: Props) {
   const isPublic = project.visibility === 'public'
   const isCollaborative = project.visibility === 'collaborative'
 
-  return (
-    <div className={isMobile ? 'absolute inset-0' : 'relative'} ref={ref}>
-      <button
-        type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className={isMobile ? 'absolute inset-0 w-full h-full opacity-0 cursor-pointer' : 'inline-flex items-center gap-1.5 bg-white/5 hover:bg-white/10 text-(--ms-text-secondary) hover:text-(--ms-text-primary) text-xs font-medium px-3 py-1.5 rounded-md transition border border-(--ms-border) cursor-pointer'}
-        title="Share Project"
-        aria-label="Share Project"
-      >
-        {!isMobile && <Share2 size={13} />}
-        {!isMobile && <span className="hidden md:inline">Share</span>}
-      </button>
-
-      {isOpen && (
-        <div
-          className={
-            isMobile
-              ? 'fixed inset-x-4 top-20 bg-(--ms-bg-elevated) border border-(--ms-border-strong) rounded-xl shadow-2xl z-[120] p-4 max-h-[80vh] overflow-y-auto'
-              : 'absolute right-0 top-full mt-2 w-80 bg-(--ms-bg-elevated) border border-(--ms-border) rounded-xl shadow-2xl z-100 p-4 animate-in fade-in slide-in-from-top-2 duration-200'
-          }
-        >
+  const panelContent = (
+    <div
+      className={
+        isMobile
+          ? 'w-full max-w-sm bg-(--ms-bg-elevated) border border-(--ms-border-strong) rounded-xl shadow-2xl p-4 max-h-[80vh] overflow-y-auto'
+          : 'absolute right-0 top-full mt-2 w-80 bg-(--ms-bg-elevated) border border-(--ms-border) rounded-xl shadow-2xl z-100 p-4 animate-in fade-in slide-in-from-top-2 duration-200'
+      }
+      onClick={isMobile ? (e) => e.stopPropagation() : undefined}
+    >
+      {isMobile && (
+        <div className="flex items-center justify-between mb-3 pb-2 border-b border-(--ms-border)">
+          <span className="text-xs font-semibold text-(--ms-text-primary)">Share Deck</span>
+          <button
+            type="button"
+            onClick={closeShare}
+            aria-label="Close share menu"
+            className="p-1 rounded-md text-(--ms-text-muted) hover:text-(--ms-text-primary) bg-transparent border-none cursor-pointer"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
           <div className="flex items-center justify-between mb-5">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-lg bg-blue-600/20 flex items-center justify-center text-blue-400">
@@ -205,7 +215,34 @@ export function ShareMenu({ project, isMobile }: Props) {
             </div>
           </div>
         </div>
-      )}
+  )
+
+  return (
+    <div className={isMobile ? 'absolute inset-0' : 'relative'} ref={ref}>
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className={isMobile ? 'absolute inset-0 w-full h-full opacity-0 cursor-pointer' : 'inline-flex items-center gap-1.5 bg-white/5 hover:bg-white/10 text-(--ms-text-secondary) hover:text-(--ms-text-primary) text-xs font-medium px-3 py-1.5 rounded-md transition border border-(--ms-border) cursor-pointer'}
+        title="Share Project"
+        aria-label="Share Project"
+      >
+        {!isMobile && <Share2 size={13} />}
+        {!isMobile && <span className="hidden md:inline">Share</span>}
+      </button>
+
+      {isOpen &&
+        (isMobile && typeof document !== 'undefined'
+          ? createPortal(
+              <div
+                data-mobile-toolbar-portal="true"
+                className="fixed inset-0 z-[140] bg-black/50 backdrop-blur-[2px] flex items-start justify-center pt-16 px-4"
+                onClick={closeShare}
+              >
+                {panelContent}
+              </div>,
+              document.body,
+            )
+          : panelContent)}
 
       <EmbedCodeModal
         isOpen={embedOpen}

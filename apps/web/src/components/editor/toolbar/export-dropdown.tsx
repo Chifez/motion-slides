@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { Download, Film, FileText, Share2, X, Presentation } from 'lucide-react'
 import { useEditorStore } from '@/store/editor-store'
 import { useClickOutside } from '@/hooks/use-click-outside'
@@ -69,7 +70,14 @@ export function ExportDropdown({
   const startEditorExport = useEditorStore((s) => s.startEditorExport)
   const startPptxExport = useEditorStore((s) => s.startPptxExport)
   const ref = useRef<HTMLDivElement>(null)
-  useClickOutside(ref, () => setOpen(false))
+  useClickOutside(ref, () => {
+    if (!isMobile) setOpen(false)
+  })
+
+  const closeMobileModal = () => {
+    setOpen(false)
+    onActionComplete?.()
+  }
 
   const handleExportJSON = () => {
     const proj = useEditorStore.getState().activeProject()
@@ -109,6 +117,109 @@ export function ExportDropdown({
     void startEditorExport('mp4', `${preset.name} MP4`)
   }
 
+  const menuContent = (
+    <div
+      className={
+        isMobile
+          ? 'w-full max-w-sm bg-(--ms-bg-elevated) border border-(--ms-border-strong) rounded-xl shadow-2xl p-4 max-h-[80vh] overflow-y-auto transition-colors'
+          : 'absolute right-0 top-full mt-1.5 bg-(--ms-bg-elevated) border border-(--ms-border) rounded-lg shadow-2xl z-999 p-3 w-64 transition-colors'
+      }
+      onClick={isMobile ? (e) => e.stopPropagation() : undefined}
+    >
+      {isMobile && (
+        <div className="flex items-center justify-between mb-3 pb-2 border-b border-(--ms-border)">
+          <span className="text-xs font-semibold text-(--ms-text-primary)">Export Deck</span>
+          <button
+            type="button"
+            onClick={closeMobileModal}
+            aria-label="Close export menu"
+            className="p-1 rounded-md text-(--ms-text-muted) hover:text-(--ms-text-primary) bg-transparent border-none cursor-pointer"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      <div className="space-y-1 mb-3">
+        <button
+          type="button"
+          onClick={() => handleExportFormat('mp4')}
+          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[12px] text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent text-left"
+        >
+          <Film size={14} className="text-blue-400" />
+          <div>
+            <div className="font-medium">Video (MP4)</div>
+            <div className="text-[10px] text-(--ms-text-muted)">Standard compatibility</div>
+          </div>
+        </button>
+        <button
+          type="button"
+          onClick={() => handleExportFormat('gif')}
+          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[12px] text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent text-left"
+        >
+          <Film size={14} className="text-purple-400" />
+          <div>
+            <div className="font-medium">Animated GIF</div>
+            <div className="text-[10px] text-(--ms-text-muted)">Looping image</div>
+          </div>
+        </button>
+        <button
+          type="button"
+          onClick={() => handleExportFormat('pdf')}
+          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[12px] text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent text-left"
+        >
+          <FileText size={14} className="text-red-400" />
+          <div>
+            <div className="font-medium">PDF Document</div>
+            <div className="text-[10px] text-(--ms-text-muted)">Static slide deck</div>
+          </div>
+        </button>
+        <button
+          type="button"
+          onClick={handleExportPPTX}
+          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[12px] text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent text-left"
+        >
+          <Presentation size={14} className="text-amber-400" />
+          <div>
+            <div className="font-medium">PowerPoint (.pptx)</div>
+            <div className="text-[10px] text-(--ms-text-muted)">Editable in Google Slides &amp; PPT</div>
+          </div>
+        </button>
+        <button
+          type="button"
+          onClick={handleExportJSON}
+          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[12px] text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent text-left"
+        >
+          <FileText size={14} className="text-emerald-400" />
+          <div>
+            <div className="font-medium">Project (JSON)</div>
+            <div className="text-[10px] text-(--ms-text-muted)">Backup / import</div>
+          </div>
+        </button>
+      </div>
+
+      <div className="border-t border-(--ms-border) pt-2.5">
+        <span className="text-[10px] font-semibold text-(--ms-text-muted) uppercase tracking-wider block mb-2">Export for Social</span>
+        <div className="grid grid-cols-3 gap-1.5">
+          {SOCIAL_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => handleSocialExport(preset)}
+              className="flex flex-col items-center gap-1 px-1.5 py-2 rounded-md hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent group"
+              title={`${preset.resolution.width}×${preset.resolution.height}${preset.maxDurationHint ? ` • max ${preset.maxDurationHint}` : ''}`}
+            >
+              <PlatformIcon id={preset.id} />
+              <span className="text-[9px] text-(--ms-text-muted) group-hover:text-(--ms-text-primary) transition-colors leading-tight text-center">
+                {preset.name}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+
   return (
     <div className={isMobile ? 'absolute inset-0' : 'relative'} ref={ref}>
       <button
@@ -121,107 +232,19 @@ export function ExportDropdown({
         {!isMobile && <Download size={13} />}
         {!isMobile && !isViewportMobile && 'Export'}
       </button>
-      {open && (
-        <div
-          className={
-            isMobile
-              ? 'fixed inset-x-4 top-20 bg-(--ms-bg-elevated) border border-(--ms-border-strong) rounded-xl shadow-2xl z-[120] p-4 max-h-[80vh] overflow-y-auto transition-colors'
-              : 'absolute right-0 top-full mt-1.5 bg-(--ms-bg-elevated) border border-(--ms-border) rounded-lg shadow-2xl z-999 p-3 w-64 transition-colors'
-          }
-        >
-          {isMobile && (
-            <div className="flex items-center justify-between mb-3 pb-2 border-b border-(--ms-border)">
-              <span className="text-xs font-semibold text-(--ms-text-primary)">Export Deck</span>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label="Close export menu"
-                className="p-1 rounded-md text-(--ms-text-muted) hover:text-(--ms-text-primary) bg-transparent border-none cursor-pointer"
+      {open &&
+        (isMobile && typeof document !== 'undefined'
+          ? createPortal(
+              <div
+                data-mobile-toolbar-portal="true"
+                className="fixed inset-0 z-[140] bg-black/50 backdrop-blur-[2px] flex items-start justify-center pt-16 px-4"
+                onClick={closeMobileModal}
               >
-                <X size={14} />
-              </button>
-            </div>
-          )}
-
-          <div className="space-y-1 mb-3">
-            <button
-              type="button"
-              onClick={() => handleExportFormat('mp4')}
-              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[12px] text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent text-left"
-            >
-              <Film size={14} className="text-blue-400" />
-              <div>
-                <div className="font-medium">Video (MP4)</div>
-                <div className="text-[10px] text-(--ms-text-muted)">Standard compatibility</div>
-              </div>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleExportFormat('gif')}
-              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[12px] text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent text-left"
-            >
-              <Film size={14} className="text-purple-400" />
-              <div>
-                <div className="font-medium">Animated GIF</div>
-                <div className="text-[10px] text-(--ms-text-muted)">Looping image</div>
-              </div>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleExportFormat('pdf')}
-              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[12px] text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent text-left"
-            >
-              <FileText size={14} className="text-red-400" />
-              <div>
-                <div className="font-medium">PDF Document</div>
-                <div className="text-[10px] text-(--ms-text-muted)">Static slide deck</div>
-              </div>
-            </button>
-            <button
-              type="button"
-              onClick={handleExportPPTX}
-              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[12px] text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent text-left"
-            >
-              <Presentation size={14} className="text-amber-400" />
-              <div>
-                <div className="font-medium">PowerPoint (.pptx)</div>
-                <div className="text-[10px] text-(--ms-text-muted)">Editable in Google Slides &amp; PPT</div>
-              </div>
-            </button>
-            <button
-              type="button"
-              onClick={handleExportJSON}
-              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[12px] text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent text-left"
-            >
-              <FileText size={14} className="text-emerald-400" />
-              <div>
-                <div className="font-medium">Project (JSON)</div>
-                <div className="text-[10px] text-(--ms-text-muted)">Backup / import</div>
-              </div>
-            </button>
-          </div>
-
-          <div className="border-t border-(--ms-border) pt-2.5">
-            <span className="text-[10px] font-semibold text-(--ms-text-muted) uppercase tracking-wider block mb-2">Export for Social</span>
-            <div className="grid grid-cols-3 gap-1.5">
-              {SOCIAL_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => handleSocialExport(preset)}
-                  className="flex flex-col items-center gap-1 px-1.5 py-2 rounded-md hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent group"
-                  title={`${preset.resolution.width}×${preset.resolution.height}${preset.maxDurationHint ? ` • max ${preset.maxDurationHint}` : ''}`}
-                >
-                  <PlatformIcon id={preset.id} />
-                  <span className="text-[9px] text-(--ms-text-muted) group-hover:text-(--ms-text-primary) transition-colors leading-tight text-center">
-                    {preset.name}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+                {menuContent}
+              </div>,
+              document.body,
+            )
+          : menuContent)}
     </div>
   )
 }

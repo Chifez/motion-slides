@@ -25,7 +25,7 @@ export function ExportProgressToast() {
           animate={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
           exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.96 }}
           transition={{ duration: shouldReduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}
-          className="fixed bottom-5 sm:bottom-6 left-1/2 -translate-x-1/2 z-[150] w-[calc(100vw-2rem)] max-w-[420px] rounded-2xl border border-(--ms-border-strong) bg-(--ms-bg-surface)/95 backdrop-blur-xl px-4 py-3 shadow-[0_20px_60px_rgba(0,0,0,0.55)]"
+          className="fixed bottom-24 sm:bottom-20 left-1/2 -translate-x-1/2 z-[150] w-[calc(100vw-2rem)] max-w-[420px] rounded-2xl border border-(--ms-border-strong) bg-(--ms-bg-surface)/95 backdrop-blur-xl px-4 py-3 shadow-[0_20px_60px_rgba(0,0,0,0.55)]"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2.5 min-w-0 flex-1">

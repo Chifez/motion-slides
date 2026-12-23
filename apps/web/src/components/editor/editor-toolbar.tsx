@@ -107,6 +107,10 @@ export function EditorToolbar({ projectId }: Props) {
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
+      const target = event.target as HTMLElement | null
+      if (target?.closest('[data-mobile-toolbar-portal="true"]')) {
+        return
+      }
       if (mobileMoreRef.current && !mobileMoreRef.current.contains(event.target as Node)) {
         setMobileMoreOpen(false)
       }
@@ -437,7 +441,7 @@ export function EditorToolbar({ projectId }: Props) {
                       <div className="relative h-10 w-full flex items-center gap-2.5 px-3 rounded-lg hover:bg-(--ms-border) transition-colors">
                         <Settings size={16} className="text-(--ms-text-muted)" />
                         <span className="text-sm text-(--ms-text-secondary)">Settings</span>
-                        <SettingsDropdown isMobile />
+                        <SettingsDropdown isMobile onCloseMobile={() => setMobileMoreOpen(false)} />
                       </div>
                       <div className="relative h-10 w-full flex items-center gap-2.5 px-3 rounded-lg hover:bg-(--ms-border) transition-colors">
                         <Download size={16} className="text-(--ms-text-muted)" />
@@ -448,7 +452,7 @@ export function EditorToolbar({ projectId }: Props) {
                         <div className="relative h-10 w-full flex items-center gap-2.5 px-3 rounded-lg hover:bg-(--ms-border) transition-colors">
                           <Users size={16} className="text-(--ms-text-muted)" />
                           <span className="text-sm text-(--ms-text-secondary)">Share</span>
-                          <ShareMenu project={project} isMobile />
+                          <ShareMenu project={project} isMobile onCloseMobile={() => setMobileMoreOpen(false)} />
                         </div>
                       )}
                       {((!!project.forkedFromId) || (!!project.ownerId && !!user)) && (

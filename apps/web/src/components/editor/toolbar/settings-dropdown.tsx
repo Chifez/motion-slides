@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Settings, X, Sun, Moon, Palette, SlidersHorizontal } from 'lucide-react'
 import { useEditorStore } from '@/store/editor-store'
 import { useClickOutside } from '@/hooks/use-click-outside'
@@ -17,10 +18,12 @@ const selectCls = "w-full bg-(--ms-bg-base) border border-(--ms-border) rounded-
 
 export function SettingsDropdown({
   isMobile,
+  onCloseMobile,
   onOpenBrandKits,
   onOpenTasteStudio,
 }: {
   isMobile?: boolean
+  onCloseMobile?: () => void
   onOpenBrandKits?: () => void
   onOpenTasteStudio?: () => void
 }) {
@@ -31,7 +34,14 @@ export function SettingsDropdown({
   const setCustomCanvasDimensions = useEditorStore(s => s.setCustomCanvasDimensions)
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
-  useClickOutside(ref, () => setOpen(false))
+  useClickOutside(ref, () => {
+    if (!isMobile) setOpen(false)
+  })
+
+  const closeSettings = () => {
+    setOpen(false)
+    if (isMobile) onCloseMobile?.()
+  }
 
   const activeRatio = playbackSettings.aspectRatio
   const resolutionsForRatio = EXPORT_RESOLUTIONS[activeRatio]
@@ -57,25 +67,21 @@ export function SettingsDropdown({
     }
   }
 
-  return (
-    <div className={isMobile ? 'absolute inset-0' : 'relative'} ref={ref}>
-      <button
-        type="button"
-        className={isMobile ? 'absolute inset-0 w-full h-full opacity-0 cursor-pointer' : btnBase}
-        onClick={() => setOpen(!open)}
-        title="Project Settings"
-        aria-label="Project Settings"
-      >
-        {!isMobile && <Settings size={13} />}
-      </button>
-      {open && (
-        <div className={isMobile ? "fixed inset-x-4 top-20 bg-(--ms-bg-elevated) border border-(--ms-border) rounded-xl shadow-2xl z-[110] p-4 max-h-[80vh] overflow-y-auto custom-scrollbar" : "absolute right-0 top-full mt-1.5 bg-(--ms-bg-elevated) border border-(--ms-border) rounded-lg shadow-2xl z-999 p-3 w-72 max-h-[80vh] overflow-y-auto custom-scrollbar"}>
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-[11px] font-semibold text-(--ms-text-secondary) uppercase tracking-wider">Settings</span>
-            <button onClick={() => setOpen(false)} className="p-0.5 rounded text-(--ms-text-muted) hover:text-(--ms-text-primary) bg-transparent border-none cursor-pointer">
-              <X size={12} />
-            </button>
-          </div>
+  const panelContent = (
+    <div
+      className={
+        isMobile
+          ? 'w-full max-w-sm bg-(--ms-bg-elevated) border border-(--ms-border-strong) rounded-xl shadow-2xl p-4 max-h-[80vh] overflow-y-auto custom-scrollbar'
+          : 'absolute right-0 top-full mt-1.5 bg-(--ms-bg-elevated) border border-(--ms-border) rounded-lg shadow-2xl z-999 p-3 w-72 max-h-[80vh] overflow-y-auto custom-scrollbar'
+      }
+      onClick={isMobile ? (e) => e.stopPropagation() : undefined}
+    >
+      <div className="flex items-center justify-between mb-3">
+        <span className="text-[11px] font-semibold text-(--ms-text-secondary) uppercase tracking-wider">Settings</span>
+        <button type="button" onClick={closeSettings} aria-label="Close settings" className="p-0.5 rounded text-(--ms-text-muted) hover:text-(--ms-text-primary) bg-transparent border-none cursor-pointer">
+          <X size={12} />
+        </button>
+      </div>
           
           <div className="space-y-3">
             <div className="flex items-center justify-between pb-3 border-b border-(--ms-border) md:hidden">
@@ -246,7 +252,32 @@ export function SettingsDropdown({
             )}
           </div>
         </div>
-      )}
+  )
+
+  return (
+    <div className={isMobile ? 'absolute inset-0' : 'relative'} ref={ref}>
+      <button
+        type="button"
+        className={isMobile ? 'absolute inset-0 w-full h-full opacity-0 cursor-pointer' : btnBase}
+        onClick={() => setOpen(!open)}
+        title="Project Settings"
+        aria-label="Project Settings"
+      >
+        {!isMobile && <Settings size={13} />}
+      </button>
+      {open &&
+        (isMobile && typeof document !== 'undefined'
+          ? createPortal(
+              <div
+                data-mobile-toolbar-portal="true"
+                className="fixed inset-0 z-[140] bg-black/50 backdrop-blur-[2px] flex items-start justify-center pt-16 px-4"
+                onClick={closeSettings}
+              >
+                {panelContent}
+              </div>,
+              document.body,
+            )
+          : panelContent)}
     </div>
   )
 }
