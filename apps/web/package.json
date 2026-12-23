@@ -60,6 +60,7 @@
     "pdfjs-dist": "^6.5.438",
     "perfect-arrows": "^0.3.7",
     "postgres": "^3.4.9",
+    "pptxgenjs": "^4.0.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-markdown": "^10.1.0",

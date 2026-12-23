@@ -4,6 +4,7 @@ import type { ExportFormat, ExportProgressEvent, Slide, SlideTransition } from '
 import type { ProjectSuggestion } from '@/lib/actions/suggestions'
 import { getStorageItem, setStorageItem } from '@/lib/safe-storage'
 import { cancelRemoteExport, startExport } from '@/lib/export-client'
+import { exportProjectToPptx } from '@/lib/pptx-export'
 
 let activeExportAbort: AbortController | null = null
 let activeExportJobId: string | null = null
@@ -47,6 +48,7 @@ export interface UISlice {
   setTimelineTracksVisible: (visible: boolean) => void
   toggleGitPanel: () => void
   startEditorExport: (format: ExportFormat, label?: string) => Promise<void>
+  startPptxExport: () => Promise<void>
   cancelEditorExport: () => void
   dismissExportProgress: () => void
 }
@@ -148,6 +150,57 @@ export const createUISlice: StateCreator<EditorState, [], [], UISlice> = (set, g
           }, 6000)
         }
       }
+    }
+  },
+  startPptxExport: async () => {
+    const project = get().activeProject()
+    if (!project) return
+    if (exportDismissTimer) {
+      clearTimeout(exportDismissTimer)
+      exportDismissTimer = null
+    }
+
+    set({
+      isExporting: true,
+      exportFormatLabel: 'PPTX',
+      exportProgress: {
+        stage: 'preparing',
+        percent: 5,
+        message: 'Building editable PowerPoint deck…',
+      },
+    })
+
+    try {
+      await exportProjectToPptx(project, (percent, message) => {
+        set({
+          exportProgress: {
+            stage: percent >= 85 ? 'encoding' : 'capturing',
+            percent,
+            message,
+          },
+        })
+      })
+      set({
+        isExporting: false,
+        exportProgress: {
+          stage: 'done',
+          percent: 100,
+          message: 'Ready for PowerPoint & Google Slides!',
+        },
+      })
+      exportDismissTimer = setTimeout(() => {
+        set({ exportProgress: null, exportFormatLabel: null })
+        exportDismissTimer = null
+      }, 6000)
+    } catch (err) {
+      set({
+        isExporting: false,
+        exportProgress: {
+          stage: 'error',
+          percent: 0,
+          message: err instanceof Error ? err.message : 'Failed to export PPTX.',
+        },
+      })
     }
   },
   cancelEditorExport: () => {

@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react'
-import { Download, Film, FileText, Share2, X } from 'lucide-react'
+import { Download, Film, FileText, Share2, X, Presentation } from 'lucide-react'
 import { useEditorStore } from '@/store/editor-store'
 import { useClickOutside } from '@/hooks/use-click-outside'
 import { downloadBlob } from '@/lib/export-engine'
@@ -67,6 +67,7 @@ export function ExportDropdown({
   const [open, setOpen] = useState(false)
   const isViewportMobile = useIsMobile()
   const startEditorExport = useEditorStore((s) => s.startEditorExport)
+  const startPptxExport = useEditorStore((s) => s.startPptxExport)
   const ref = useRef<HTMLDivElement>(null)
   useClickOutside(ref, () => setOpen(false))
 
@@ -77,6 +78,14 @@ export function ExportDropdown({
     downloadBlob(blob, `${proj.name.replace(/\s+/g, '_')}.motionslides.json`)
     setOpen(false)
     onActionComplete?.()
+  }
+
+  const handleExportPPTX = () => {
+    setOpen(false)
+    onActionComplete?.()
+    const project = useEditorStore.getState().activeProject()
+    if (project) void recordMaturedPreferenceSignals(project).catch(() => {})
+    void startPptxExport()
   }
 
   const handleExportFormat = async (format: 'mp4' | 'webm' | 'gif' | 'pdf') => {
@@ -166,6 +175,17 @@ export function ExportDropdown({
               <div>
                 <div className="font-medium">PDF Document</div>
                 <div className="text-[10px] text-(--ms-text-muted)">Static slide deck</div>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportPPTX}
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[12px] text-(--ms-text-secondary) hover:text-(--ms-text-primary) hover:bg-(--ms-border) transition-colors cursor-pointer border-none bg-transparent text-left"
+            >
+              <Presentation size={14} className="text-amber-400" />
+              <div>
+                <div className="font-medium">PowerPoint (.pptx)</div>
+                <div className="text-[10px] text-(--ms-text-muted)">Editable in Google Slides &amp; PPT</div>
               </div>
             </button>
             <button
