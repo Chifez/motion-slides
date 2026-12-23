@@ -198,10 +198,15 @@ describe('isolated EmbedContainer and EmbedCodeModal', () => {
     expect(within(hostA).getByText('1 / 3')).toBeTruthy()
     expect(within(hostB).getByText('1 / 2')).toBeTruthy()
 
-    // Gradient background and native ImageElement render on Slide 1 of Deck A
+    // Gradient background, read-only hover suppression, and native ImageElement render on Slide 1 of Deck A
     const surfaceA = within(hostA).getByTestId('embed-slide-surface')
     expect(surfaceA.style.backgroundImage).toContain('linear-gradient')
     expect(within(hostA).getByAltText('Editorial hero frame')).toBeTruthy()
+    const embeddedElements = hostA.querySelectorAll('.canvas-element')
+    expect(embeddedElements.length).toBeGreaterThan(0)
+    embeddedElements.forEach((el) => {
+      expect(el.classList.contains('canvas-element--readonly')).toBe(true)
+    })
 
     // Advance Deck A -> Deck B and global useEditorStore remain untouched
     fireEvent.click(within(hostA).getByRole('button', { name: 'Next slide' }))
