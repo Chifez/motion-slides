@@ -1,4 +1,4 @@
-<img width="1200" height="630" alt="MotionSlides Header" src="https://github.com/user-attachments/assets/a6715a9e-2037-4ace-8d39-39942ac48d92" />
+<img width="1200" height="630" alt="MotionSlides — Presentations engineered for systems, code, and motion." src="apps/web/public/og-image.png" />
 
 # MotionSlides
 
@@ -84,7 +84,7 @@ MotionSlides features a robust, offline-first synchronization architecture:
 
 Capture your transitions with frame-perfect accuracy:
 - **Deterministic Capture Engine**: Uses a virtual clock to "freeze" the browser during capture, ensuring every frame of a Magic Move transition is rendered without drops.
-- **Multi-Format Support**: Export high-bitrate **WebM/VP9**, **MP4**, or high-fidelity **PDF**.
+- **Multi-Format Support**: Export high-bitrate **MP4**, looping **GIF**, 1-page-per-slide **PDF**, or editable **PowerPoint (.pptx)** decks compatible with Google Slides and PowerPoint.
 - **Frame Pipelining**: Puppeteer-driven server architecture that pipes raw frame buffers directly into FFmpeg for maximum performance.
 
 ---

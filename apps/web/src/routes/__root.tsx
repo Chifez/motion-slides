@@ -41,7 +41,11 @@ export const Route = createRootRoute({
       { property: 'og:url', content: 'https://motionslides.app' },
       { property: 'og:title', content: 'MotionSlides' },
       { property: 'og:description', content: 'Cinematic, motion-first presentations for developers and designers.' },
-      { property: 'og:image', content: 'https://motionslides.app/og-image.png' },
+      { property: 'og:image', content: 'https://motionslides.app/og-image.png?v=2' },
+      { property: 'og:image:width', content: '1200' },
+      { property: 'og:image:height', content: '630' },
+      { property: 'og:image:type', content: 'image/png' },
+      { property: 'og:image:alt', content: 'MotionSlides — Presentations engineered for systems, code, and motion.' },
 
       // PWA & iOS
       { name: 'mobile-web-app-capable', content: 'yes' },
@@ -54,7 +58,7 @@ export const Route = createRootRoute({
       { name: 'twitter:url', content: 'https://motionslides.app' },
       { name: 'twitter:title', content: 'MotionSlides' },
       { name: 'twitter:description', content: 'Cinematic, motion-first presentations for developers and designers.' },
-      { name: 'twitter:image', content: 'https://motionslides.app/og-image.png' },
+      { name: 'twitter:image', content: 'https://motionslides.app/og-image.png?v=2' },
     ],
     links: [
       { rel: 'stylesheet', href: appCss },
