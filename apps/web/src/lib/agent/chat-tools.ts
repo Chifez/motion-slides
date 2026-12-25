@@ -84,8 +84,8 @@ const COMPACT_SLIDE_JSON_SCHEMA = {
       description: 'Compound trust/VPC boundary containers for architecture slides.',
       items: {
         type: 'object',
+        required: ['label', 'layer'],
         properties: {
-          id: { type: 'string' },
           label: { type: 'string' },
           layer: { type: 'string' },
         },
@@ -93,17 +93,24 @@ const COMPACT_SLIDE_JSON_SCHEMA = {
     },
     nodes: {
       type: 'array',
-      description: 'Architecture nodes (client, server, database, queue, cache, ai, bucket, etc.).',
+      description: 'Architecture nodes (id, shapeType, label required).',
       items: {
         type: 'object',
-        required: ['id', 'label'],
+        required: ['id', 'shapeType', 'label'],
         properties: {
           id: { type: 'string' },
+          shapeType: {
+            type: 'string',
+            enum: [
+              'rectangle', 'rounded-rectangle', 'circle', 'cylinder', 'diamond', 'hexagon',
+              'database', 'server', 'cloud', 'client', 'user', 'bucket', 'queue', 'document',
+              'aws-icon', 'gcp-icon', 'icon',
+            ],
+          },
           label: { type: 'string' },
           sublabel: { type: 'string' },
-          shapeType: { type: 'string' },
           layer: { type: 'string' },
-          icon: { type: 'string' },
+          parentLayer: { type: 'string' },
         },
       },
     },
@@ -117,7 +124,8 @@ const COMPACT_SLIDE_JSON_SCHEMA = {
           to: { type: 'string' },
           label: { type: 'string' },
           style: { type: 'string', enum: ['solid', 'dashed', 'dotted'] },
-          flowAnimation: { type: 'string', enum: ['none', 'pulse', 'packet', 'march'] },
+          flowAnimation: { type: 'string', enum: ['none', 'forward', 'reverse', 'packet', 'dash-and-packet'] },
+          flowSpeed: { type: 'string', enum: ['slow', 'normal', 'fast'] },
         },
       },
     },
@@ -125,13 +133,19 @@ const COMPACT_SLIDE_JSON_SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
+        required: ['title', 'chartType', 'data'],
         properties: {
+          id: { type: 'string' },
           title: { type: 'string' },
-          chartType: { type: 'string', enum: ['bar', 'line', 'area', 'pie', 'donut'] },
+          chartType: { type: 'string', enum: ['bar', 'line', 'pie', 'area'] },
+          unit: { type: 'string' },
+          insight: { type: 'string' },
           data: {
             type: 'array',
+            minItems: 2,
             items: {
               type: 'object',
+              required: ['label', 'value'],
               properties: { label: { type: 'string' }, value: { type: 'number' } },
             },
           },
@@ -142,11 +156,37 @@ const COMPACT_SLIDE_JSON_SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
+        required: ['columns', 'rows'],
         properties: {
+          id: { type: 'string' },
           title: { type: 'string' },
           subtitle: { type: 'string' },
-          headers: { type: 'array', items: { type: 'string' } },
-          rows: { type: 'array', items: { type: 'array', items: { type: 'string' } } },
+          variant: { type: 'string', enum: ['bordered', 'striped', 'minimal'] },
+          columns: {
+            type: 'array',
+            minItems: 1,
+            items: {
+              type: 'object',
+              required: ['header'],
+              properties: {
+                id: { type: 'string' },
+                header: { type: 'string' },
+                align: { type: 'string', enum: ['left', 'center', 'right'] },
+              },
+            },
+          },
+          rows: {
+            type: 'array',
+            minItems: 1,
+            items: {
+              type: 'object',
+              required: ['cells'],
+              properties: {
+                id: { type: 'string' },
+                cells: { type: 'array', items: { type: 'string' } },
+              },
+            },
+          },
         },
       },
     },
@@ -154,18 +194,21 @@ const COMPACT_SLIDE_JSON_SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
-        required: ['code'],
+        required: ['title', 'language', 'value'],
         properties: {
+          id: { type: 'string' },
           title: { type: 'string' },
           language: { type: 'string' },
-          code: { type: 'string' },
+          value: { type: 'string', description: 'Code snippet text (<= 30 lines).' },
+          caption: { type: 'string' },
+          highlightLines: { type: 'array', items: { type: 'integer' } },
         },
       },
     },
     blocks: {
       type: 'object',
       description:
-        'Composable flex blocks for layout="blocks": { direction: "row"|"column", gap?: "sm"|"md"|"lg", children: [...] }. Children support kind: stack, card, badge, heading, text, stat, icon-item, list, callout, progress, divider, image, diagram, chart, table, code, vs-comparison, chevron-steps, pyramid, cycle-hub.',
+        'Composable flex blocks for layout="blocks": { direction: "row"|"column", gap?: "sm"|"md"|"lg", children: [...] }. Every child MUST include a unique kebab-case `id` and `kind` (stack, card, badge, heading, text, stat, icon-item, list, callout, progress, divider, image, diagram, chart, table, code, vs-comparison, chevron-steps, pyramid, cycle-hub).',
       properties: {
         direction: { type: 'string', enum: ['row', 'column'] },
         gap: { type: 'string', enum: ['sm', 'md', 'lg'] },

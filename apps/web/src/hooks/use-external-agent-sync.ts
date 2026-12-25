@@ -38,7 +38,9 @@ export function useExternalAgentSync({ projectId, shareKey }: { projectId: strin
       return head
     },
     enabled: mode === 'edit' && Boolean(userId) && hasLocalProject,
-    refetchInterval: 8_000,
+    // Poll conservatively (60s) to avoid hammering Cloudflare Workers & Postgres when idle;
+    // window focus still checks immediately when returning from an external MCP client.
+    refetchInterval: 60_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
   })
