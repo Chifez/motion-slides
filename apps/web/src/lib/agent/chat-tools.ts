@@ -93,7 +93,7 @@ const COMPACT_SLIDE_JSON_SCHEMA = {
     },
     nodes: {
       type: 'array',
-      description: 'Architecture nodes (id, shapeType, label required).',
+      description: 'Architecture nodes (id, shapeType, label required). Keep to 3–6 focused nodes (never duplicate section labels as extra nodes) so ELK renders legible node sizes.',
       items: {
         type: 'object',
         required: ['id', 'shapeType', 'label'],
@@ -208,7 +208,7 @@ const COMPACT_SLIDE_JSON_SCHEMA = {
     blocks: {
       type: 'object',
       description:
-        'Composable flex blocks for layout="blocks": { direction: "row"|"column", gap?: "sm"|"md"|"lg", children: [...] }. Every child MUST include a unique kebab-case `id` and `kind` (stack, card, badge, heading, text, stat, icon-item, list, callout, progress, divider, image, diagram, chart, table, code, vs-comparison, chevron-steps, pyramid, cycle-hub).',
+        'ONLY include when layout="blocks" (omit for hero/architecture/code/table/roadmap). Composable flex blocks: { direction: "row"|"column", gap?: "sm"|"md"|"lg", children: [...] }. Every child MUST include a unique kebab-case `id` and `kind` (stack, card, badge, heading, text, stat, icon-item, list, callout, progress, divider, image, diagram, chart, table, code, vs-comparison, chevron-steps, pyramid, cycle-hub).',
       properties: {
         direction: { type: 'string', enum: ['row', 'column'] },
         gap: { type: 'string', enum: ['sm', 'md', 'lg'] },
