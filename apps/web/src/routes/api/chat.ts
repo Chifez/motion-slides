@@ -81,6 +81,17 @@ interface ValidationIssueLike {
   message?: string
 }
 
+function sanitizeProviderMessage(raw?: string): string {
+  if (!raw) return ''
+  return raw
+    .replace(/\b(sk|gsk|pk)_[A-Za-z0-9_-]{8,}\b/g, '[redacted-key]')
+    .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/g, '[redacted-key]')
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [redacted]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 220)
+}
+
 function extractValidationDetails(error: unknown): {
   toolName?: string
   issues: ValidationIssueLike[] | null
@@ -93,7 +104,7 @@ function extractValidationDetails(error: unknown): {
   let message: string | undefined
   let statusCode: number | undefined
   let errorCode: string | undefined
-  for (let depth = 0; depth < 5 && current && typeof current === 'object'; depth++) {
+  for (let depth = 0; depth < 6 && current && typeof current === 'object'; depth++) {
     const rec = current as {
       toolName?: unknown
       message?: unknown
@@ -103,6 +114,8 @@ function extractValidationDetails(error: unknown): {
       issues?: unknown
       cause?: unknown
       error?: unknown
+      data?: unknown
+      responseBody?: unknown
     }
     if (!toolName && typeof rec.toolName === 'string' && rec.toolName) {
       toolName = rec.toolName
@@ -119,10 +132,22 @@ function extractValidationDetails(error: unknown): {
     if (!errorCode && typeof rec.type === 'string' && rec.type !== 'error') {
       errorCode = rec.type
     }
+    if (typeof rec.responseBody === 'string' && rec.responseBody.trim().startsWith('{')) {
+      try {
+        const parsed = JSON.parse(rec.responseBody) as { error?: { code?: string; type?: string; message?: string } }
+        if (!errorCode && typeof parsed?.error?.code === 'string') errorCode = parsed.error.code
+        if (!errorCode && typeof parsed?.error?.type === 'string') errorCode = parsed.error.type
+        if (typeof parsed?.error?.message === 'string' && parsed.error.message) {
+          message = parsed.error.message
+        }
+      } catch {
+        // Ignore non-JSON response bodies
+      }
+    }
     if (Array.isArray(rec.issues) && rec.issues.length > 0) {
       return { toolName, issues: rec.issues as ValidationIssueLike[], message, statusCode, errorCode }
     }
-    current = rec.cause ?? rec.error
+    current = rec.cause ?? rec.error ?? rec.data
   }
   return { toolName, issues: null, message, statusCode, errorCode }
 }
@@ -319,6 +344,12 @@ export const Route = createFileRoute('/api/chat')({
             ) {
               return `The ${providerName} API key has no credits remaining. Add billing credits, switch models, or configure your own API key in Settings.`
             }
+            if (
+              errorCode === 'tool_use_failed' ||
+              message?.toLowerCase().includes('failed to call a function')
+            ) {
+              return `${providerName} failed to format a tool call (tool_use_failed). Try retrying or breaking the request into fewer slides at once.`
+            }
             if (statusCode === 413 || message?.toLowerCase().includes('request too large')) {
               return `Request exceeded ${providerName}'s token limit. Try a shorter prompt or switch to GPT-4.1 or Claude.`
             }
@@ -330,6 +361,17 @@ export const Route = createFileRoute('/api/chat')({
             }
             if (statusCode === 429) {
               return `Rate limit or quota reached on ${providerName}. Wait a moment or switch models.`
+            }
+            const cleanMessage = sanitizeProviderMessage(message)
+            const codeSuffix = errorCode ? ` (${errorCode})` : statusCode ? ` (${statusCode})` : ''
+            if (statusCode === 400) {
+              return `${providerName} rejected the request (400${errorCode ? ` / ${errorCode}` : ''})${cleanMessage ? `: ${cleanMessage}` : '.'}`
+            }
+            if (statusCode && statusCode >= 500) {
+              return `${providerName} returned an upstream error (${statusCode})${cleanMessage ? `: ${cleanMessage}` : '.'}`
+            }
+            if (cleanMessage) {
+              return `${providerName} error${codeSuffix}: ${cleanMessage}`
             }
             return 'Something went wrong processing that request.'
           },
