@@ -22,11 +22,17 @@ export const Route = createFileRoute('/api/design/memory')({ server: { handlers:
   GET: async ({ request }) => {
     const session = await auth.api.getSession({ headers: request.headers })
     if (!session?.user?.id) return Response.json({ error: 'Sign in to view design memory.' }, { status: 401 })
-    const [profiles, prefs] = await Promise.all([
-      db.select().from(tasteProfiles).where(eq(tasteProfiles.ownerId, session.user.id)).orderBy(desc(tasteProfiles.updatedAt)).limit(30),
-      db.query.userDesignPreferences.findFirst({ where: eq(userDesignPreferences.userId, session.user.id) }),
-    ])
-    return Response.json({ profiles, preferences: prefs ?? { defaultProfileId: null, confirmedRules: [], pendingSignals: [], projectProfiles: {} } }, { headers: { 'Cache-Control': 'no-store' } })
+    const emptyPreferences = { defaultProfileId: null, confirmedRules: [], pendingSignals: [], projectProfiles: {} }
+    try {
+      const [profiles, prefs] = await Promise.all([
+        db.select().from(tasteProfiles).where(eq(tasteProfiles.ownerId, session.user.id)).orderBy(desc(tasteProfiles.updatedAt)).limit(30),
+        db.query.userDesignPreferences.findFirst({ where: eq(userDesignPreferences.userId, session.user.id) }),
+      ])
+      return Response.json({ profiles, preferences: prefs ?? emptyPreferences }, { headers: { 'Cache-Control': 'no-store' } })
+    } catch (err) {
+      console.warn('[api/design/memory] Falling back to empty design memory:', err)
+      return Response.json({ profiles: [], preferences: emptyPreferences }, { headers: { 'Cache-Control': 'no-store' } })
+    }
   },
   POST: async ({ request }) => {
     const origin = request.headers.get('origin')

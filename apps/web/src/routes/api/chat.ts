@@ -2,17 +2,22 @@ import { createFileRoute } from '@tanstack/react-router'
 import { streamText, stepCountIs, NoSuchToolError, InvalidToolInputError } from 'ai'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createAnthropic } from '@ai-sdk/anthropic'
-import { db } from '@/lib/db'
+import { db, runWithRequestDb } from '@/lib/db'
 import { user } from '@/lib/db/schema'
 import { eq, sql } from 'drizzle-orm'
 import { auth } from '@/lib/auth'
 import { decrypt } from '@/lib/encryption'
-import { agentToolSchemas } from '@/lib/agent/tools'
+import { buildChatTools } from '@/lib/agent/chat-tools'
 import { isDevelopmentQuotaBypass } from '@/lib/development-quota'
 import { MOTION_SLIDES_ART_DIRECTION_PROMPT } from '@/lib/agent/prompts/art-direction'
 import { prepareChatMessages } from '@/lib/agent/chat-messages'
 import { serverMediaTools } from '@/lib/media/agent-tools'
 import { getDesignMemoryPrompt } from '@/lib/agent/design/design-memory'
+
+const COMPACT_GROQ_SYSTEM_PROMPT = `You are MotionSlides Copilot, an expert technical presentation designer and diagram engineer.
+- For new multi-slide decks, call \`composeDeck\` with a cohesive direction (e.g. "technical" dark #09090b or "editorial" light), crisp concise slide copy (<=45 words/slide), and transitions="magic-move".
+- For architecture diagrams on the current slide, call \`generateDiagram\` with layered sections, clear node labels, and labeled edges.
+- Always preserve existing user content unless asked to replace it. Keep tool arguments valid and concise.`
 
 // Model IDs served locally by Ollama or accelerated in production via Groq
 const OPEN_SOURCE_MODELS = new Set([
@@ -42,7 +47,8 @@ function resolveProvider(modelId: string, openaiKey: string, anthropicKey: strin
         'mistral': 'openai/gpt-oss-120b',
       }
       const targetModel = groqModelMap[modelId] || 'openai/gpt-oss-120b'
-      return { model: groqProvider(targetModel), provider: 'groq' }
+      // Groq supports Chat Completions cleanly; avoid OpenAI Responses API (/responses) on Groq.
+      return { model: groqProvider.chat(targetModel), provider: 'groq' }
     }
 
     // 2. Local Development Fallback: Local Ollama daemon (localhost:11434)
@@ -50,7 +56,7 @@ function resolveProvider(modelId: string, openaiKey: string, anthropicKey: strin
       baseURL: process.env.OLLAMA_BASE_URL || 'http://localhost:11434/v1',
       apiKey: 'ollama',
     })
-    return { model: ollamaProvider(modelId), provider: 'ollama' }
+    return { model: ollamaProvider.chat(modelId), provider: 'ollama' }
   }
 
   if (modelId.startsWith('claude')) {
@@ -80,18 +86,23 @@ function extractValidationDetails(error: unknown): {
   issues: ValidationIssueLike[] | null
   message?: string
   statusCode?: number
+  errorCode?: string
 } {
   let current: unknown = error
   let toolName: string | undefined
   let message: string | undefined
   let statusCode: number | undefined
-  for (let depth = 0; depth < 4 && current && typeof current === 'object'; depth++) {
+  let errorCode: string | undefined
+  for (let depth = 0; depth < 5 && current && typeof current === 'object'; depth++) {
     const rec = current as {
       toolName?: unknown
       message?: unknown
       statusCode?: unknown
+      code?: unknown
+      type?: unknown
       issues?: unknown
       cause?: unknown
+      error?: unknown
     }
     if (!toolName && typeof rec.toolName === 'string' && rec.toolName) {
       toolName = rec.toolName
@@ -102,12 +113,18 @@ function extractValidationDetails(error: unknown): {
     if (statusCode === undefined && typeof rec.statusCode === 'number') {
       statusCode = rec.statusCode
     }
-    if (Array.isArray(rec.issues) && rec.issues.length > 0) {
-      return { toolName, issues: rec.issues as ValidationIssueLike[], message, statusCode }
+    if (!errorCode && typeof rec.code === 'string' && rec.code) {
+      errorCode = rec.code
     }
-    current = rec.cause
+    if (!errorCode && typeof rec.type === 'string' && rec.type !== 'error') {
+      errorCode = rec.type
+    }
+    if (Array.isArray(rec.issues) && rec.issues.length > 0) {
+      return { toolName, issues: rec.issues as ValidationIssueLike[], message, statusCode, errorCode }
+    }
+    current = rec.cause ?? rec.error
   }
-  return { toolName, issues: null, message, statusCode }
+  return { toolName, issues: null, message, statusCode, errorCode }
 }
 
 export const Route = createFileRoute('/api/chat')({
@@ -230,11 +247,18 @@ export const Route = createFileRoute('/api/chat')({
             : requestedMode === 'diagram'
               ? '\n\n## Active Intent Mode: Diagram\nThe user selected Diagram mode. Strongly prefer `generateDiagram` (for a new topology) or `patchDiagram` (when updating an existing diagram) on the active slide with Eraser-style layered topology rather than replacing the full deck.'
               : ''
+        const baseSystemPrompt =
+          providerName === 'groq' ? COMPACT_GROQ_SYSTEM_PROMPT : MOTION_SLIDES_ART_DIRECTION_PROMPT
+        const activeTools = buildChatTools(
+          requestedMode,
+          providerName,
+          session?.user?.id ? serverMediaTools(request, userHasOpenAIKey ? openaiApiKey : undefined) : undefined,
+        )
         const result = streamText({
           model: providerModel,
-          system: MOTION_SLIDES_ART_DIRECTION_PROMPT + designMemory + modeDirective,
+          system: baseSystemPrompt + (providerName === 'groq' ? '' : designMemory) + modeDirective,
           messages: modelMessages,
-          tools: session?.user?.id ? { ...agentToolSchemas, ...serverMediaTools(request, userHasOpenAIKey ? openaiApiKey : undefined) } : agentToolSchemas,
+          tools: activeTools,
           // Clarification and dependent mutations must occupy separate tool steps.
           providerOptions: {
             openai: { parallelToolCalls: false },
@@ -247,9 +271,12 @@ export const Route = createFileRoute('/api/chat')({
               const tokensUsed = (usage?.inputTokens || 0) + (usage?.outputTokens || 0)
               if (tokensUsed > 0) {
                 try {
-                  await db.update(user)
-                    .set({ tokenBalance: sql`greatest(0, ${user.tokenBalance} - ${tokensUsed})` })
-                    .where(eq(user.id, userId))
+                  // Run inside an isolated request DB context so the TCP socket closes cleanly on Cloudflare Workers
+                  await runWithRequestDb(async () => {
+                    await db.update(user)
+                      .set({ tokenBalance: sql`greatest(0, ${user.tokenBalance} - ${tokensUsed})` })
+                      .where(eq(user.id, userId))
+                  })
                 } catch (err) {
                   console.error('Failed to deduct user token quota:', err)
                 }
@@ -265,10 +292,11 @@ export const Route = createFileRoute('/api/chat')({
             'x-ai-quota-bypassed': quotaBypassed ? 'true' : 'false',
           },
           onError: (error) => {
+            console.error('[api/chat] stream error:', error)
             if (NoSuchToolError.isInstance(error)) {
-              return "The model tried to call a tool that doesn't exist. Smaller/local models often struggle with this — try a larger model like GPT-4o or Claude for complex editing tasks."
+              return "The model tried to call a tool that doesn't exist. Smaller/local models often struggle with this — try a larger model like GPT-4.1 or Claude for complex editing tasks."
             }
-            const { toolName, issues, message, statusCode } = extractValidationDetails(error)
+            const { toolName, issues, message, statusCode, errorCode } = extractValidationDetails(error)
             if (InvalidToolInputError.isInstance(error) || issues) {
               const toolLabel = toolName ? ` for ${toolName}` : ''
               const issueSummary = issues
@@ -282,6 +310,17 @@ export const Route = createFileRoute('/api/chat')({
                 return `Invalid tool arguments${toolLabel}: ${issueSummary}`
               }
               return `Invalid tool arguments${toolLabel}: ${message || 'check required fields and length limits.'}`
+            }
+            if (
+              errorCode === 'insufficient_quota' ||
+              errorCode === 'credit_balance_exhausted' ||
+              message?.toLowerCase().includes('no credits remaining') ||
+              message?.toLowerCase().includes('insufficient_quota')
+            ) {
+              return `The ${providerName} API key has no credits remaining. Add billing credits, switch models, or configure your own API key in Settings.`
+            }
+            if (statusCode === 413 || message?.toLowerCase().includes('request too large')) {
+              return `Request exceeded ${providerName}'s token limit. Try a shorter prompt or switch to GPT-4.1 or Claude.`
             }
             if (statusCode === 401 || statusCode === 403) {
               return `The ${providerName} API key was rejected (${statusCode}). Update your key in Settings or switch models.`

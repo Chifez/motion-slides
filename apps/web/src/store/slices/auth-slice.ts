@@ -101,6 +101,9 @@ export const createAuthSlice: StateCreator<
         try {
           // Retrieve the authoritative catalog from the remote repository to synchronize local differences.
           const remoteProjects = await listRemoteProjectsAction()
+          if (!Array.isArray(remoteProjects)) {
+            throw new Error('Server temporarily unavailable — please retry sync.')
+          }
 
           const toUpload: Project[] = []
           const updatedLocal: Project[] = [...localProjects]
