@@ -221,6 +221,186 @@ const COMPACT_SLIDE_JSON_SCHEMA = {
   },
 } as const
 
+/**
+ * Lean slide schema specifically tuned for Groq / Ollama open-weight models.
+ * Trims rare layouts and optional fields that cause `qwen/qwen3.8-27b` repetition loops
+ * and keeps request input tokens well under Groq's 7,000 ITPM free-tier ceiling.
+ */
+const COMPACT_OPEN_SOURCE_SLIDE_JSON_SCHEMA = {
+  type: 'object',
+  required: ['id', 'title', 'layout'],
+  properties: {
+    id: { type: 'string', description: 'Stable kebab-case slide ID.' },
+    title: { type: 'string', description: 'Concise slide title (max 120 chars).' },
+    layout: {
+      type: 'string',
+      enum: [
+        'hero', 'section', 'statement', 'split', 'bento', 'roadmap', 'metric',
+        'architecture', 'chart', 'table', 'code', 'closing',
+      ],
+    },
+    subtitle: { type: 'string' },
+    items: {
+      type: 'array',
+      maxItems: 5,
+      items: {
+        type: 'object',
+        required: ['heading'],
+        properties: {
+          heading: { type: 'string' },
+          body: { type: 'string' },
+          value: { type: 'string' },
+          source: { type: 'string' },
+          featured: { type: 'boolean' },
+        },
+      },
+    },
+    diagramDirection: { type: 'string', enum: ['LR', 'TB', 'RL', 'BT'] },
+    sections: {
+      type: 'array',
+      description: 'Trust/VPC boundary containers for architecture slides.',
+      items: {
+        type: 'object',
+        required: ['label', 'layer'],
+        properties: {
+          label: { type: 'string' },
+          layer: { type: 'string' },
+        },
+      },
+    },
+    nodes: {
+      type: 'array',
+      description: 'Architecture nodes (3–6 focused nodes; id, shapeType, label required).',
+      items: {
+        type: 'object',
+        required: ['id', 'label'],
+        properties: {
+          id: { type: 'string' },
+          shapeType: {
+            type: 'string',
+            description: 'One of: rectangle, rounded-rectangle, server, database, cloud, client, user, queue, bucket, document, circle, diamond, hexagon.',
+          },
+          label: { type: 'string' },
+          sublabel: { type: 'string' },
+          layer: { type: 'string' },
+          parentLayer: { type: 'string' },
+        },
+      },
+    },
+    edges: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['from', 'to'],
+        properties: {
+          from: { type: 'string' },
+          to: { type: 'string' },
+          label: { type: 'string' },
+          style: { type: 'string', description: 'solid, dashed, or dotted.' },
+          flowAnimation: { type: 'string', description: 'none, forward, reverse, packet, or dash-and-packet.' },
+        },
+      },
+    },
+    charts: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['title', 'chartType', 'data'],
+        properties: {
+          title: { type: 'string' },
+          chartType: { type: 'string', description: 'bar, line, pie, or area.' },
+          unit: { type: 'string' },
+          data: {
+            type: 'array',
+            minItems: 2,
+            items: {
+              type: 'object',
+              required: ['label', 'value'],
+              properties: { label: { type: 'string' }, value: { type: 'number' } },
+            },
+          },
+        },
+      },
+    },
+    tables: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          variant: { type: 'string', description: 'bordered, striped, or minimal.' },
+          columns: {
+            type: 'array',
+            minItems: 1,
+            items: {
+              anyOf: [
+                { type: 'string' },
+                {
+                  type: 'object',
+                  required: ['header'],
+                  properties: {
+                    header: { type: 'string' },
+                    align: { type: 'string', description: 'left, center, or right.' },
+                  },
+                },
+              ],
+            },
+          },
+          headers: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'Alias for columns; prefer columns: [{header}].',
+          },
+          rows: {
+            type: 'array',
+            minItems: 1,
+            items: {
+              anyOf: [
+                { type: 'array', items: { type: 'string' } },
+                {
+                  type: 'object',
+                  required: ['cells'],
+                  properties: {
+                    cells: { type: 'array', items: { type: 'string' } },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+    codeBlocks: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['title', 'language'],
+        properties: {
+          title: { type: 'string' },
+          language: { type: 'string' },
+          value: {
+            anyOf: [
+              { type: 'string' },
+              { type: 'array', items: { type: 'string' } },
+            ],
+            description: 'Short multi-line code snippet (4–10 lines, <= 65 chars per line; string or array of lines).',
+          },
+          code: {
+            anyOf: [
+              { type: 'string' },
+              { type: 'array', items: { type: 'string' } },
+            ],
+            description: 'Alias for value; prefer value.',
+          },
+          caption: { type: 'string' },
+          highlightLines: { type: 'array', items: { type: 'integer' } },
+        },
+      },
+    },
+    source: { type: 'string' },
+  },
+} as const
+
 const COMPACT_BRIEF_JSON_SCHEMA = {
   type: 'object',
   required: ['direction', 'audience', 'purpose', 'tone', 'rationale'],
@@ -254,6 +434,71 @@ const COMPACT_OVERRIDES: Partial<Record<AgentToolName, Record<string, unknown>>>
       slide: COMPACT_SLIDE_JSON_SCHEMA,
     },
   },
+}
+
+const OPEN_SOURCE_OVERRIDES: Partial<Record<AgentToolName, Record<string, unknown>>> = {
+  composeDeck: {
+    type: 'object',
+    required: ['documentTitle', 'brief', 'slides'],
+    properties: {
+      documentTitle: { type: 'string' },
+      brief: COMPACT_BRIEF_JSON_SCHEMA,
+      slides: { type: 'array', minItems: 1, maxItems: 12, items: COMPACT_OPEN_SOURCE_SLIDE_JSON_SCHEMA },
+      transitions: { type: 'string', enum: ['fade', 'magic-move', 'none'] },
+    },
+  },
+}
+
+/**
+ * Widens every non-required property in a JSON Schema to also allow `null`.
+ * Groq runs a strict server-side JSON Schema validator on tool calls before returning
+ * them to the app, and `openai/gpt-oss-120b` frequently outputs `null` for unused
+ * optional fields (e.g. `"kicker": null`, `"title": null`). Accepting `null` at the
+ * wire schema layer (and stripping it in `applyAgentTool`) eliminates `tool_use_failed`.
+ */
+export function makeOptionalPropsNullable(node: unknown, isOptional = false): unknown {
+  if (Array.isArray(node)) {
+    return node.map((item) => makeOptionalPropsNullable(item, false))
+  }
+  if (!node || typeof node !== 'object') return node
+
+  const src = node as Record<string, unknown>
+  const out: Record<string, unknown> = { ...src }
+
+  if (out.properties && typeof out.properties === 'object') {
+    const requiredSet = new Set(Array.isArray(out.required) ? out.required.filter((k): k is string => typeof k === 'string') : [])
+    const nextProps: Record<string, unknown> = {}
+    for (const [key, propSchema] of Object.entries(out.properties as Record<string, unknown>)) {
+      nextProps[key] = makeOptionalPropsNullable(propSchema, !requiredSet.has(key))
+    }
+    out.properties = nextProps
+  }
+
+  if (out.items) {
+    out.items = makeOptionalPropsNullable(out.items, false)
+  }
+  if (Array.isArray(out.anyOf)) {
+    out.anyOf = out.anyOf.map((branch) => makeOptionalPropsNullable(branch, false))
+  }
+  if (Array.isArray(out.oneOf)) {
+    out.oneOf = out.oneOf.map((branch) => makeOptionalPropsNullable(branch, false))
+  }
+
+  if (isOptional) {
+    if (typeof out.type === 'string' && out.type !== 'null') {
+      out.type = [out.type, 'null']
+    } else if (Array.isArray(out.type) && !out.type.includes('null')) {
+      out.type = [...out.type, 'null']
+    } else if (!out.type && Array.isArray(out.anyOf)) {
+      const hasNull = out.anyOf.some((branch) => branch && typeof branch === 'object' && (branch as Record<string, unknown>).type === 'null')
+      if (!hasNull) out.anyOf = [...out.anyOf, { type: 'null' }]
+    }
+    if (Array.isArray(out.enum) && !out.enum.includes(null)) {
+      out.enum = [...out.enum, null]
+    }
+  }
+
+  return out
 }
 
 const DECK_MODE_TOOLS: AgentToolName[] = [
@@ -344,25 +589,32 @@ const GROQ_DIAGRAM_TOOLS: AgentToolName[] = [
 
 // Precompile every tool's JSON Schema ONCE at module initialization (0ms Zod conversion per request!)
 const compiledToolCache = new Map<AgentToolName, ToolSet[string]>()
+const compiledOpenSourceToolCache = new Map<AgentToolName, ToolSet[string]>()
 
-function getCompiledTool(name: AgentToolName): ToolSet[string] {
-  const cached = compiledToolCache.get(name)
+function getCompiledTool(name: AgentToolName, openSource: boolean): ToolSet[string] {
+  const cache = openSource ? compiledOpenSourceToolCache : compiledToolCache
+  const cached = cache.get(name)
   if (cached) return cached
 
   const rawTool = agentToolSchemas[name] as { description?: string; inputSchema: z.ZodType }
-  const overrideSchema = COMPACT_OVERRIDES[name]
+  const overrideSchema = openSource
+    ? (OPEN_SOURCE_OVERRIDES[name] ?? COMPACT_OVERRIDES[name])
+    : COMPACT_OVERRIDES[name]
   const rawJsonSchema = overrideSchema
     ? overrideSchema
     : (z.toJSONSchema(rawTool.inputSchema, { unrepresentable: 'any' }) as Record<string, unknown>)
 
   // Strip $schema boilerplate to keep wire payloads lean
   const { $schema: _ignored, ...cleanSchema } = rawJsonSchema
+  const finalSchema = openSource
+    ? (makeOptionalPropsNullable(cleanSchema, false) as Record<string, unknown>)
+    : cleanSchema
 
   const compiled: ToolSet[string] = {
     description: rawTool.description,
-    inputSchema: jsonSchema(cleanSchema),
+    inputSchema: jsonSchema(finalSchema),
   }
-  compiledToolCache.set(name, compiled)
+  cache.set(name, compiled)
   return compiled
 }
 
@@ -375,8 +627,9 @@ export function buildChatTools(
   provider: ChatProviderKind,
   extraServerTools?: ToolSet,
 ): ToolSet {
+  const isOpenSource = provider === 'groq' || provider === 'ollama'
   const names =
-    provider === 'groq'
+    isOpenSource
       ? mode === 'diagram'
         ? GROQ_DIAGRAM_TOOLS
         : GROQ_DECK_TOOLS
@@ -389,12 +642,12 @@ export function buildChatTools(
   const tools: ToolSet = {}
   for (const name of names) {
     if (name in agentToolSchemas) {
-      tools[name] = getCompiledTool(name)
+      tools[name] = getCompiledTool(name, isOpenSource)
     }
   }
 
   // Only attach server media tools on providers with generous token limits
-  if (extraServerTools && provider !== 'groq') {
+  if (extraServerTools && !isOpenSource) {
     Object.assign(tools, extraServerTools)
   }
 

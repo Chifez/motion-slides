@@ -27,6 +27,7 @@ import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './rout
 import { Route as ApiUploadsFilenameRouteImport } from './routes/api/uploads/$filename'
 import { Route as ApiUploadImageRouteImport } from './routes/api/upload/image'
 import { Route as ApiUploadAudioRouteImport } from './routes/api/upload/audio'
+import { Route as ApiOllamaModelsRouteImport } from './routes/api/ollama/models'
 import { Route as ApiOauthTokenRouteImport } from './routes/api/oauth/token'
 import { Route as ApiOauthRevokeRouteImport } from './routes/api/oauth/revoke'
 import { Route as ApiOauthRegisterRouteImport } from './routes/api/oauth/register'
@@ -133,6 +134,11 @@ const ApiUploadImageRoute = ApiUploadImageRouteImport.update({
 const ApiUploadAudioRoute = ApiUploadAudioRouteImport.update({
   id: '/api/upload/audio',
   path: '/api/upload/audio',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOllamaModelsRoute = ApiOllamaModelsRouteImport.update({
+  id: '/api/ollama/models',
+  path: '/api/ollama/models',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiOauthTokenRoute = ApiOauthTokenRouteImport.update({
@@ -242,6 +248,7 @@ export interface FileRoutesByFullPath {
   '/api/oauth/register': typeof ApiOauthRegisterRoute
   '/api/oauth/revoke': typeof ApiOauthRevokeRoute
   '/api/oauth/token': typeof ApiOauthTokenRoute
+  '/api/ollama/models': typeof ApiOllamaModelsRoute
   '/api/upload/audio': typeof ApiUploadAudioRoute
   '/api/upload/image': typeof ApiUploadImageRoute
   '/api/uploads/$filename': typeof ApiUploadsFilenameRoute
@@ -277,6 +284,7 @@ export interface FileRoutesByTo {
   '/api/oauth/register': typeof ApiOauthRegisterRoute
   '/api/oauth/revoke': typeof ApiOauthRevokeRoute
   '/api/oauth/token': typeof ApiOauthTokenRoute
+  '/api/ollama/models': typeof ApiOllamaModelsRoute
   '/api/upload/audio': typeof ApiUploadAudioRoute
   '/api/upload/image': typeof ApiUploadImageRoute
   '/api/uploads/$filename': typeof ApiUploadsFilenameRoute
@@ -313,6 +321,7 @@ export interface FileRoutesById {
   '/api/oauth/register': typeof ApiOauthRegisterRoute
   '/api/oauth/revoke': typeof ApiOauthRevokeRoute
   '/api/oauth/token': typeof ApiOauthTokenRoute
+  '/api/ollama/models': typeof ApiOllamaModelsRoute
   '/api/upload/audio': typeof ApiUploadAudioRoute
   '/api/upload/image': typeof ApiUploadImageRoute
   '/api/uploads/$filename': typeof ApiUploadsFilenameRoute
@@ -350,6 +359,7 @@ export interface FileRouteTypes {
     | '/api/oauth/register'
     | '/api/oauth/revoke'
     | '/api/oauth/token'
+    | '/api/ollama/models'
     | '/api/upload/audio'
     | '/api/upload/image'
     | '/api/uploads/$filename'
@@ -385,6 +395,7 @@ export interface FileRouteTypes {
     | '/api/oauth/register'
     | '/api/oauth/revoke'
     | '/api/oauth/token'
+    | '/api/ollama/models'
     | '/api/upload/audio'
     | '/api/upload/image'
     | '/api/uploads/$filename'
@@ -420,6 +431,7 @@ export interface FileRouteTypes {
     | '/api/oauth/register'
     | '/api/oauth/revoke'
     | '/api/oauth/token'
+    | '/api/ollama/models'
     | '/api/upload/audio'
     | '/api/upload/image'
     | '/api/uploads/$filename'
@@ -456,6 +468,7 @@ export interface RootRouteChildren {
   ApiOauthRegisterRoute: typeof ApiOauthRegisterRoute
   ApiOauthRevokeRoute: typeof ApiOauthRevokeRoute
   ApiOauthTokenRoute: typeof ApiOauthTokenRoute
+  ApiOllamaModelsRoute: typeof ApiOllamaModelsRoute
   ApiUploadAudioRoute: typeof ApiUploadAudioRoute
   ApiUploadImageRoute: typeof ApiUploadImageRoute
   ApiUploadsFilenameRoute: typeof ApiUploadsFilenameRoute
@@ -588,6 +601,13 @@ declare module '@tanstack/react-router' {
       path: '/api/upload/audio'
       fullPath: '/api/upload/audio'
       preLoaderRoute: typeof ApiUploadAudioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/ollama/models': {
+      id: '/api/ollama/models'
+      path: '/api/ollama/models'
+      fullPath: '/api/ollama/models'
+      preLoaderRoute: typeof ApiOllamaModelsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/oauth/token': {
@@ -730,6 +750,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiOauthRegisterRoute: ApiOauthRegisterRoute,
   ApiOauthRevokeRoute: ApiOauthRevokeRoute,
   ApiOauthTokenRoute: ApiOauthTokenRoute,
+  ApiOllamaModelsRoute: ApiOllamaModelsRoute,
   ApiUploadAudioRoute: ApiUploadAudioRoute,
   ApiUploadImageRoute: ApiUploadImageRoute,
   ApiUploadsFilenameRoute: ApiUploadsFilenameRoute,

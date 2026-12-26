@@ -337,9 +337,25 @@ function composeEditorial(slide: ComposedSlide, d: DesignDirection): Pick<Slide,
 function styleTechnical(slide: Slide, input: ComposedSlide, d: DesignDirection): Slide {
   const code = input.codeBlocks[0]
   const codeLines = code?.value.split('\n') ?? []
-  const codeWidth = Math.max(640, Math.ceil(Math.max(0, ...codeLines.map(line => [...line.replace(/\t/g, '    ')].reduce((n, char) => n + (char.charCodeAt(0) > 0x2ff ? 2 : 1), 0))) * 22 * 0.62 + 64))
-  const codeHeight = Math.max(180, Math.ceil(codeLines.length * 22 * 1.45 + 64))
-  if (code && (codeWidth > 1120 || codeHeight > (code.caption ? 400 : 450))) throw new Error(`Slide "${input.title}": code exceeds the readable 22px window. Use a shorter excerpt or a walkthrough.`)
+  const maxLineCols = Math.max(
+    0,
+    ...codeLines.map(line => [...line.replace(/\t/g, '    ')].reduce((n, char) => n + (char.charCodeAt(0) > 0x2ff ? 2 : 1), 0)),
+  )
+  const maxCodeHeight = code?.caption ? 400 : 450
+  const measureCode = (fontSize: number) => ({
+    fontSize,
+    width: Math.max(640, Math.ceil(maxLineCols * fontSize * 0.62 + 64)),
+    height: Math.max(180, Math.ceil(codeLines.length * fontSize * 1.45 + 64)),
+  })
+  const measured =
+    [22, 20, 18, 16]
+      .map(measureCode)
+      .find(candidate => candidate.width <= 1120 && candidate.height <= maxCodeHeight) ??
+    measureCode(16)
+  const codeFontSize = measured.fontSize
+  const codeWidth = measured.width
+  const codeHeight = measured.height
+  if (code && (codeWidth > 1120 || codeHeight > maxCodeHeight)) throw new Error(`Slide "${input.title}": code exceeds the readable 16px–22px window. Use a shorter excerpt or a walkthrough.`)
   if (code?.highlightLines?.some(line => line > codeLines.length)) throw new Error(`Slide "${input.title}": a highlighted line does not exist in this code version.`)
   // Diagram styling never modifies geometry, node identity, labels, connections, ports or arrow direction.
   const elements = slide.elements.filter(el => !(el.type === 'text' && (el.id.startsWith('title-') || el.id.startsWith('subtitle-')))).map(el => {
@@ -356,7 +372,7 @@ function styleTechnical(slide: Slide, input: ComposedSlide, d: DesignDirection):
     if (el.type === 'line') return { ...el, content: { ...el.content as LineContent, color: d.accent, labelFontSize: 14 } }
     if (el.type === 'section') return { ...el, content: { ...el.content as SectionContent, backgroundColor: d.surface, borderColor: d.border, labelFontSize: 14 } }
     if (el.type === 'chart') return { ...el, content: { ...el.content as ChartContent, colors: [d.accent, d.ink, d.muted], textColor: d.ink, gridColor: d.border, backgroundColor: d.canvas } }
-    if (el.type === 'code') return { ...el, position: { x: (1280 - codeWidth) / 2, y: 190 }, size: { width: codeWidth, height: codeHeight }, content: { ...el.content as CodeContent, fontSize: 22, dimUnfocusedLines: code?.dimUnfocusedLines ?? false } }
+    if (el.type === 'code') return { ...el, position: { x: (1280 - codeWidth) / 2, y: 190 }, size: { width: codeWidth, height: codeHeight }, content: { ...el.content as CodeContent, fontSize: codeFontSize, dimUnfocusedLines: code?.dimUnfocusedLines ?? false } }
     if (el.type === 'table') {
       const table = el.content as TableContent
       if (table.rows.length > 6 || table.columns.length > 5) throw new Error(`Slide "${input.title}": split the table into at most 6 rows and 5 columns per slide.`)

@@ -13,16 +13,22 @@ import { MOTION_SLIDES_ART_DIRECTION_PROMPT } from '@/lib/agent/prompts/art-dire
 import { prepareChatMessages } from '@/lib/agent/chat-messages'
 import { serverMediaTools } from '@/lib/media/agent-tools'
 import { getDesignMemoryPrompt } from '@/lib/agent/design/design-memory'
+import { resolveOllamaOrigin } from '@/lib/agent/ollama'
 
-const COMPACT_GROQ_SYSTEM_PROMPT = `You are MotionSlides Copilot, an expert technical presentation designer and diagram engineer.
-- For new multi-slide decks, call \`composeDeck\` with a cohesive direction (e.g. "technical" dark #09090b or "editorial" light), crisp concise slide copy (<=45 words/slide), and transitions="magic-move".
+const COMPACT_OPEN_SOURCE_SYSTEM_PROMPT = `You are MotionSlides Copilot, an expert technical presentation designer and diagram engineer.
+- For new multi-slide decks, call \`composeDeck\` with a cohesive direction ("technical" dark #09090b or "editorial" light), crisp slide copy (<=45 words/slide), and transitions="magic-move".
+- Required slide shapes inside \`composeDeck\`:
+  * layout="architecture": include \`nodes: [{id, shapeType, label, layer}]\` and \`edges: [{from, to, label}]\` (plus optional \`sections: [{label, layer}]\`).
+  * layout="code": include \`codeBlocks: [{title, language, value}]\` (use key \`value\`, 4–10 short lines, <=65 chars per line).
+  * layout="table": include \`tables: [{columns: [{header}], rows: [{cells: ["..."]}]}]\` (keep cells short so columns never wrap).
 - For architecture diagrams on the current slide, call \`generateDiagram\` with layered sections, clear node labels, and labeled edges.
-- Always preserve existing user content unless asked to replace it. Keep tool arguments valid and concise.`
+- Always omit unused optional keys (never emit null or empty placeholders). Never invent external image URLs. Always preserve existing user content unless asked to replace it.`
 
-// Model IDs served locally by Ollama or accelerated in production via Groq
+// Distinct open-weight models served via Groq (or local Ollama when PREFER_OLLAMA=true in dev)
 const OPEN_SOURCE_MODELS = new Set([
-  'llama3.2', 'llama3.2:3b', 'llama3.1', 'llama3.1:8b', 'llama3.1:70b', 'llama3.3',
-  'mistral', 'mistral:7b', 'qwen2.5', 'gemma3', 'phi4', 'deepseek-r1',
+  'openai/gpt-oss-120b',
+  'openai/gpt-oss-20b',
+  'qwen/qwen3.8-27b',
 ])
 
 interface ResolvedModel {
@@ -30,33 +36,39 @@ interface ResolvedModel {
   provider: 'groq' | 'ollama' | 'anthropic' | 'openai'
 }
 
-function resolveProvider(modelId: string, openaiKey: string, anthropicKey: string): ResolvedModel {
+async function resolveProvider(modelId: string, openaiKey: string, anthropicKey: string): Promise<ResolvedModel> {
+  if (modelId.startsWith('ollama:')) {
+    const ollamaModel = modelId.slice('ollama:'.length).trim()
+    const origin = (await resolveOllamaOrigin()) || 'http://localhost:11434'
+    const ollamaProvider = createOpenAI({
+      baseURL: `${origin}/v1`,
+      apiKey: 'ollama',
+    })
+    return { model: ollamaProvider.chat(ollamaModel), provider: 'ollama' }
+  }
+
   if (OPEN_SOURCE_MODELS.has(modelId)) {
-    // 1. Production High-Speed: Groq (ultra-fast inference with tool calling)
-    if (process.env.GROQ_API_KEY) {
+    const preferLocalOllama =
+      process.env.NODE_ENV !== 'production' &&
+      (process.env.PREFER_OLLAMA === 'true' || process.env.AI_PROVIDER === 'ollama')
+
+    // 1. Production High-Speed: Groq (1-to-1 with selected model ID)
+    if (process.env.GROQ_API_KEY && !preferLocalOllama) {
       const groqProvider = createOpenAI({
         baseURL: 'https://api.groq.com/openai/v1',
         apiKey: process.env.GROQ_API_KEY,
       })
-      const groqModelMap: Record<string, string> = {
-        'llama3.2': 'openai/gpt-oss-120b',
-        'llama3.2:3b': 'openai/gpt-oss-20b',
-        'llama3.1': 'openai/gpt-oss-120b',
-        'llama3.3': 'openai/gpt-oss-120b',
-        'qwen2.5': 'qwen/qwen3.8-27b',
-        'mistral': 'openai/gpt-oss-120b',
-      }
-      const targetModel = groqModelMap[modelId] || 'openai/gpt-oss-120b'
       // Groq supports Chat Completions cleanly; avoid OpenAI Responses API (/responses) on Groq.
-      return { model: groqProvider.chat(targetModel), provider: 'groq' }
+      return { model: groqProvider.chat(modelId), provider: 'groq' }
     }
 
-    // 2. Local Development Fallback: Local Ollama daemon (localhost:11434)
+    // 2. Local Development Fallback / Opt-in: Local Ollama daemon
+    const origin = (await resolveOllamaOrigin()) || 'http://localhost:11434'
     const ollamaProvider = createOpenAI({
-      baseURL: process.env.OLLAMA_BASE_URL || 'http://localhost:11434/v1',
+      baseURL: `${origin}/v1`,
       apiKey: 'ollama',
     })
-    return { model: ollamaProvider.chat(modelId), provider: 'ollama' }
+    return { model: ollamaProvider.chat(process.env.OLLAMA_MODEL || 'llama3.2'), provider: 'ollama' }
   }
 
   if (modelId.startsWith('claude')) {
@@ -204,17 +216,19 @@ export const Route = createFileRoute('/api/chat')({
         const model = requestedModel === 'claude-3-5-sonnet' ? 'claude-sonnet-4-5-20250929' : requestedModel
 
         const isAnthropicModel = model.startsWith('claude')
-        const isOpenSourceModel = OPEN_SOURCE_MODELS.has(model)
+        const isOllamaModel = model.startsWith('ollama:')
+        const isOpenSourceModel = OPEN_SOURCE_MODELS.has(model) || isOllamaModel
         const isOpenAIModel = !isAnthropicModel && !isOpenSourceModel
 
         // ── Determine BYOK (Bring Your Own Key) ───────────────────────
-        // BYOK is active when the user uses their own custom API key for the selected model.
-        // BYOK requests completely bypass platform quota limits and never deduct tokens.
-        const isBYOK = isAnthropicModel
-          ? userHasAnthropicKey
-          : isOpenAIModel
-            ? userHasOpenAIKey
-            : false
+        // BYOK (and local Ollama) completely bypass platform quota limits and never deduct tokens.
+        const isBYOK = isOllamaModel
+          ? true
+          : isAnthropicModel
+            ? userHasAnthropicKey
+            : isOpenAIModel
+              ? userHasOpenAIKey
+              : false
         const quotaBypassed = isDevelopmentQuotaBypass()
 
         // ── Key Validation ─────────────────────────────────────────────
@@ -256,7 +270,7 @@ export const Route = createFileRoute('/api/chat')({
 
         // ── Convert Messages & Resolve Provider ───────────────────────
         const modelMessages = await prepareChatMessages(rawMessages)
-        const { model: providerModel, provider: providerName } = resolveProvider(
+        const { model: providerModel, provider: providerName } = await resolveProvider(
           model,
           openaiApiKey,
           anthropicApiKey
@@ -272,8 +286,9 @@ export const Route = createFileRoute('/api/chat')({
             : requestedMode === 'diagram'
               ? '\n\n## Active Intent Mode: Diagram\nThe user selected Diagram mode. Strongly prefer `generateDiagram` (for a new topology) or `patchDiagram` (when updating an existing diagram) on the active slide with Eraser-style layered topology rather than replacing the full deck.'
               : ''
+        const isCompactProvider = providerName === 'groq' || providerName === 'ollama'
         const baseSystemPrompt =
-          providerName === 'groq' ? COMPACT_GROQ_SYSTEM_PROMPT : MOTION_SLIDES_ART_DIRECTION_PROMPT
+          isCompactProvider ? COMPACT_OPEN_SOURCE_SYSTEM_PROMPT : MOTION_SLIDES_ART_DIRECTION_PROMPT
         const activeTools = buildChatTools(
           requestedMode,
           providerName,
@@ -281,7 +296,7 @@ export const Route = createFileRoute('/api/chat')({
         )
         const result = streamText({
           model: providerModel,
-          system: baseSystemPrompt + (providerName === 'groq' ? '' : designMemory) + modeDirective,
+          system: baseSystemPrompt + (isCompactProvider ? '' : designMemory) + modeDirective,
           messages: modelMessages,
           tools: activeTools,
           // Clarification and dependent mutations must occupy separate tool steps.

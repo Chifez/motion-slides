@@ -14,6 +14,7 @@ x-web-environment: &web-environment
   VITE_EXPORT_SERVER_URL: http://localhost:3001
   EXPORT_SERVER_URL: http://export-server:3001
   EXPORT_INTERNAL_SECRET: ${EXPORT_INTERNAL_SECRET:-local-dev-snapshot-secret}
+  OLLAMA_BASE_URL: http://host.docker.internal:11434/v1
   VITE_PWA_DEV: "false"
   DEFAULT_TOKEN_QUOTA: "100000"
   # Allows repeatable local agent testing without mutating a user's quota.

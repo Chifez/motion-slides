@@ -279,10 +279,14 @@ export async function layoutDiagramWithElk(input: {
   const target = input.bounds ?? { x: marginX, y: marginY, width: canvasWidth - marginX * 2, height: canvasHeight - marginY * 2 }
   const graphWidth = Math.max(1, laidOut.width ?? canvasWidth)
   const graphHeight = Math.max(1, laidOut.height ?? canvasHeight)
-  const scale = Math.min(1, target.width / graphWidth, target.height / graphHeight)
-  const offsetX = target.x + (target.width - graphWidth * scale) / 2
-  const offsetY = target.y + (target.height - graphHeight * scale) / 2
-  const transformPoint = (point: ElkPoint): ElkPoint => ({ x: point.x * scale + offsetX, y: point.y * scale + offsetY })
+  // Fit each axis independently (never upscaling past 1) so wide LR pipelines don't crush
+  // node heights below readable minimums when generous vertical space is available.
+  const scaleX = Math.min(1, target.width / graphWidth)
+  const scaleY = Math.min(1, target.height / graphHeight)
+  const scale = Math.min(scaleX, scaleY)
+  const offsetX = target.x + (target.width - graphWidth * scaleX) / 2
+  const offsetY = target.y + (target.height - graphHeight * scaleY) / 2
+  const transformPoint = (point: ElkPoint): ElkPoint => ({ x: point.x * scaleX + offsetX, y: point.y * scaleY + offsetY })
 
   const nodes = new Map<string, DiagramLayoutRect>()
   const containers: DiagramLayoutResult['containers'] = []
@@ -291,10 +295,10 @@ export async function layoutDiagramWithElk(input: {
     absoluteOrigins.set(node.id, { x: absoluteX, y: absoluteY })
     if (node.id === 'root') return
     const rect = {
-      x: absoluteX * scale + offsetX,
-      y: absoluteY * scale + offsetY,
-      width: (node.width ?? 0) * scale,
-      height: (node.height ?? 0) * scale,
+      x: absoluteX * scaleX + offsetX,
+      y: absoluteY * scaleY + offsetY,
+      width: (node.width ?? 0) * scaleX,
+      height: (node.height ?? 0) * scaleY,
     }
     if (node.id.startsWith(LAYER_PREFIX)) {
       const layer = node.id.slice(LAYER_PREFIX.length)

@@ -1,15 +1,17 @@
 import { useRef, useState, useEffect, type FormEvent, type ChangeEvent, type DragEvent } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ArrowUp, Square, Mic, ChevronsUpDown, Check, Paperclip, FileText, X, Loader2, ListTree } from 'lucide-react'
 import { useEditorStore } from '@/store/editor-store'
 import type { CopilotMode } from '@/store/slices/ai-slice'
+import type { LocalOllamaModel } from '@/lib/agent/ollama'
 import { transcribeAudioAction } from '@/lib/actions/ai-studio'
 import { buildDocumentPrompt, DocumentExtractionError, extractDocumentContent, type ExtractedDocument } from '@/lib/generation/doc-extractor'
 
 interface ModelDef {
   id: string
   label: string
-  provider: 'cloud' | 'local'
+  provider: 'cloud' | 'local' | 'ollama'
   desc: string
 }
 
@@ -19,14 +21,14 @@ const MODELS: ModelDef[] = [
   { id: 'claude-sonnet-4-5-20250929', label: 'Claude Sonnet 4.5', provider: 'cloud', desc: 'Best visual design & taste' },
   { id: 'claude-opus-4-1-20250805',   label: 'Claude Opus 4.1',   provider: 'cloud', desc: 'Deepest architecture & craft' },
   { id: 'gpt-4o',                     label: 'GPT-4o',            provider: 'cloud', desc: 'Legacy fast multimodal' },
-  { id: 'llama3.3',                   label: 'Llama 3.3',         provider: 'local', desc: 'Fast, open source' },
-  { id: 'qwen2.5',                    label: 'Qwen 2.5',          provider: 'local', desc: 'Code and diagrams' },
-  { id: 'mistral',                    label: 'Mistral 7B',        provider: 'local', desc: 'Open source' },
+  { id: 'openai/gpt-oss-120b',        label: 'GPT-OSS 120B',      provider: 'local', desc: 'Best open-source decks & reasoning' },
+  { id: 'qwen/qwen3.8-27b',           label: 'Qwen 3.8 27B',      provider: 'local', desc: 'Code, tables & diagrams' },
+  { id: 'openai/gpt-oss-20b',         label: 'GPT-OSS 20B',       provider: 'local', desc: 'Ultra-fast lightweight edits' },
 ]
 
 const MODEL_GROUPS: Array<{ title: string; provider: ModelDef['provider'] }> = [
   { title: 'Cloud', provider: 'cloud' },
-  { title: 'Open source (Groq / Ollama)', provider: 'local' },
+  { title: 'Open source (Groq)', provider: 'local' },
 ]
 
 const COPILOT_MODES: Array<{ id: CopilotMode; label: string; title: string }> = [
@@ -82,7 +84,30 @@ export function AgentInput({
   const audioChunksRef = useRef<Blob[]>([])
   const recordingTimerRef = useRef<NodeJS.Timeout | null>(null)
 
-  const activeModel = MODELS.find((m) => m.id === selectedModel) ?? MODELS[0]
+  const { data: ollamaModels = [] } = useQuery<ModelDef[]>({
+    queryKey: ['ollama-models'],
+    queryFn: async () => {
+      const res = await fetch('/api/ollama/models')
+      if (!res.ok) return []
+      const payload = (await res.json()) as { models?: LocalOllamaModel[] }
+      return (payload.models ?? []).map((m) => ({
+        id: m.id,
+        label: m.label,
+        provider: 'ollama' as const,
+        desc: m.parameterSize ? `Local Ollama · ${m.parameterSize}` : 'Local Ollama',
+      }))
+    },
+    enabled: import.meta.env.DEV,
+    staleTime: 30_000,
+    retry: false,
+  })
+
+  const allModels = ollamaModels.length > 0 ? [...MODELS, ...ollamaModels] : MODELS
+  const visibleModelGroups =
+    ollamaModels.length > 0
+      ? [...MODEL_GROUPS, { title: 'Local (Ollama)', provider: 'ollama' as const }]
+      : MODEL_GROUPS
+  const activeModel = allModels.find((m) => m.id === selectedModel) ?? allModels[0]
   const activeSlideNumber = useEditorStore((s) => s.activeSlideIndex) + 1
   const canSubmit = Boolean(input.trim()) || Boolean(attachedFile)
 
@@ -449,10 +474,10 @@ export function AgentInput({
                       role="listbox"
                       className="custom-scrollbar absolute bottom-full left-0 z-50 mb-1.5 max-h-80 w-60 origin-bottom-left animate-[ms-pop-in_140ms_var(--ms-ease-out)] overflow-y-auto rounded-lg border border-(--ms-border-strong) bg-(--ms-bg-elevated) p-1 shadow-2xl"
                     >
-                      {MODEL_GROUPS.map((group, groupIndex) => (
+                      {visibleModelGroups.map((group, groupIndex) => (
                         <div key={group.provider} className={groupIndex > 0 ? 'mt-1 border-t border-(--ms-border) pt-1' : ''}>
                           <p className="px-2 pt-1.5 pb-1 text-[11px] leading-4 font-medium text-(--ms-text-muted)">{group.title}</p>
-                          {MODELS.filter((m) => m.provider === group.provider).map((m) => {
+                          {allModels.filter((m) => m.provider === group.provider).map((m) => {
                             const isSelected = selectedModel === m.id
                             return (
                               <button

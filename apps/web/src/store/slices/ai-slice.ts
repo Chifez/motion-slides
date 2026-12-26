@@ -21,10 +21,23 @@ function readPersistedCopilotMode(): CopilotMode {
   return normalizeCopilotMode(getStorageItem(CHAT_COPILOT_MODE_KEY))
 }
 
+const VALID_COPILOT_MODELS = new Set([
+  'gpt-4.1',
+  'gpt-5',
+  'claude-sonnet-4-5-20250929',
+  'claude-opus-4-1-20250805',
+  'gpt-4o',
+  'openai/gpt-oss-120b',
+  'qwen/qwen3.8-27b',
+  'openai/gpt-oss-20b',
+])
+
 function normalizeCopilotModel(model: string): string {
-  if (!model.trim()) return DEFAULT_COPILOT_MODEL
-  if (model === 'claude-3-5-sonnet') return 'claude-sonnet-4-5-20250929'
-  return model
+  const trimmed = model.trim()
+  if (!trimmed) return DEFAULT_COPILOT_MODEL
+  if (trimmed.startsWith('ollama:') && trimmed.length > 'ollama:'.length) return trimmed
+  if (!VALID_COPILOT_MODELS.has(trimmed)) return DEFAULT_COPILOT_MODEL
+  return trimmed
 }
 
 function readPersistedCopilotModel(): string {

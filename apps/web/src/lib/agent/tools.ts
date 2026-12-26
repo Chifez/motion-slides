@@ -53,6 +53,150 @@ async function dispatch(ctx: ToolContext, toolName: AgentToolName, args: Record<
   return { success: false, error: `Unknown tool: ${toolName}` }
 }
 
+const VALID_SHAPE_TYPES = new Set([
+  'rectangle', 'rounded-rectangle', 'circle', 'cylinder', 'diamond', 'hexagon',
+  'database', 'server', 'cloud', 'client', 'user', 'bucket', 'queue', 'document',
+  'aws-icon', 'gcp-icon', 'icon',
+])
+const VALID_EDGE_STYLES = new Set(['solid', 'dashed', 'dotted'])
+const VALID_FLOW_ANIMATIONS = new Set(['none', 'forward', 'reverse', 'packet', 'dash-and-packet'])
+const VALID_TABLE_VARIANTS = new Set(['bordered', 'striped', 'minimal'])
+const VALID_ALIGNMENTS = new Set(['left', 'center', 'right'])
+const VALID_CHART_TYPES = new Set(['bar', 'line', 'pie', 'area'])
+
+/**
+ * Normalizes common open-weight model shorthand aliases (`codeBlocks[].code` -> `value`,
+ * `tables[].headers` -> `columns`, `tables[].columns: string[]` -> `{ header }`,
+ * `tables[].rows: string[][]` -> `{ cells }`, unknown `shapeType` -> `'rounded-rectangle'`,
+ * etc.) on `composeDeck` / `recomposeSlide` before strict Zod validation runs.
+ */
+function normalizeSlideAliases(slide: unknown): unknown {
+  if (!slide || typeof slide !== 'object' || Array.isArray(slide)) return slide
+  const s = { ...(slide as Record<string, unknown>) }
+
+  if (Array.isArray(s.nodes)) {
+    s.nodes = s.nodes.map((node) => {
+      if (!node || typeof node !== 'object' || Array.isArray(node)) return node
+      const n = { ...(node as Record<string, unknown>) }
+      const rawShape = typeof n.shapeType === 'string' ? n.shapeType.toLowerCase().trim() : ''
+      if (!VALID_SHAPE_TYPES.has(rawShape)) {
+        if (rawShape.includes('db') || rawShape.includes('data') || rawShape.includes('storage') || rawShape.includes('postgres')) {
+          n.shapeType = 'database'
+        } else if (rawShape.includes('queue') || rawShape.includes('bus') || rawShape.includes('stream')) {
+          n.shapeType = 'queue'
+        } else if (rawShape.includes('cloud') || rawShape.includes('cdn') || rawShape.includes('edge')) {
+          n.shapeType = 'cloud'
+        } else if (rawShape.includes('user') || rawShape.includes('browser') || rawShape.includes('client')) {
+          n.shapeType = 'client'
+        } else if (rawShape.includes('server') || rawShape.includes('host') || rawShape.includes('api') || rawShape.includes('service')) {
+          n.shapeType = 'server'
+        } else {
+          n.shapeType = 'rounded-rectangle'
+        }
+      } else {
+        n.shapeType = rawShape
+      }
+      return n
+    })
+  }
+
+  if (Array.isArray(s.edges)) {
+    s.edges = s.edges.map((edge) => {
+      if (!edge || typeof edge !== 'object' || Array.isArray(edge)) return edge
+      const e = { ...(edge as Record<string, unknown>) }
+      if (typeof e.style === 'string' && !VALID_EDGE_STYLES.has(e.style)) {
+        e.style = 'solid'
+      }
+      if (typeof e.flowAnimation === 'string' && !VALID_FLOW_ANIMATIONS.has(e.flowAnimation)) {
+        e.flowAnimation = e.flowAnimation === 'pulse' || e.flowAnimation === 'animated' ? 'packet' : 'forward'
+      }
+      return e
+    })
+  }
+
+  if (Array.isArray(s.charts)) {
+    s.charts = s.charts.map((chart) => {
+      if (!chart || typeof chart !== 'object' || Array.isArray(chart)) return chart
+      const c = { ...(chart as Record<string, unknown>) }
+      if (typeof c.chartType === 'string' && !VALID_CHART_TYPES.has(c.chartType)) {
+        c.chartType = 'bar'
+      }
+      return c
+    })
+  }
+
+  if (Array.isArray(s.codeBlocks)) {
+    s.codeBlocks = s.codeBlocks.map((block) => {
+      if (!block || typeof block !== 'object' || Array.isArray(block)) return block
+      const b = { ...(block as Record<string, unknown>) }
+      const rawCode = b.value !== undefined ? b.value : b.code
+      if (Array.isArray(rawCode)) {
+        b.value = rawCode.map(String).join('\n')
+      } else if (typeof rawCode === 'string') {
+        b.value = !rawCode.includes('\n') && rawCode.includes('\\n')
+          ? rawCode.replace(/\\n/g, '\n')
+          : rawCode
+      }
+      delete b.code
+      return b
+    })
+  }
+
+  if (Array.isArray(s.tables)) {
+    s.tables = s.tables.map((table) => {
+      if (!table || typeof table !== 'object' || Array.isArray(table)) return table
+      const t = { ...(table as Record<string, unknown>) }
+      if (typeof t.variant === 'string' && !VALID_TABLE_VARIANTS.has(t.variant)) {
+        t.variant = 'striped'
+      }
+      if (!Array.isArray(t.columns) && Array.isArray(t.headers)) {
+        t.columns = t.headers
+      }
+      delete t.headers
+      if (Array.isArray(t.columns)) {
+        t.columns = t.columns.map((col) => {
+          if (typeof col === 'string') return { header: col }
+          if (col && typeof col === 'object' && !Array.isArray(col)) {
+            const c = { ...(col as Record<string, unknown>) }
+            if (typeof c.align === 'string' && !VALID_ALIGNMENTS.has(c.align)) {
+              c.align = 'left'
+            }
+            return c
+          }
+          return col
+        })
+      }
+      if (Array.isArray(t.rows)) {
+        t.rows = t.rows.map((row) => (Array.isArray(row) ? { cells: row.map(String) } : row))
+      }
+      return t
+    })
+  }
+
+  return s
+}
+
+/**
+ * Recursively strips `null` and `undefined` properties from tool argument objects.
+ * Open-weight models (especially `openai/gpt-oss-120b` on Groq) frequently emit
+ * `null` for unused optional fields instead of omitting keys; stripping them here
+ * keeps strict Zod runtime schemas clean across all hosts.
+ */
+export function stripNullToolArgs(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(stripNullToolArgs)
+  }
+  if (value !== null && typeof value === 'object') {
+    const cleaned: Record<string, unknown> = {}
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+      if (entry === null || entry === undefined) continue
+      cleaned[key] = stripNullToolArgs(entry)
+    }
+    return cleaned
+  }
+  return value
+}
+
 /**
  * Apply one agent tool to an immutable project. Never mutates `input`.
  * Returns the next project, the tool result, and host-side effects to perform.
@@ -63,6 +207,12 @@ export async function applyAgentTool(
   args: Record<string, unknown>,
 ): Promise<ToolOutcome> {
   const { ctx, finish } = createToolSession(input)
-  const result = await dispatch(ctx, toolName, args)
+  const sanitizedArgs = (stripNullToolArgs(args) ?? {}) as Record<string, unknown>
+  if (toolName === 'composeDeck' && Array.isArray(sanitizedArgs.slides)) {
+    sanitizedArgs.slides = sanitizedArgs.slides.map(normalizeSlideAliases)
+  } else if (toolName === 'recomposeSlide' && sanitizedArgs.slide) {
+    sanitizedArgs.slide = normalizeSlideAliases(sanitizedArgs.slide)
+  }
+  const result = await dispatch(ctx, toolName, sanitizedArgs)
   return finish(result)
 }
