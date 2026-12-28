@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect, type FormEvent, type ChangeEvent, type DragEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ArrowUp, Square, Mic, ChevronsUpDown, Check, Paperclip, FileText, X, Loader2, ListTree, AlertTriangle } from 'lucide-react'
+import { ArrowUp, Square, Mic, ChevronsUpDown, Check, Paperclip, FileText, X, Loader2, ListTree, AlertTriangle, Sparkles } from 'lucide-react'
 import { useEditorStore } from '@/store/editor-store'
 import type { CopilotMode } from '@/store/slices/ai-slice'
 import type { LocalOllamaModel } from '@/lib/agent/ollama'
@@ -11,14 +11,15 @@ import { buildDocumentPrompt, DocumentExtractionError, extractDocumentContent, t
 interface ModelDef {
   id: string
   label: string
-  provider: 'cloud' | 'local' | 'ollama'
+  provider: 'auto' | 'cloud' | 'local' | 'ollama'
   desc: string
 }
 
 const MODELS: ModelDef[] = [
+  { id: 'auto',                       label: 'Auto',              provider: 'auto',  desc: 'Picks the best model automatically' },
+  { id: 'claude-sonnet-4-5-20250929', label: 'Claude Sonnet 4.5', provider: 'cloud', desc: 'Best visual design & large decks' },
   { id: 'gpt-4.1',                    label: 'GPT-4.1',           provider: 'cloud', desc: 'Large decks (10+ slides) & long docs' },
   { id: 'gpt-5',                      label: 'GPT-5',             provider: 'cloud', desc: 'Frontier reasoning & large docs' },
-  { id: 'claude-sonnet-4-5-20250929', label: 'Claude Sonnet 4.5', provider: 'cloud', desc: 'Best visual design & large decks' },
   { id: 'claude-opus-4-1-20250805',   label: 'Claude Opus 4.1',   provider: 'cloud', desc: 'Deepest architecture & long docs' },
   { id: 'gpt-4o',                     label: 'GPT-4o',            provider: 'cloud', desc: 'Legacy fast multimodal' },
   { id: 'openai/gpt-oss-120b',        label: 'GPT-OSS 120B',      provider: 'local', desc: 'Free tier · Best for 1–6 slides' },
@@ -27,12 +28,13 @@ const MODELS: ModelDef[] = [
 ]
 
 // Groq free-tier on-demand models cap around ~7,000 input tokens/min (~3,600 used by tools),
-// so warn proactively once the user's prompt + attached doc exceeds ~8,000 chars (~2,000 tokens).
+// so warn proactively once the user's prompt + attached doc exceeds ~7,500 chars.
 const GROQ_LONG_PROMPT_CHAR_THRESHOLD = 7_500
 
 const MODEL_GROUPS: Array<{ title: string; provider: ModelDef['provider'] }> = [
-  { title: 'Cloud', provider: 'cloud' },
-  { title: 'Open source (Groq)', provider: 'local' },
+  { title: 'Recommended', provider: 'auto' },
+  { title: 'Premium (Quota / BYOK)', provider: 'cloud' },
+  { title: 'Fast & Free (Groq)', provider: 'local' },
 ]
 
 const COPILOT_MODES: Array<{ id: CopilotMode; label: string; title: string }> = [
@@ -496,12 +498,14 @@ export function AgentInput({
                   onClick={() => setShowModelMenu((open) => !open)}
                   aria-haspopup="listbox"
                   aria-expanded={showModelMenu}
+                  title={activeModel.id === 'auto' ? 'Auto model routing — automatically chooses the best model' : `Model: ${activeModel.label}`}
                   className={`ms-focus-ring flex h-7 max-w-[120px] cursor-pointer items-center gap-1 rounded-md border-none px-1.5 text-xs transition-colors duration-150 ${
                     showModelMenu
                       ? 'bg-(--ms-bg-surface) text-(--ms-text-primary)'
                       : 'bg-transparent text-(--ms-text-muted) hover:bg-(--ms-bg-surface) hover:text-(--ms-text-primary)'
                   }`}
                 >
+                  {activeModel.id === 'auto' && <Sparkles size={11} className="shrink-0 text-(--ms-accent)" />}
                   <span className="truncate">{activeModel.label}</span>
                   <ChevronsUpDown size={11} className="shrink-0" />
                 </button>

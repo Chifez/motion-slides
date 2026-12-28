@@ -14,6 +14,7 @@ import { prepareChatMessages } from '@/lib/agent/chat-messages'
 import { serverMediaTools } from '@/lib/media/agent-tools'
 import { getDesignMemoryPrompt } from '@/lib/agent/design/design-memory'
 import { resolveOllamaOrigin } from '@/lib/agent/ollama'
+import { resolveAutoModel } from '@/lib/agent/auto-model-router'
 
 const COMPACT_OPEN_SOURCE_SYSTEM_PROMPT = `You are MotionSlides Copilot, an expert technical presentation designer and diagram engineer.
 - For new multi-slide decks, call \`composeDeck\` with a cohesive direction ("technical" dark #09090b or "editorial" light), crisp slide copy (<=45 words/slide), and transitions="magic-move".
@@ -207,20 +208,42 @@ export const Route = createFileRoute('/api/chat')({
           }
         }
 
-        // ── Parse Body ────────────────────────────────────────────────
+        // ── Parse Body & Resolve Auto Model ───────────────────────────
         const raw = await request.json()
         const rawMessages = Array.isArray(raw.messages) ? raw.messages : []
+        const requestedMode = raw.mode === 'deck' || raw.mode === 'diagram' ? raw.mode : 'auto'
         const requestedModel = typeof raw.model === 'string' && raw.model.trim()
           ? raw.model.trim()
-          : 'gpt-4.1'
-        const model = requestedModel === 'claude-3-5-sonnet' ? 'claude-sonnet-4-5-20250929' : requestedModel
+          : 'auto'
+
+        const defaultQuota = Number(process.env.DEFAULT_TOKEN_QUOTA || 100000)
+        const tokenBalance = userRecord?.tokenBalance ?? defaultQuota
+        const quotaBypassed = isDevelopmentQuotaBypass()
+
+        const {
+          resolvedModel: model,
+          isAuto,
+          reason: autoReason,
+        } = resolveAutoModel({
+          requestedModel,
+          requestedMode,
+          rawMessages,
+          userHasAnthropicKey,
+          userHasOpenAIKey,
+          hasPlatformOpenAI: Boolean(process.env.OPENAI_API_KEY),
+          hasPlatformAnthropic: Boolean(process.env.ANTHROPIC_API_KEY),
+          hasGroq: Boolean(process.env.GROQ_API_KEY),
+          tokenBalance,
+          quotaBypassed,
+          autoPremiumModel: process.env.AUTO_PREMIUM_MODEL,
+        })
 
         const isAnthropicModel = model.startsWith('claude')
         const isOllamaModel = model.startsWith('ollama:')
         const isOpenSourceModel = OPEN_SOURCE_MODELS.has(model) || isOllamaModel
         const isOpenAIModel = !isAnthropicModel && !isOpenSourceModel
 
-        // ── Determine BYOK (Bring Your Own Key) ───────────────────────
+        // ── Determine BYOK & Quota Tier ───────────────────────────────
         // BYOK (and local Ollama) completely bypass platform quota limits and never deduct tokens.
         const isBYOK = isOllamaModel
           ? true
@@ -229,7 +252,10 @@ export const Route = createFileRoute('/api/chat')({
             : isOpenAIModel
               ? userHasOpenAIKey
               : false
-        const quotaBypassed = isDevelopmentQuotaBypass()
+        // Two-tier quota: only platform-funded frontier models (OpenAI / Anthropic) consume
+        // monthly Premium tokenBalance. Platform Groq open-weight models stay free & unlimited
+        // against Premium balance so users on Auto never hit a hard wall.
+        const usesPlatformPremiumQuota = !isBYOK && !isOpenSourceModel
 
         // ── Key Validation ─────────────────────────────────────────────
         if (isAnthropicModel && !anthropicApiKey) {
@@ -246,8 +272,7 @@ export const Route = createFileRoute('/api/chat')({
           )
         }
 
-        // ── User Quota Gating (for Platform-Provided Usage) ───────────
-        // If not using BYOK, the user is consuming shared platform quota (Groq or platform OpenAI).
+        // ── User Auth & Premium Quota Gating ──────────────────────────
         if (!isBYOK && !session?.user?.id) {
           return new Response(
             JSON.stringify({ error: 'Please log in to use AI assistant features.' }),
@@ -255,17 +280,13 @@ export const Route = createFileRoute('/api/chat')({
           )
         }
 
-        if (!isBYOK && !quotaBypassed) {
-          const defaultQuota = Number(process.env.DEFAULT_TOKEN_QUOTA || 100000)
-          const tokenBalance = userRecord?.tokenBalance ?? defaultQuota
-          if (tokenBalance <= 0) {
-            return new Response(
-              JSON.stringify({
-                error: `Monthly AI token quota exceeded (${defaultQuota.toLocaleString()} tokens). Add your own OpenAI or Anthropic API key in Settings for unlimited access.`,
-              }),
-              { status: 429, headers: { 'Content-Type': 'application/json' } }
-            )
-          }
+        if (usesPlatformPremiumQuota && !quotaBypassed && tokenBalance <= 0) {
+          return new Response(
+            JSON.stringify({
+              error: `Monthly Premium AI token quota exceeded (${defaultQuota.toLocaleString()} tokens). Switch to Auto or a Free-tier model to keep editing, or add your own OpenAI or Anthropic API key in Settings for unlimited Premium access.`,
+            }),
+            { status: 429, headers: { 'Content-Type': 'application/json' } }
+          )
         }
 
         // ── Convert Messages & Resolve Provider ───────────────────────
@@ -279,7 +300,6 @@ export const Route = createFileRoute('/api/chat')({
         // ── Stream the response with registered tools & maxSteps ─────
         const userId = session?.user?.id
         const designMemory = userId ? await getDesignMemoryPrompt(userId, typeof raw.projectId === 'string' ? raw.projectId : undefined).catch(() => '') : ''
-        const requestedMode = raw.mode === 'deck' || raw.mode === 'diagram' ? raw.mode : 'auto'
         const modeDirective =
           requestedMode === 'deck'
             ? '\n\n## Active Intent Mode: Deck\nThe user selected Deck mode. Strongly prefer `composeDeck` combining Gamma-style composable `blocks`, ELK `architecture`, and `multi-metric` layouts to build a cohesive multi-slide presentation.'
@@ -306,8 +326,9 @@ export const Route = createFileRoute('/api/chat')({
           },
           stopWhen: stepCountIs(10),
           onFinish: async ({ usage }) => {
-            // Only deduct from balance if user is logged in and NOT using their own BYOK key
-            if (!isBYOK && !quotaBypassed && userId) {
+            // Only deduct from Premium tokenBalance for platform-funded OpenAI/Anthropic calls.
+            // BYOK, local Ollama, and Free-tier Groq requests never burn Premium quota.
+            if (usesPlatformPremiumQuota && !quotaBypassed && userId) {
               const tokensUsed = (usage?.inputTokens || 0) + (usage?.outputTokens || 0)
               if (tokensUsed > 0) {
                 try {
@@ -328,6 +349,9 @@ export const Route = createFileRoute('/api/chat')({
         return result.toUIMessageStreamResponse({
           headers: {
             'x-ai-provider': providerName,
+            'x-ai-model': model,
+            'x-ai-auto': isAuto ? 'true' : 'false',
+            'x-ai-auto-reason': autoReason,
             'x-ai-byok': isBYOK ? 'true' : 'false',
             'x-ai-quota-bypassed': quotaBypassed ? 'true' : 'false',
           },

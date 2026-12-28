@@ -8,7 +8,7 @@ export const CHAT_PANEL_DEFAULT_WIDTH = 384
 const CHAT_PANEL_WIDTH_KEY = 'ms:copilot-width'
 const CHAT_MODEL_KEY = 'ms:copilot-model'
 const CHAT_COPILOT_MODE_KEY = 'ms:copilot-mode'
-export const DEFAULT_COPILOT_MODEL = 'gpt-4.1'
+export const DEFAULT_COPILOT_MODEL = 'auto'
 
 export type CopilotMode = 'auto' | 'deck' | 'diagram'
 
@@ -22,6 +22,7 @@ function readPersistedCopilotMode(): CopilotMode {
 }
 
 const VALID_COPILOT_MODELS = new Set([
+  'auto',
   'gpt-4.1',
   'gpt-5',
   'claude-sonnet-4-5-20250929',
