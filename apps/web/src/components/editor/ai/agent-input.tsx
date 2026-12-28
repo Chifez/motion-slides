@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect, type FormEvent, type ChangeEvent, type DragEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ArrowUp, Square, Mic, ChevronsUpDown, Check, Paperclip, FileText, X, Loader2, ListTree } from 'lucide-react'
+import { ArrowUp, Square, Mic, ChevronsUpDown, Check, Paperclip, FileText, X, Loader2, ListTree, AlertTriangle } from 'lucide-react'
 import { useEditorStore } from '@/store/editor-store'
 import type { CopilotMode } from '@/store/slices/ai-slice'
 import type { LocalOllamaModel } from '@/lib/agent/ollama'
@@ -16,15 +16,19 @@ interface ModelDef {
 }
 
 const MODELS: ModelDef[] = [
-  { id: 'gpt-4.1',                    label: 'GPT-4.1',           provider: 'cloud', desc: 'Fast structured layout & code' },
-  { id: 'gpt-5',                      label: 'GPT-5',             provider: 'cloud', desc: 'Frontier reasoning & design' },
-  { id: 'claude-sonnet-4-5-20250929', label: 'Claude Sonnet 4.5', provider: 'cloud', desc: 'Best visual design & taste' },
-  { id: 'claude-opus-4-1-20250805',   label: 'Claude Opus 4.1',   provider: 'cloud', desc: 'Deepest architecture & craft' },
+  { id: 'gpt-4.1',                    label: 'GPT-4.1',           provider: 'cloud', desc: 'Large decks (10+ slides) & long docs' },
+  { id: 'gpt-5',                      label: 'GPT-5',             provider: 'cloud', desc: 'Frontier reasoning & large docs' },
+  { id: 'claude-sonnet-4-5-20250929', label: 'Claude Sonnet 4.5', provider: 'cloud', desc: 'Best visual design & large decks' },
+  { id: 'claude-opus-4-1-20250805',   label: 'Claude Opus 4.1',   provider: 'cloud', desc: 'Deepest architecture & long docs' },
   { id: 'gpt-4o',                     label: 'GPT-4o',            provider: 'cloud', desc: 'Legacy fast multimodal' },
-  { id: 'openai/gpt-oss-120b',        label: 'GPT-OSS 120B',      provider: 'local', desc: 'Best open-source decks & reasoning' },
-  { id: 'qwen/qwen3.8-27b',           label: 'Qwen 3.8 27B',      provider: 'local', desc: 'Code, tables & diagrams' },
-  { id: 'openai/gpt-oss-20b',         label: 'GPT-OSS 20B',       provider: 'local', desc: 'Ultra-fast lightweight edits' },
+  { id: 'openai/gpt-oss-120b',        label: 'GPT-OSS 120B',      provider: 'local', desc: 'Free tier · Best for 1–6 slides' },
+  { id: 'qwen/qwen3.8-27b',           label: 'Qwen 3.8 27B',      provider: 'local', desc: 'Free tier · Short prompts & code' },
+  { id: 'openai/gpt-oss-20b',         label: 'GPT-OSS 20B',       provider: 'local', desc: 'Free tier · Fast quick edits' },
 ]
+
+// Groq free-tier on-demand models cap around ~7,000 input tokens/min (~3,600 used by tools),
+// so warn proactively once the user's prompt + attached doc exceeds ~8,000 chars (~2,000 tokens).
+const GROQ_LONG_PROMPT_CHAR_THRESHOLD = 7_500
 
 const MODEL_GROUPS: Array<{ title: string; provider: ModelDef['provider'] }> = [
   { title: 'Cloud', provider: 'cloud' },
@@ -110,6 +114,9 @@ export function AgentInput({
   const activeModel = allModels.find((m) => m.id === selectedModel) ?? allModels[0]
   const activeSlideNumber = useEditorStore((s) => s.activeSlideIndex) + 1
   const canSubmit = Boolean(input.trim()) || Boolean(attachedFile)
+  const promptChars = input.length + (attachedFile?.doc.summaryBriefing.length ?? 0)
+  const showGroqLengthWarning =
+    activeModel.provider === 'local' && promptChars > GROQ_LONG_PROMPT_CHAR_THRESHOLD
 
   useEffect(() => {
     return () => {
@@ -400,6 +407,38 @@ export function AgentInput({
                 <p role="alert" className="px-3 pt-2.5 text-xs leading-4 text-rose-400">
                   {fileError}
                 </p>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Proactive Groq free-tier input length guard */}
+          <AnimatePresence initial={false}>
+            {showGroqLengthWarning && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+                className="overflow-hidden"
+              >
+                <div
+                  role="status"
+                  className="flex items-center justify-between gap-2 border-b border-amber-500/20 bg-amber-500/8 px-3 py-1.5 text-[11px] leading-4 text-amber-300"
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <AlertTriangle size={12} className="shrink-0 text-amber-400" />
+                    <span className="truncate">
+                      Long prompt for {activeModel.label} — split into steps or use GPT-4.1 / Claude.
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedModel('gpt-4.1')}
+                    className="ms-focus-ring shrink-0 cursor-pointer rounded border border-amber-400/30 bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-200 transition-colors hover:bg-amber-500/25"
+                  >
+                    Use GPT-4.1
+                  </button>
+                </div>
               </motion.div>
             )}
           </AnimatePresence>

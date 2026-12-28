@@ -114,12 +114,55 @@ function normalizeSlideAliases(slide: unknown): unknown {
     })
   }
 
+  if (Array.isArray(s.items)) {
+    s.items = s.items.map((item) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return item
+      const it = { ...(item as Record<string, unknown>) }
+      if (typeof it.heading !== 'string') {
+        const fallbackHeading = it.title ?? it.label ?? it.name
+        if (typeof fallbackHeading === 'string') it.heading = fallbackHeading
+      }
+      if (typeof it.body !== 'string') {
+        const fallbackBody = it.description ?? it.text ?? it.subtitle
+        if (typeof fallbackBody === 'string') it.body = fallbackBody
+      }
+      delete it.title
+      delete it.label
+      delete it.name
+      delete it.description
+      delete it.text
+      delete it.subtitle
+      return it
+    })
+  }
+
   if (Array.isArray(s.charts)) {
     s.charts = s.charts.map((chart) => {
       if (!chart || typeof chart !== 'object' || Array.isArray(chart)) return chart
       const c = { ...(chart as Record<string, unknown>) }
-      if (typeof c.chartType === 'string' && !VALID_CHART_TYPES.has(c.chartType)) {
+      if (typeof c.chartType !== 'string' && typeof c.type === 'string') {
+        c.chartType = c.type
+      }
+      delete c.type
+      if (typeof c.chartType !== 'string' || !VALID_CHART_TYPES.has(c.chartType)) {
         c.chartType = 'bar'
+      }
+      if (!Array.isArray(c.data)) {
+        if (Array.isArray(c.values)) c.data = c.values
+        else if (Array.isArray(c.points)) c.data = c.points
+      }
+      delete c.values
+      delete c.points
+      if (Array.isArray(c.data)) {
+        c.data = c.data.map((point) => {
+          if (!point || typeof point !== 'object' || Array.isArray(point)) return point
+          const p = { ...(point as Record<string, unknown>) }
+          if (typeof p.label !== 'string' && typeof p.name === 'string') {
+            p.label = p.name
+          }
+          delete p.name
+          return p
+        })
       }
       return c
     })

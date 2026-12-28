@@ -130,10 +130,35 @@ describe('buildChatTools', () => {
             },
           ],
         },
+        {
+          id: 'cards',
+          title: 'Capabilities',
+          layout: 'bento',
+          items: [
+            { title: 'Isolation', description: 'Sandboxed iframes' },
+            { title: 'Speed', description: 'Sub-second load' },
+            { title: 'Security', description: 'Org-scoped RLS' },
+          ],
+        },
+        {
+          id: 'metrics-chart',
+          title: 'Latency Breakdown',
+          layout: 'chart',
+          charts: [
+            {
+              title: 'P95 ms',
+              type: 'bar',
+              values: [
+                { name: 'Cold', value: 42 },
+                { name: 'Warm', value: 8 },
+              ],
+            },
+          ],
+        },
       ],
     })
     expect(outcome.result.success).toBe(true)
-    expect(outcome.project.slides).toHaveLength(4)
+    expect(outcome.project.slides).toHaveLength(6)
   })
 
   it('matches Zod ComposeDeckSchema keys for architecture, code, table, and chart slides', () => {

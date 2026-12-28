@@ -40,10 +40,11 @@ const COMPACT_SLIDE_JSON_SCHEMA = {
       maxItems: 5,
       items: {
         type: 'object',
-        required: ['heading'],
         properties: {
           heading: { type: 'string' },
+          title: { type: 'string', description: 'Alias for heading; prefer heading.' },
           body: { type: 'string' },
+          description: { type: 'string', description: 'Alias for body; prefer body.' },
           value: { type: 'string' },
           source: { type: 'string' },
           featured: { type: 'boolean' },
@@ -245,10 +246,11 @@ const COMPACT_OPEN_SOURCE_SLIDE_JSON_SCHEMA = {
       maxItems: 5,
       items: {
         type: 'object',
-        required: ['heading'],
         properties: {
           heading: { type: 'string' },
+          title: { type: 'string', description: 'Alias for heading; prefer heading.' },
           body: { type: 'string' },
+          description: { type: 'string', description: 'Alias for body; prefer body.' },
           value: { type: 'string' },
           source: { type: 'string' },
           featured: { type: 'boolean' },
@@ -305,19 +307,35 @@ const COMPACT_OPEN_SOURCE_SLIDE_JSON_SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
-        required: ['title', 'chartType', 'data'],
+        required: ['title'],
         properties: {
           title: { type: 'string' },
           chartType: { type: 'string', description: 'bar, line, pie, or area.' },
+          type: { type: 'string', description: 'Alias for chartType; prefer chartType.' },
           unit: { type: 'string' },
           data: {
             type: 'array',
             minItems: 2,
             items: {
               type: 'object',
-              required: ['label', 'value'],
-              properties: { label: { type: 'string' }, value: { type: 'number' } },
+              properties: {
+                label: { type: 'string' },
+                name: { type: 'string', description: 'Alias for label; prefer label.' },
+                value: { type: 'number' },
+              },
             },
+          },
+          values: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                label: { type: 'string' },
+                name: { type: 'string' },
+                value: { type: 'number' },
+              },
+            },
+            description: 'Alias for data; prefer data.',
           },
         },
       },
