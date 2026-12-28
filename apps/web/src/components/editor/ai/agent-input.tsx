@@ -5,6 +5,8 @@ import { ArrowUp, Square, Mic, ChevronsUpDown, Check, Paperclip, FileText, X, Lo
 import { useEditorStore } from '@/store/editor-store'
 import type { CopilotMode } from '@/store/slices/ai-slice'
 import type { LocalOllamaModel } from '@/lib/agent/ollama'
+import { getQuotaDisplayState, type QuotaTone } from '@/lib/agent/quota-display'
+import { useUserQuota } from '@/hooks/use-user-quota'
 import { transcribeAudioAction } from '@/lib/actions/ai-studio'
 import { buildDocumentPrompt, DocumentExtractionError, extractDocumentContent, type ExtractedDocument } from '@/lib/generation/doc-extractor'
 
@@ -43,6 +45,14 @@ const COPILOT_MODES: Array<{ id: CopilotMode; label: string; title: string }> = 
   { id: 'diagram', label: 'Diagram', title: 'Favor generateDiagram / patchDiagram on the active slide' },
 ]
 
+const QUOTA_FOOTER_TONE_CLASS: Record<QuotaTone, string> = {
+  muted: 'text-(--ms-text-muted) hover:text-(--ms-text-primary)',
+  accent: 'text-(--ms-accent) hover:brightness-110',
+  warning: 'text-amber-400 hover:text-amber-300',
+  danger: 'text-rose-400 hover:text-rose-300',
+  unlimited: 'text-emerald-400 hover:text-emerald-300',
+}
+
 interface Props {
   input: string
   isLoading: boolean
@@ -74,6 +84,9 @@ export function AgentInput({
   const setSelectedModel = useEditorStore((s) => s.setSelectedModel)
   const copilotMode = useEditorStore((s) => s.copilotMode)
   const setCopilotMode = useEditorStore((s) => s.setCopilotMode)
+  const user = useEditorStore((s) => s.user)
+  const isChatOpen = useEditorStore((s) => s.isChatOpen)
+  const { data: userQuota } = useUserQuota(user?.id, isChatOpen)
   const [showModelMenu, setShowModelMenu] = useState(false)
   const [voiceInputState, setVoiceInputState] = useState<VoiceInputState>('idle')
   const [recordingSeconds, setRecordingSeconds] = useState(0)
@@ -114,6 +127,7 @@ export function AgentInput({
       ? [...MODEL_GROUPS, { title: 'Local (Ollama)', provider: 'ollama' as const }]
       : MODEL_GROUPS
   const activeModel = allModels.find((m) => m.id === selectedModel) ?? allModels[0]
+  const quotaDisplay = userQuota ? getQuotaDisplayState(userQuota, activeModel) : null
   const activeSlideNumber = useEditorStore((s) => s.activeSlideIndex) + 1
   const canSubmit = Boolean(input.trim()) || Boolean(attachedFile)
   const promptChars = input.length + (attachedFile?.doc.summaryBriefing.length ?? 0)
@@ -544,6 +558,48 @@ export function AgentInput({
                           })}
                         </div>
                       ))}
+
+                      {quotaDisplay && (
+                        <div className="mt-1 border-t border-(--ms-border) px-2 pt-2 pb-1.5">
+                          <div className="flex items-center justify-between gap-2 text-[11px] leading-4">
+                            <span className="font-medium text-(--ms-text-secondary)">
+                              {quotaDisplay.isBYOKActive ? 'Personal API key' : 'Premium quota'}
+                            </span>
+                            <span
+                              className={`tabular-nums font-medium ${
+                                quotaDisplay.isBYOKActive
+                                  ? 'text-emerald-400'
+                                  : quotaDisplay.tone === 'danger'
+                                    ? 'text-rose-400'
+                                    : quotaDisplay.tone === 'warning'
+                                      ? 'text-amber-400'
+                                      : 'text-(--ms-text-primary)'
+                              }`}
+                            >
+                              {quotaDisplay.isBYOKActive
+                                ? 'Unlimited'
+                                : `${quotaDisplay.formattedBalance} / ${quotaDisplay.formattedQuota}`}
+                            </span>
+                          </div>
+                          {!quotaDisplay.isBYOKActive && (
+                            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-(--ms-bg-surface)">
+                              <div
+                                className={`h-full rounded-full transition-[width] duration-300 ${
+                                  quotaDisplay.tone === 'danger'
+                                    ? 'bg-rose-400'
+                                    : quotaDisplay.tone === 'warning'
+                                      ? 'bg-amber-400'
+                                      : 'bg-(--ms-accent)'
+                                }`}
+                                style={{ width: `${quotaDisplay.percentRemaining}%` }}
+                              />
+                            </div>
+                          )}
+                          <p className="mt-1 text-[10px] leading-3.5 text-(--ms-text-muted)">
+                            {quotaDisplay.dropdownHint}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   </>
                 )}
@@ -607,8 +663,23 @@ export function AgentInput({
       </form>
 
       <div className="flex items-center justify-between gap-2 px-1 pt-1.5 text-[11px] leading-4 text-(--ms-text-muted) select-none">
-        <span>Editing slide {activeSlideNumber}</span>
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="shrink-0">Editing slide {activeSlideNumber}</span>
+          {quotaDisplay && (
+            <>
+              <span aria-hidden="true" className="text-(--ms-border-strong)">·</span>
+              <button
+                type="button"
+                onClick={() => setShowModelMenu((open) => !open)}
+                title={quotaDisplay.tooltip}
+                className={`ms-focus-ring truncate cursor-pointer rounded border-none bg-transparent p-0 text-[11px] leading-4 tabular-nums transition-colors duration-150 ${QUOTA_FOOTER_TONE_CLASS[quotaDisplay.tone]}`}
+              >
+                {quotaDisplay.footerLabel}
+              </button>
+            </>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
           {onToggleOutlineBuilder && (
             <button
               type="button"

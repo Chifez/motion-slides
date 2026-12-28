@@ -5,7 +5,7 @@ import { ArrowDown, XCircle } from 'lucide-react'
 import { useChat } from '@ai-sdk/react'
 import { lastAssistantMessageIsCompleteWithToolCalls } from 'ai'
 import { motion, AnimatePresence } from 'framer-motion'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEditorStore } from '@/store/editor-store'
 import type { AgentToolName } from '@/lib/agent/tools'
 import { executeAgentTool } from '@/lib/agent/execute-in-editor'
@@ -22,6 +22,7 @@ import { pendingDesignQuestions } from '@/lib/agent/design/pending-question'
 import { createAgentChatTransport } from '@/lib/agent/chat-transport'
 import { useIsMobile } from '@/hooks/use-media-query'
 import { useChatDraft } from '@/hooks/use-chat-draft'
+import { USER_QUOTA_QUERY_KEY } from '@/hooks/use-user-quota'
 import { CHAT_PANEL_DEFAULT_WIDTH, CHAT_PANEL_MAX_WIDTH, CHAT_PANEL_MIN_WIDTH } from '@/store/slices/ai-slice'
 import {
   getProjectThreads,
@@ -33,6 +34,7 @@ import {
 } from '@/store/chat-history-store'
 
 export function AIChat() {
+  const queryClient = useQueryClient()
   const isChatOpen = useEditorStore((s) => s.isChatOpen)
   const user = useEditorStore((s) => s.user)
   const [tasteStudioOpen, setTasteStudioOpen] = useState(false)
@@ -139,6 +141,7 @@ export function AIChat() {
         )
       }
       persistActiveThread(finalMsgs)
+      void queryClient.invalidateQueries({ queryKey: USER_QUOTA_QUERY_KEY })
     },
     onError: (err) => {
       console.error('[MotionSlide Copilot] Chat error:', err)

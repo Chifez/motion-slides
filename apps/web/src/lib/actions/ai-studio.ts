@@ -319,5 +319,7 @@ export const getUserQuotaAction = createServerFn({ method: 'GET' })
     return {
       tokenQuota,
       tokenBalance: userRecord.tokenBalance ?? tokenQuota,
+      hasOpenAIKey: Boolean(userRecord.encryptedOpenAIKey),
+      hasAnthropicKey: Boolean(userRecord.encryptedAnthropicKey),
     }
   })
