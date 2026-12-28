@@ -13,7 +13,6 @@ COPY package.json package-lock.json ./
 COPY apps/web/package.json ./apps/web/
 COPY apps/export-server/package.json ./apps/export-server/
 COPY packages/shared/package.json ./packages/shared/
-COPY launch/package.json ./launch/
 
 RUN --mount=type=cache,target=/root/.npm \
     npm ci \

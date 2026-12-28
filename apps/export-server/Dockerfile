@@ -11,7 +11,6 @@ COPY package*.json ./
 COPY packages/shared/package*.json ./packages/shared/
 COPY apps/export-server/package*.json ./apps/export-server/
 COPY apps/web/package*.json ./apps/web/
-COPY launch/package*.json ./launch/
 COPY tsconfig.base.json ./
 
 # Install all monorepo dependencies
