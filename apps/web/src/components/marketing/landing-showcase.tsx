@@ -1148,11 +1148,10 @@ export function LandingShowcase() {
                       aria-label={`${beat.number} ${beat.title}`}
                       aria-pressed={isActive}
                       onClick={() => handleSlideClick(i)}
-                      className={`min-h-[32px] px-[10px] py-[5px] rounded-[7px] font-mono text-[11px] font-medium cursor-pointer border transition-[transform,background-color,border-color,color] duration-150 shrink-0 active:scale-[0.97] ${
-                        isActive
-                          ? "bg-blue-500/15 text-blue-300 border-blue-500/40"
-                          : "bg-transparent text-zinc-400 border-white/[0.08] hover:text-white"
-                      }`}
+                      className={`min-h-[32px] px-[10px] py-[5px] rounded-[7px] font-mono text-[11px] font-medium cursor-pointer border transition-[transform,background-color,border-color,color] duration-150 shrink-0 active:scale-[0.97] ${isActive
+                        ? "bg-blue-500/15 text-blue-300 border-blue-500/40"
+                        : "bg-transparent text-zinc-400 border-white/[0.08] hover:text-white"
+                        }`}
                     >
                       {beat.number}
                     </button>
