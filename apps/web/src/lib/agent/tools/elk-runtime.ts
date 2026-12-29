@@ -1,10 +1,14 @@
-import ELK from 'elkjs/lib/elk.bundled.js'
+import type ELKConstructor from 'elkjs/lib/elk.bundled.js'
 
-type ElkLayoutEngine = InstanceType<typeof ELK>
+type ElkLayoutEngine = InstanceType<typeof ELKConstructor>
 
 let readyEngine: ElkLayoutEngine | undefined
 
 async function initializeEngine(): Promise<ElkLayoutEngine> {
+  // elkjs ships a ~2.6 MB GWT-compiled bundle that evaluates eagerly on import. Importing it
+  // on demand keeps it out of every Worker cold start (pages, auth, sync) and only pays the
+  // cost when a diagram is actually laid out.
+  const { default: ELK } = await import('elkjs/lib/elk.bundled.js')
   // elk.bundled uses a timer-backed in-process worker. Constructing it while a
   // Cloudflare module is being evaluated can leave its asynchronous algorithm
   // registration outside a request context. Create it lazily inside a request

@@ -5,6 +5,31 @@ import { authClient } from '@/lib/auth-client'
 import { syncProjectsAction, listRemoteProjectsAction } from '@/lib/actions/project'
 import { get as getIdb } from 'idb-keyval'
 
+/** Stable JSON (sorted keys) so Postgres JSONB key reordering never defeats equality checks. */
+function stableStringify(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableStringify(v)}`).join(',')}}`
+  }
+  return JSON.stringify(value) ?? 'null'
+}
+
+/** True when the remote copy already contains the same authored content as the local copy. */
+export function projectContentMatches(local: Project, remote: Project): boolean {
+  if (local.name !== remote.name) return false
+  try {
+    return (
+      stableStringify(local.slides ?? []) === stableStringify(remote.slides ?? []) &&
+      stableStringify(local.transitions ?? []) === stableStringify(remote.transitions ?? [])
+    )
+  } catch {
+    return false
+  }
+}
+
 /** Minimal user shape returned by better-auth session */
 export interface AppUser {
   id: string
@@ -117,6 +142,16 @@ export const createAuthSlice: StateCreator<
 
             const remote = remoteProjects.find((r: Project) => r.id === local.id)
 
+            // Self-heal: the server already has this exact local state (a previous sync committed
+            // but its response was lost, e.g. on a Worker 503). Adopt the server revision instead of
+            // re-uploading with a stale base revision and triggering a permanent false conflict.
+            if (remote && !local.synced && (remote.updatedAt === local.updatedAt || projectContentMatches(local, remote))) {
+              const idx = updatedLocal.findIndex(p => p.id === local.id)
+              updatedLocal[idx] = { ...local, revision: remote.revision, updatedAt: remote.updatedAt, synced: true }
+              localChanged = true
+              return
+            }
+
             if (!remote || !local.synced) {
               toUpload.push({ ...local, baseRevision: local.revision } as Project & { baseRevision?: number })
             } else if ((remote.revision ?? 1) > (local.revision ?? 1) || remote.updatedAt > local.updatedAt) {
@@ -156,7 +191,7 @@ export const createAuthSlice: StateCreator<
                 const idx = updatedLocal.findIndex(project => project.id === id)
                 if (idx !== -1) updatedLocal[idx] = { ...updatedLocal[idx], synced: false }
               }
-              set({ syncError: 'A remote update conflicts with local unsaved edits. Review the external update banner before syncing.' })
+              set({ syncError: 'A newer version of a project exists on another device. Open the project to review and accept the remote update.' })
               localChanged = true
             } else if (!result.success) {
               set({ syncError: result.error ?? result.errors?.[0]?.error ?? 'Server sync failed' })

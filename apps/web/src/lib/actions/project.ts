@@ -88,6 +88,14 @@ export const syncProjectsAction = createServerFn({ method: 'POST' })
           const clientBaseRevision = project.baseRevision ?? project.revision
           const hasRevisionConflict = clientBaseRevision !== undefined && existing.revision > clientBaseRevision
           const hasLegacyConflict = clientBaseRevision === undefined && existing.updatedAt > project.updatedAt
+          if ((hasRevisionConflict || hasLegacyConflict) && existing.updatedAt === project.updatedAt) {
+            // The server already holds this exact client write (same edit timestamp). This happens
+            // when a previous sync committed but its response was lost (e.g. a Worker 503 / network
+            // drop), leaving the client on a stale revision. Acknowledge it instead of flagging a
+            // permanent self-conflict.
+            synced.push({ id: existing.id, revision: existing.revision, updatedAt: existing.updatedAt })
+            continue
+          }
           if (hasRevisionConflict || hasLegacyConflict) {
             conflicts.push({
               id: project.id,
