@@ -26,7 +26,7 @@ const COMPACT_OPEN_SOURCE_SYSTEM_PROMPT = `You are MotionSlides Copilot, an expe
   * layout="code": include AT MOST ONE block in \`codeBlocks: [{title, language, value}]\` (use key \`value\`, 4–10 short lines, <=65 chars per line).
   * layout="table": include AT MOST ONE table in \`tables: [{columns: [{header}], rows: [{cells: ["..."]}]}]\` (keep cells short so columns never wrap).
 - For architecture diagrams on the current slide, call \`generateDiagram\` with layered sections, clear node labels, and labeled edges.
-- Always omit unused optional keys (never emit null or empty placeholders). Never invent external image URLs. Always preserve existing user content unless asked to replace it.`
+- Always omit unused optional keys (never emit null or empty placeholders). Never put emoji or numbering glyphs (1️⃣, ①, 🚀) in titles or headings. Never invent external image URLs. Always preserve existing user content unless asked to replace it.`
 
 // Distinct open-weight models served via Groq (or local Ollama when PREFER_OLLAMA=true in dev)
 const OPEN_SOURCE_MODELS = new Set([

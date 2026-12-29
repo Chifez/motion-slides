@@ -91,7 +91,7 @@ export function composer(slide: { id: string; title: string }, direction: Design
         fill,
         stroke,
         strokeWidth,
-        cornerRadius: options.cornerRadius ?? (rounded ? 20 : 0),
+        cornerRadius: options.cornerRadius ?? (rounded ? (direction.cardRadius ?? 20) : 0),
         ...(shadow ? { shadow } : {}),
         ...(options.accentBar ? { accentBar: options.accentBar } : {}),
         ...(options.accentColor ? { accentColor: options.accentColor } : {}),

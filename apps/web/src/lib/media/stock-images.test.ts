@@ -171,7 +171,7 @@ describe('visual asset sourcing', () => {
     const fetcher = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body))
       expect(body.model).toBe('gpt-image-2.5-sunburst')
-      expect(body.prompt).toContain('#101B2C')
+      expect(body.prompt).toContain('#09090B')
       const webp = new Uint8Array([82, 73, 70, 70, 0, 0, 0, 0, 87, 69, 66, 80])
       return Response.json({ data: [{ b64_json: btoa(String.fromCharCode(...webp)) }] })
     }) as unknown as typeof fetch

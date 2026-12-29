@@ -32,7 +32,7 @@ import { estimateTextLines, layoutText } from '../design/text-metrics'
 import { composeCustomGrid, validateCustomGrid } from '../design/grid-compiler'
 import { getContrastRatio } from '../evaluation/static-evaluator'
 import { BrandKitInputSchema, compileBrandTokens, type BrandKitInput } from '../design/brand-compiler'
-import { attachAccentImage, blocksHaveNumericMetrics, collectBlockImages, compileBlocksSlide } from '../design/block-compiler'
+import { attachAccentImage, blocksHaveNumericMetrics, collectBlockImages, compileBlocksSlide, resolveBlocksBackground } from '../design/block-compiler'
 import { compileElkArchitectureElements, tierAccentBorder } from '../design/elk-composer'
 
 export { ComposedImageSchema, ComposedSlideSchema, estimateTextLines }
@@ -191,7 +191,12 @@ function composeEditorial(slide: ComposedSlide, d: DesignDirection): Pick<Slide,
   if (slide.layout === 'custom-grid') return composeCustomGrid(slide, d)
   if (isExtendedLayout(slide.layout)) return composeExtended(slide, d)
   const { elements, text, field, picture } = composer(slide, d)
-  let background = d.canvas
+  // Dark directions (technical, studio, dark brand kits) follow the Linear / Vercel / WWDC pattern:
+  // atmospheric canvas, elevated cards with hairline borders, and a restrained accent used as a
+  // thin bar or focal value. Light directions keep bold editorial color blocks (Pitch / editorial).
+  const dark = getContrastRatio('#FFFFFF', d.canvas) > getContrastRatio('#000000', d.canvas)
+  const accentField = dark ? d.surface : d.accent
+  let background = dark ? resolveBlocksBackground(d) : d.canvas
   const { layout } = slide
   let sourceWidth = 1120
 
@@ -223,7 +228,7 @@ function composeEditorial(slide: ComposedSlide, d: DesignDirection): Pick<Slide,
       text('subtitle', slide.subtitle, [80, 532, 1040, 120], 24, d.muted)
       sourceWidth = 1040
     } else if (effectiveImage && !slide.image && accentImage?.position === 'left') {
-      field('color-field', [0, 0, 500, 720], d.accent)
+      field('color-field', [0, 0, 500, 720], accentField)
       picture('hero-image', effectiveImage, [40, 64, 420, 592], effectiveImage.mask ?? 'rounded')
       field('rule', [540, 124, 88, 5], d.accent)
       text('kicker', slide.kicker, [540, 76, 660, 32], 18, d.muted)
@@ -231,13 +236,20 @@ function composeEditorial(slide: ComposedSlide, d: DesignDirection): Pick<Slide,
       text('subtitle', slide.subtitle, [540, 468, 640, 152], 26, d.muted)
       sourceWidth = 660
     } else if (effectiveImage) {
-      field('color-field', [780, 0, 500, 720], d.accent)
+      field('color-field', [780, 0, 500, 720], accentField)
       picture('hero-image', effectiveImage, [820, 64, 420, 592], effectiveImage.mask ?? 'arch')
       field('rule', [80, 124, 88, 5], d.accent)
       text('kicker', slide.kicker, [80, 76, 660, 32], 18, d.muted)
       text('title', slide.title, [80, 160, 660, 280], fitDisplaySize(slide.title, 660, 280, d.headingFont, [64, 56]), d.ink, true)
       text('subtitle', slide.subtitle, [80, 468, 640, 152], 26, d.muted)
       sourceWidth = 660
+    } else if (dark) {
+      // Keynote-style opener: oversized tight headline on an atmospheric canvas, no color slab.
+      field('rule', [80, 124, 72, 4], d.accent)
+      text('kicker', slide.kicker, [80, 76, 1000, 32], 18, d.muted)
+      text('title', slide.title, [80, 160, 1040, 280], fitDisplaySize(slide.title, 1040, 280, d.headingFont, [76, 64, 56]), d.ink, true)
+      text('subtitle', slide.subtitle, [80, 470, 880, 152], 28, d.muted)
+      sourceWidth = 960
     } else {
       field('accent-band', [956, 0, 24, 720], d.secondary)
       field('color-field', [980, 0, 300, 720], d.accent)
@@ -248,8 +260,9 @@ function composeEditorial(slide: ComposedSlide, d: DesignDirection): Pick<Slide,
       sourceWidth = 840
     }
   } else if (layout === 'section' || layout === 'statement') {
-    background = layout === 'section' ? d.accent : d.canvas
-    const ink = layout === 'section' ? d.accentInk : d.ink
+    const sectionOnAccent = layout === 'section' && !dark
+    background = layout === 'section' ? (dark ? d.surface : d.accent) : background
+    const ink = sectionOnAccent ? d.accentInk : d.ink
     if (layout === 'statement' && effectiveImage && !slide.image && accentImage?.position === 'background') {
       picture('statement-bg-image', effectiveImage, [0, 0, 1280, 720], 'none', { zIndex: 0, designRole: 'background', stripCaption: true })
       field('scrim', [0, 0, 1280, 720], d.canvas, false, { zIndex: 1, opacity: 0.86 })
@@ -272,7 +285,7 @@ function composeEditorial(slide: ComposedSlide, d: DesignDirection): Pick<Slide,
       picture('statement-image', effectiveImage, [760, 88, 440, 544])
       sourceWidth = 640
     } else {
-      field('rule', [80, 176, 100, 6], layout === 'section' ? d.accentInk : d.accent)
+      field('rule', [80, 176, 100, 6], sectionOnAccent ? d.accentInk : d.accent)
       text('kicker', slide.kicker, [80, 88, 1120, 32], 18, ink)
       text('title', slide.title, [80, 220, 1080, 250], fitDisplaySize(slide.title, 1080, 250, d.headingFont, [64, 52]), ink, true)
       text('subtitle', slide.subtitle, [80, 520, 1000, 114], 26, ink)
@@ -283,8 +296,9 @@ function composeEditorial(slide: ComposedSlide, d: DesignDirection): Pick<Slide,
     text('subtitle', slide.subtitle, [80, 190, 1120, 60], 20, d.muted)
     if (layout === 'metric') {
       const item = slide.items[0]
-      field('metric-field', [80, 280, 480, 350], d.accent, true)
-      text('value', item.value, [112, 340, 416, 180], 72, d.accentInk, true)
+      if (dark) field('metric-field', [80, 280, 480, 350], d.surface, true, { accentBar: 'top', accentColor: d.accent })
+      else field('metric-field', [80, 280, 480, 350], d.accent, true)
+      text('value', item.value, [112, 340, 416, 180], 72, dark ? d.accent : d.accentInk, true)
       if (slide.image) {
         text('item-0-heading', item.heading, [600, 288, 330, 110], 32, d.ink, true)
         text('item-0-body', item.body, [600, 416, 330, 200], 21, d.muted)
@@ -302,10 +316,12 @@ function composeEditorial(slide: ComposedSlide, d: DesignDirection): Pick<Slide,
       } else {
         slide.items.forEach((item, i) => {
           const y = 280 + i * 192
-          field(`card-${i}`, [80, y, 536, 168], i === 0 ? d.accent : d.surface, true)
-          const ink = i === 0 ? d.accentInk : d.ink
+          const solidFeature = i === 0 && !dark
+          if (i === 0 && dark) field(`card-${i}`, [80, y, 536, 168], d.surface, true, { accentBar: 'top', accentColor: d.accent, stroke: d.accent, strokeWidth: 1 })
+          else field(`card-${i}`, [80, y, 536, 168], solidFeature ? d.accent : d.surface, true)
+          const ink = solidFeature ? d.accentInk : d.ink
           text(`item-${i}-heading`, item.heading, [108, y + 22, 480, 56], 24, ink, true)
-          text(`item-${i}-body`, item.body, [108, y + 84, 480, 64], 19, i === 0 ? d.accentInk : d.muted)
+          text(`item-${i}-body`, item.body, [108, y + 84, 480, 64], 19, solidFeature ? d.accentInk : d.muted)
         })
       }
       picture('split-image', slide.image, [648, 280, 552, 360])
@@ -316,21 +332,23 @@ function composeEditorial(slide: ComposedSlide, d: DesignDirection): Pick<Slide,
       slide.items.forEach((item, i) => {
         const [x, y, w, h] = boxes[i]
         const featured = i === 0 && layout !== 'roadmap'
+        const solidFeature = featured && !dark
         const compact = h < 200
-        field(`card-${i}`, boxes[i], featured ? d.accent : d.surface, true)
-        const ink = featured ? d.accentInk : d.ink
+        if (featured && dark) field(`card-${i}`, boxes[i], d.surface, true, { accentBar: 'top', accentColor: d.accent, stroke: d.accent, strokeWidth: 1 })
+        else field(`card-${i}`, boxes[i], solidFeature ? d.accent : d.surface, true)
+        const ink = solidFeature ? d.accentInk : d.ink
         if (layout === 'roadmap') {
           text(`item-${i}-index`, String(i + 1).padStart(2, '0'), [x + 28, y + 22, w - 56, 26], 16, d.muted, true)
           text(`item-${i}-heading`, item.heading, [x + 28, y + 56, w - 56, 96], 28, ink, true)
           text(`item-${i}-body`, item.body, [x + 28, y + 164, w - 56, 168], 21, d.muted)
         } else {
           text(`item-${i}-heading`, item.heading, [x + 28, y + 24, w - 56, compact ? 60 : 112], compact ? 24 : 30, ink, true)
-          text(`item-${i}-body`, item.body, [x + 28, y + (compact ? 88 : 152), w - 56, compact ? 60 : 180], compact ? 20 : 22, featured ? d.accentInk : d.muted)
+          text(`item-${i}-body`, item.body, [x + 28, y + (compact ? 88 : 152), w - 56, compact ? 60 : 180], compact ? 20 : 22, solidFeature ? d.accentInk : d.muted)
         }
       })
     }
   }
-  text('source', slide.source, [80, 670, sourceWidth, 36], 14, layout === 'section' ? d.accentInk : d.muted)
+  text('source', slide.source, [80, 670, sourceWidth, 36], 14, layout === 'section' && !dark ? d.accentInk : d.muted)
   return { elements, background }
 }
 

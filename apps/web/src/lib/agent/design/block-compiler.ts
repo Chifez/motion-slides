@@ -221,7 +221,7 @@ function pushCardShape(
   })
 }
 
-function resolveBlocksBackground(d: DesignDirection): string {
+export function resolveBlocksBackground(d: DesignDirection): string {
   const texture = d.canvasTexture ?? (isDarkColor(d.canvas) ? 'spotlight' : 'clean')
   if (texture === 'dot-grid') {
     const dotColor = isDarkColor(d.canvas) ? 'rgba(255, 255, 255, 0.11)' : 'rgba(15, 23, 42, 0.10)'

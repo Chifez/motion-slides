@@ -5,7 +5,7 @@ import { applyAgentTool, agentToolSchemas } from '../tools'
 import { ComposedSlideSchema } from '../design/composed-schema'
 import { DESIGN_DIRECTIONS, DESIGN_DIRECTION_IDS } from '../design/directions'
 import { designFixture } from '../design/fixtures'
-import { evaluateSlideAccessibility, evaluateSlideGeometry } from '../evaluation/static-evaluator'
+import { evaluateSlideAccessibility, evaluateSlideGeometry, getContrastRatio } from '../evaluation/static-evaluator'
 
 function project(): Project {
   return { id: 'p', name: 'Original', description: '', slides: [{ id: 'original', name: 'Original', elements: [], background: '#fff' }], transitions: [], prototypeLayout: {}, createdAt: 1, updatedAt: 1, synced: true, shareKey: 'k', visibility: 'private' }
@@ -28,8 +28,17 @@ describe('design-directed deck composition', () => {
     expect(outcome.project.slides).toHaveLength(20)
     expect(outcome.project.slides.every(s => s.customWidth === 1280 && s.customHeight === 720)).toBe(true)
     expect(outcome.project.transitions).toHaveLength(19)
-    expect(outcome.project.slides[0].background).toBe(DESIGN_DIRECTIONS[direction].canvas)
-    expect(outcome.project.slides[1].background).toBe(DESIGN_DIRECTIONS[direction].accent)
+    const theme = DESIGN_DIRECTIONS[direction]
+    const isDarkTheme = getContrastRatio('#FFFFFF', theme.canvas) > getContrastRatio('#000000', theme.canvas)
+    // Dark directions render atmospheric canvases (texture over the canvas token) and elevated section
+    // surfaces; light directions keep a flat paper canvas and a bold accent section slide.
+    if (isDarkTheme) {
+      expect(outcome.project.slides[0].background).toContain(theme.canvas)
+      expect(outcome.project.slides[1].background).toBe(theme.surface)
+    } else {
+      expect(outcome.project.slides[0].background).toBe(theme.canvas)
+      expect(outcome.project.slides[1].background).toBe(theme.accent)
+    }
     expect(outcome.project.slides.every(s => s.design?.direction === direction)).toBe(true)
     const native = outcome.project.slides.flatMap(s => s.elements)
     expect(outcome.project.slides.find(s => s.design?.layout === 'full-bleed-image')?.elements.find(el => el.type === 'image')?.content).toMatchObject({ mask: 'none' })
@@ -564,7 +573,8 @@ describe('design-directed deck composition', () => {
   it('falls back verbose hero titles to 56px and supports accentImage on hero/statement presets when schema includes accentImage', async () => {
     const { outcome: fallbackOutcome } = await compose({
       documentTitle: 'Hero Fallback',
-      brief: designFixture('technical').brief,
+      // Light directions keep the 790px headline frame beside the color field, which exercises the 56px fallback.
+      brief: designFixture('minimal').brief,
       slides: [
         {
           id: 'hero-verbose',

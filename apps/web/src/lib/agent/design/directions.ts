@@ -64,12 +64,12 @@ export const DESIGN_DIRECTIONS: Record<DesignDirectionId, DesignDirection> = {
   },
   technical: {
     name: 'Technical blueprint', suitableFor: 'Architecture, engineering walkthroughs, developer education',
-    composition: 'Deep navy, crisp cyan focus, native diagrams and code; color expresses roles, never new connections.',
-    avoid: 'Decorative connectors, changing topology for symmetry, styling every node as primary.',
-    canvas: '#101B2C', surface: '#1C2D43', ink: '#F1F7FF', muted: '#B0C2DA',
-    accent: '#7DDCE8', accentInk: '#122B35', secondary: '#FFC989', border: '#60738D',
+    composition: 'Obsidian canvas with a faint dot grid, elevated zinc cards with hairline borders, one restrained cobalt accent for focus, native diagrams and code; color expresses roles, never new connections.',
+    avoid: 'Navy-and-neon palettes, solid accent floods behind body copy, emoji numbering, decorative connectors, changing topology for symmetry, styling every node as primary.',
+    canvas: '#09090B', surface: '#15171E', ink: '#FAFAFA', muted: '#A1A1AA',
+    accent: '#60A5FA', accentInk: '#0A1628', secondary: '#A78BFA', border: '#2A2E3A',
     headingFont: 'Space Grotesk', bodyFont: 'Inter',
-    cardStyle: 'glass', cardRadius: 14, canvasTexture: 'dot-grid',
+    cardStyle: 'glass', cardRadius: 12, canvasTexture: 'dot-grid',
   },
   minimal: {
     name: 'Precise minimal', suitableFor: 'Enterprise reports, analytical comparisons, formal briefings',
