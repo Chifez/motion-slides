@@ -10,6 +10,7 @@ export interface ProjectSlice {
   activeProjectId: string | null
 
   createProject: (name?: string) => Project
+  createProjectFromTemplate: (templateId: string) => Promise<Project>
   deleteProject: (id: string) => void
   removeLocalProject: (id: string) => void
   loadProject: (id: string) => void
@@ -48,6 +49,24 @@ export const createProjectSlice: StateCreator<EditorState, [], [], ProjectSlice>
     const user = get().user
     const localAuthorId = get().localAuthorId
     const project = createDefaultProject(name, isFirst, user?.id, localAuthorId)
+    set((state) => ({
+      projects: [...state.projects, project],
+      activeProjectId: project.id,
+      activeSlideIndex: 0,
+      selectedElementIds: [],
+    }))
+    return project
+  },
+
+  createProjectFromTemplate: async (templateId) => {
+    const { compileTemplateDeck } = await import('@/lib/templates/template-catalog')
+    const user = get().user
+    const localAuthorId = get().localAuthorId
+    const project = await compileTemplateDeck(templateId, {
+      freshClone: true,
+      ownerId: user?.id,
+      localAuthorId,
+    })
     set((state) => ({
       projects: [...state.projects, project],
       activeProjectId: project.id,

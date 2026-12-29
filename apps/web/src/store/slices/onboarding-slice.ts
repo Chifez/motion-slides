@@ -28,9 +28,14 @@ export const DASHBOARD_STEPS: TourStep[] = [
     content: "Let's take a quick 1-minute tour to help you get the most out of our motion-first presentation engine."
   },
   {
+    selector: "#tour-templates-section",
+    title: "Start From a Curated Template",
+    content: "Pick from pitch decks, architecture reviews, product launches, and QBRs — preview every slide and start editing with zero AI tokens."
+  },
+  {
     selector: "#tour-new-project",
-    title: "Create Your First Project",
-    content: "Click here to create a new slide deck. Everything works offline-first and syncs to the cloud automatically."
+    title: "Or Create a Blank Deck",
+    content: "Click here anytime to start from a clean canvas. Everything works local-first and syncs to the cloud automatically."
   }
 ]
 
@@ -62,8 +67,8 @@ export const EDITOR_STEPS: TourStep[] = [
   },
   {
     selector: "#tour-present-button",
-    title: "Present & Preview",
-    content: "Ready to test the flow? Hit the present button to see your calculated transitions in action!"
+    title: "Present & Presenter View",
+    content: "Ready to present? Hit Present for full-screen Magic Move playback, or open Presenter View for speaker notes, next-slide preview, and a live timer."
   }
 ]
 

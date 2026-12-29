@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { createFileRoute, useNavigate, Link } from '@tanstack/react-router'
-import { Plus, Layout, Clock, Trash2, ChevronDown, ChevronUp, GitBranch } from 'lucide-react'
+import { Plus, Layout, Clock, Trash2, ChevronDown, GitBranch, Sparkles, ArrowRight } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { useShallow } from 'zustand/react/shallow'
 import { useEditorStore, storeHydrationPromise } from '@/store/editor-store'
@@ -12,6 +12,10 @@ import { ThemeToggle } from '@/components/ui/theme-toggle'
 import { Tour } from '@/components/ui/tour/tour'
 import { useOnboardingTrigger } from '@/hooks/use-onboarding-trigger'
 import { Dropdown } from '@/components/ui/core/dropdown'
+import { DECK_TEMPLATES, type DeckTemplateMeta } from '@/lib/templates/template-catalog'
+import { TemplateCard } from '@/components/dashboard/template-card'
+import { TemplateGalleryModal } from '@/components/dashboard/template-gallery-modal'
+import { StaticSlidePreview } from '@/components/editor/static-slide-preview'
 
 export const Route = createFileRoute('/dashboard')({
   loader: async () => {
@@ -39,15 +43,17 @@ function formatDate(ts: number) {
 
 function Dashboard() {
   const navigate = useNavigate()
-  const { projects, createProject, deleteProject, removeLocalProject, user, isSyncing, localAuthorId } = useEditorStore(
+  const { projects, createProject, createProjectFromTemplate, deleteProject, removeLocalProject, user, isSyncing, localAuthorId, showToast } = useEditorStore(
     useShallow((state) => ({
       projects: state.projects,
       createProject: state.createProject,
+      createProjectFromTemplate: state.createProjectFromTemplate,
       deleteProject: state.deleteProject,
       removeLocalProject: state.removeLocalProject,
       user: state.user,
       isSyncing: state.isSyncing,
       localAuthorId: state.localAuthorId,
+      showToast: state.showToast,
     }))
   )
   const [deleteModal, setDeleteModal] = useState<{ isOpen: boolean, projectId: string, projectName: string, isGuest: boolean }>({
@@ -57,6 +63,9 @@ function Dashboard() {
     isGuest: false,
   })
   const [expandedCardIds, setExpandedCardIds] = useState<Record<string, boolean>>({})
+  const [templateGalleryOpen, setTemplateGalleryOpen] = useState(false)
+  const [previewTemplate, setPreviewTemplate] = useState<DeckTemplateMeta | null>(null)
+  const [creatingTemplateId, setCreatingTemplateId] = useState<string | null>(null)
 
   useEffect(() => {
     function handleGlobalClick() {
@@ -67,6 +76,7 @@ function Dashboard() {
   }, [])
 
   const mainProjects = projects.filter(p => !p.forkedFromId)
+  const featuredTemplates = DECK_TEMPLATES.filter((t) => t.featured)
 
   // Auto-trigger tour if user is logged in, has 0 projects, and hasn't done the tour (configured/bypassed via VITE_FORCE_TOUR)
   useOnboardingTrigger('dashboard')
@@ -74,6 +84,27 @@ function Dashboard() {
   function handleCreate() {
     const project = createProject('Untitled Deck')
     navigate({ to: '/p/$projectId', params: { projectId: project.id } })
+  }
+
+  function handleOpenTemplateGallery(template: DeckTemplateMeta | null = null) {
+    setPreviewTemplate(template)
+    setTemplateGalleryOpen(true)
+  }
+
+  async function handleUseTemplate(template: DeckTemplateMeta) {
+    if (creatingTemplateId) return
+    setCreatingTemplateId(template.id)
+    try {
+      const project = await createProjectFromTemplate(template.id)
+      setTemplateGalleryOpen(false)
+      setPreviewTemplate(null)
+      navigate({ to: '/p/$projectId', params: { projectId: project.id } })
+    } catch (err) {
+      console.error('Failed to create project from template:', err)
+      showToast('Could not create deck from template. Please try again.', 'error')
+    } finally {
+      setCreatingTemplateId(null)
+    }
   }
 
   function confirmDelete(id: string, name: string, isGuest: boolean) {
@@ -91,6 +122,17 @@ function Dashboard() {
   return (
     <div className="h-dvh flex flex-col bg-(--ms-bg-base) overflow-hidden transition-colors">
       <Tour.Root />
+      <TemplateGalleryModal
+        isOpen={templateGalleryOpen}
+        previewTemplate={previewTemplate}
+        creatingTemplateId={creatingTemplateId}
+        onSelectPreview={setPreviewTemplate}
+        onClose={() => {
+          setTemplateGalleryOpen(false)
+          setPreviewTemplate(null)
+        }}
+        onUseTemplate={handleUseTemplate}
+      />
       <DeleteConfirmationModal
         isOpen={deleteModal.isOpen}
         projectName={deleteModal.projectName}
@@ -119,6 +161,13 @@ function Dashboard() {
           <UserMenu />
           <div className="w-px h-6 bg-(--ms-border) hidden sm:block" />
           <button
+            type="button"
+            onClick={() => handleOpenTemplateGallery(null)}
+            className="flex items-center justify-center gap-1.5 bg-(--ms-bg-elevated) hover:bg-(--ms-border) text-(--ms-text-primary) text-xs font-medium h-8 px-2.5 sm:px-3 sm:py-1.5 rounded-md border border-(--ms-border) transition-colors cursor-pointer"
+          >
+            <Sparkles size={13} className="shrink-0 text-blue-400" /> <span className="hidden sm:inline">Templates</span>
+          </button>
+          <button
             onClick={handleCreate}
             className="flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium w-8 h-8 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 rounded-md transition-colors cursor-pointer border-none"
           >
@@ -127,7 +176,37 @@ function Dashboard() {
         </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto p-8">
+      <main className="flex-1 overflow-y-auto p-6 sm:p-8">
+        {/* Start from a template */}
+        <section id="tour-templates-section" className="mb-8">
+          <div className="mb-3.5 flex items-center justify-between gap-2">
+            <p className="text-[10px] font-semibold uppercase tracking-widest text-(--ms-text-muted)">
+              Start from a template
+            </p>
+            <button
+              type="button"
+              onClick={() => handleOpenTemplateGallery(null)}
+              className="ms-focus-ring inline-flex cursor-pointer items-center gap-1 rounded-md border-none bg-transparent px-1.5 py-0.5 text-xs font-medium text-blue-400 transition-colors hover:text-blue-300"
+            >
+              <span>Browse all {DECK_TEMPLATES.length} templates</span>
+              <ArrowRight size={12} />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {featuredTemplates.map((template) => (
+              <TemplateCard
+                key={template.id}
+                template={template}
+                compact
+                isCreating={creatingTemplateId === template.id}
+                onPreview={(t) => handleOpenTemplateGallery(t)}
+                onUse={handleUseTemplate}
+              />
+            ))}
+          </div>
+        </section>
+
         <p className="text-[10px] font-semibold uppercase tracking-widest text-(--ms-text-muted) mb-4">
           Projects
         </p>
@@ -170,14 +249,18 @@ function Dashboard() {
                 onClick={() => navigate({ to: '/p/$projectId', params: { projectId: project.id } })}
                 className={`group bg-(--ms-bg-surface) border border-(--ms-border) hover:border-(--ms-border-strong) rounded-xl cursor-pointer transition hover:-translate-y-0.5 flex flex-col relative ${expandedCardIds[project.id] ? 'z-50' : 'z-10'}`}
               >
-                <div className="aspect-video bg-(--ms-bg-base) rounded-t-[11px] border-b border-(--ms-border) flex items-center justify-center text-(--ms-text-muted) relative shrink-0">
-                  <Layout size={24} className="opacity-40 group-hover:scale-110 group-hover:opacity-100 transition duration-300" />
+                <div className="aspect-video bg-(--ms-bg-base) rounded-t-[11px] border-b border-(--ms-border) flex items-center justify-center text-(--ms-text-muted) relative shrink-0 overflow-hidden">
+                  {project.slides[0] && project.slides[0].elements.length > 0 ? (
+                    <StaticSlidePreview slide={project.slides[0]} />
+                  ) : (
+                    <Layout size={24} className="opacity-40 group-hover:scale-110 group-hover:opacity-100 transition duration-300" />
+                  )}
                   <button
                     onClick={(e) => {
                       e.stopPropagation()
                       confirmDelete(project.id, project.name, isGuest)
                     }}
-                    className="absolute top-2 right-2 p-1.5 rounded-md bg-(--ms-bg-elevated) text-(--ms-text-muted) hover:text-red-500 border border-(--ms-border) opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                    className="absolute top-2 right-2 p-1.5 rounded-md bg-(--ms-bg-elevated)/90 backdrop-blur-sm text-(--ms-text-muted) hover:text-red-500 border border-(--ms-border) opacity-0 group-hover:opacity-100 transition cursor-pointer z-10"
                     title={isGuest ? "Remove from Dashboard" : "Delete Project"}
                   >
                     <Trash2 size={13} />

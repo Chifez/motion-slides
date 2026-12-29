@@ -1,5 +1,5 @@
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ArrowLeft, Play, PenSquare, GitBranch, Film, Sparkles, MoreVertical, Settings, Download, Users, WifiOff, ChevronDown, Search, X, Plus, Loader2, Check, Palette, SlidersHorizontal } from 'lucide-react'
+import { ArrowLeft, Play, PenSquare, GitBranch, Film, Sparkles, MoreVertical, Settings, Download, Users, WifiOff, ChevronDown, Search, X, Plus, Loader2, Check, Palette, SlidersHorizontal, Columns2 } from 'lucide-react'
 import { useEffect, useState, useRef } from 'react'
 import { useEditorStore } from '@/store/editor-store'
 import { SettingsDropdown } from './toolbar/settings-dropdown'
@@ -19,6 +19,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useOnlineStatus } from '@/hooks/use-online-status'
 import { usePermissions } from '@/context/permission-context'
 import { Button } from '@/components/ui/core/button'
+import { Dropdown } from '@/components/ui/core/dropdown'
 
 interface Props { projectId: string }
 
@@ -538,16 +539,69 @@ export function EditorToolbar({ projectId }: Props) {
             <ThemeToggle />
             <UserMenu />
 
-            {/* Hero CTA: Present */}
-            <button
-              id="tour-present-button"
-              className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition-all hover:shadow-md cursor-pointer border-none shadow-sm active:scale-95 ml-1"
-              onClick={() => { void recordMaturedPreferenceSignals(project).catch(() => {}); startPresentation() }}
-              title="Start Presentation (Full Screen)"
-            >
-              <Play size={12} fill="currentColor" />
-              <span>Present</span>
-            </button>
+            {/* Hero CTA: Present split button with Presenter View option */}
+            <div id="tour-present-button" className="ml-1 inline-flex items-stretch rounded-lg shadow-sm">
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white pl-3 pr-2.5 py-1.5 rounded-l-lg text-xs font-bold transition-colors cursor-pointer border-none active:scale-95"
+                onClick={() => { void recordMaturedPreferenceSignals(project).catch(() => {}); startPresentation() }}
+                title="Start Presentation (Full Screen)"
+              >
+                <Play size={12} fill="currentColor" />
+                <span>Present</span>
+              </button>
+              <Dropdown.Root>
+                <Dropdown.Trigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Presentation options"
+                    title="Presentation options"
+                    className="inline-flex items-center justify-center bg-blue-600 hover:bg-blue-500 text-white px-1.5 py-1.5 rounded-r-lg border-y-0 border-r-0 border-l border-blue-500/70 transition-colors cursor-pointer"
+                  >
+                    <ChevronDown size={12} />
+                  </button>
+                </Dropdown.Trigger>
+                <Dropdown.Content align="end" className="w-56 p-1 mt-1.5 shadow-xl">
+                  <Dropdown.Item
+                    onSelect={() => {
+                      void recordMaturedPreferenceSignals(project).catch(() => {})
+                      startPresentation({ mode: 'standard', startSlideIndex: 0 })
+                    }}
+                  >
+                    <Play size={13} className="text-(--ms-text-muted)" />
+                    <span>Present from start</span>
+                  </Dropdown.Item>
+                  <Dropdown.Item
+                    onSelect={() => {
+                      void recordMaturedPreferenceSignals(project).catch(() => {})
+                      startPresentation({
+                        mode: 'standard',
+                        startSlideIndex: useEditorStore.getState().activeSlideIndex,
+                      })
+                    }}
+                  >
+                    <Play size={13} className="text-(--ms-text-muted)" />
+                    <span>Present from current slide</span>
+                  </Dropdown.Item>
+                  <div className="my-1 h-px bg-(--ms-border)" />
+                  <Dropdown.Item
+                    onSelect={() => {
+                      void recordMaturedPreferenceSignals(project).catch(() => {})
+                      startPresentation({
+                        mode: 'presenter',
+                        startSlideIndex: useEditorStore.getState().activeSlideIndex,
+                      })
+                    }}
+                  >
+                    <Columns2 size={13} className="text-blue-400" />
+                    <span className="flex flex-1 items-center justify-between gap-2">
+                      <span>Presenter View</span>
+                      <span className="font-mono text-[10px] text-(--ms-text-muted)">P</span>
+                    </span>
+                  </Dropdown.Item>
+                </Dropdown.Content>
+              </Dropdown.Root>
+            </div>
           </div>
         )}
       </header>

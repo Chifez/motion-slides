@@ -1,16 +1,18 @@
 import { useState, useCallback, useRef, useLayoutEffect, useMemo, useEffect } from 'react'
-import { X } from 'lucide-react'
+import { Columns2, X } from 'lucide-react'
 import { useEditorStore } from '@/store/editor-store'
 import { useShallow } from 'zustand/react/shallow'
 import { useKeyboardShortcuts } from '@/hooks/use-keyboard-shortcuts'
 import { useAutoplay } from '@/hooks/use-autoplay'
 import { useFullscreen } from '@/hooks/use-fullscreen'
 import { useAutoHide } from '@/hooks/use-auto-hide'
+import { usePresenterSync } from '@/hooks/use-presenter-sync'
 import { getCanvasDimensions, type TimedCaption } from '@motionslides/shared'
 import { normalizeTransitionDurationMs } from '@/lib/motion-engine'
 import { getSlideBackgroundStyle } from '@/lib/canvas-background'
 import { MotionStage } from './motion-stage'
 import { PresentationControls } from './presentation/presentation-controls'
+import { PresenterView } from './presentation/presenter-view'
 import { usePermissions } from '@/context/permission-context'
 import { CaptionOverlay } from './presentation/caption-overlay'
 import {
@@ -84,10 +86,12 @@ function PresentationCaptionStage({
 
 export function PresentationOverlay() {
   const isPresenting = useEditorStore(s => s.isPresenting)
+  const presentationMode = useEditorStore(s => s.presentationMode)
   const activeSlideIndex = useEditorStore(s => s.activeSlideIndex)
   const previousSlideIndex = useEditorStore(s => s.previousSlideIndex)
   const playbackSettings = useEditorStore(s => s.playbackSettings)
 
+  const setPresentationMode = useEditorStore(s => s.setPresentationMode)
   const stopPresentation = useEditorStore(s => s.stopPresentation)
   const setActiveSlide = useEditorStore(s => s.setActiveSlide)
 
@@ -347,21 +351,43 @@ export function PresentationOverlay() {
     }
   }, [autoplayPaused, isPresenting])
 
+  usePresenterSync({
+    projectId: project?.id,
+    enabled: isPresenting,
+    activeSlideIndex,
+    onRemoteSlideChange: (idx) => {
+      if (idx >= 0 && idx < totalSlides) {
+        setActiveSlide(idx)
+      }
+    },
+  })
+
   const onKey = useCallback(
     (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight' || e.key === ' ') {
+      const tag = (e.target as HTMLElement | null)?.tagName
+      const isEditableTarget = tag === 'TEXTAREA' || tag === 'INPUT' || (e.target as HTMLElement | null)?.isContentEditable
+
+      if (e.key === 'Escape') {
+        stopPresentation()
+        return
+      }
+      if (isEditableTarget) return
+
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
         e.preventDefault()
         handleNext()
         showControls()
-      } else if (e.key === 'ArrowLeft') {
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
         e.preventDefault()
         handlePrev()
         showControls()
-      } else if (e.key === 'Escape') {
-        stopPresentation()
+      } else if (e.key === 'p' || e.key === 'P') {
+        e.preventDefault()
+        const current = useEditorStore.getState().presentationMode
+        setPresentationMode(current === 'presenter' ? 'standard' : 'presenter')
       }
     },
-    [handleNext, handlePrev, stopPresentation, showControls],
+    [handleNext, handlePrev, stopPresentation, showControls, setPresentationMode],
   )
 
   useKeyboardShortcuts(isPresenting, onKey)
@@ -378,7 +404,7 @@ export function PresentationOverlay() {
   const autoplayDelay = Math.max(200, resolvedSlideDuration)
 
   const shouldAutoplay =
-    isPresenting && !autoplayPaused && (Boolean(autoTransition) || isAutoplayActive)
+    isPresenting && presentationMode === 'standard' && !autoplayPaused && (Boolean(autoTransition) || isAutoplayActive)
 
   useAutoplay(
     shouldAutoplay,
@@ -423,9 +449,11 @@ export function PresentationOverlay() {
   )
 
   const onExitFullscreen = useCallback(() => {
-    useEditorStore.getState().stopPresentation()
+    if (useEditorStore.getState().presentationMode === 'standard') {
+      useEditorStore.getState().stopPresentation()
+    }
   }, [])
-  useFullscreen(isPresenting, onExitFullscreen)
+  useFullscreen(isPresenting && presentationMode === 'standard', onExitFullscreen)
 
   const containerRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(1)
@@ -470,7 +498,29 @@ export function PresentationOverlay() {
     return () => ro.disconnect()
   }, [isPresenting, canvasW, canvasH])
 
-  if (!isPresenting || !slide) return null
+  if (!isPresenting || !slide || !project) return null
+
+  if (presentationMode === 'presenter') {
+    const nextSlide = project.slides[activeSlideIndex + 1] ?? null
+    return (
+      <PresenterView
+        project={project}
+        slide={slide}
+        previousSlide={activeTransition ? previousSlide : null}
+        nextSlide={nextSlide}
+        slideIndex={activeSlideIndex}
+        totalSlides={totalSlides}
+        stageEpoch={stageEpoch}
+        playbackSettings={playbackSettings}
+        activeTransition={activeTransition}
+        onPrev={handlePrev}
+        onNext={handleNext}
+        onJumpToSlide={setActiveSlide}
+        onSwitchToStandard={() => setPresentationMode('standard')}
+        onClose={stopPresentation}
+      />
+    )
+  }
 
   return (
     <div
@@ -516,15 +566,31 @@ export function PresentationOverlay() {
         className="absolute inset-0 z-40 pointer-events-none transition-opacity duration-500"
         style={{ opacity: controlsVisible ? 1 : 0 }}
       >
-        <button
-          onClick={e => {
-            e.stopPropagation()
-            stopPresentation()
-          }}
-          className="pointer-events-auto absolute top-4 right-4 p-2 rounded-full bg-black/60 text-white/80 hover:text-white hover:bg-black/80 border border-white/10 transition cursor-pointer backdrop-blur-sm"
-        >
-          <X size={18} />
-        </button>
+        <div className="pointer-events-auto absolute top-4 right-4 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={e => {
+              e.stopPropagation()
+              setPresentationMode('presenter')
+            }}
+            title="Presenter View (P)"
+            className="inline-flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5 text-xs font-medium text-white/85 hover:text-white hover:bg-black/80 border border-white/10 transition cursor-pointer backdrop-blur-sm"
+          >
+            <Columns2 size={14} />
+            <span className="hidden sm:inline">Presenter View</span>
+          </button>
+          <button
+            type="button"
+            onClick={e => {
+              e.stopPropagation()
+              stopPresentation()
+            }}
+            aria-label="Exit presentation"
+            className="p-2 rounded-full bg-black/60 text-white/80 hover:text-white hover:bg-black/80 border border-white/10 transition cursor-pointer backdrop-blur-sm"
+          >
+            <X size={18} />
+          </button>
+        </div>
         <div onClick={e => e.stopPropagation()}>
           <PresentationControls
             slideIndex={activeSlideIndex}

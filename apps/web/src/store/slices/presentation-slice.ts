@@ -3,12 +3,16 @@ import { type PlaybackSettings, type AspectRatioKey, getCanvasDimensions } from 
 import { DEFAULT_PLAYBACK_SETTINGS } from '@/constants/export'
 import type { EditorState } from '@/store/editor-store'
 
+export type PresentationDisplayMode = 'standard' | 'presenter'
+
 export interface PresentationSlice {
   isPresenting: boolean
+  presentationMode: PresentationDisplayMode
   playbackSettings: PlaybackSettings
   mobileSlidesOpen: boolean
   mobileInspectorOpen: boolean
-  startPresentation: (options?: { autoplay?: boolean }) => void
+  startPresentation: (options?: { autoplay?: boolean; mode?: PresentationDisplayMode; startSlideIndex?: number }) => void
+  setPresentationMode: (mode: PresentationDisplayMode) => void
   stopPresentation: () => void
   updatePlaybackSettings: (updates: Partial<PlaybackSettings>) => void
   setMobileSlidesOpen: (open: boolean) => void
@@ -22,19 +26,31 @@ export interface PresentationSlice {
 
 export const createPresentationSlice: StateCreator<EditorState, [], [], PresentationSlice> = (set, get) => ({
   isPresenting: false,
+  presentationMode: 'standard',
   mobileSlidesOpen: false,
   mobileInspectorOpen: false,
   playbackSettings: { ...DEFAULT_PLAYBACK_SETTINGS },
 
-  startPresentation: (options?: { autoplay?: boolean }) => {
-    set({ isPresenting: true, selectedElementIds: [], activeSlideIndex: 0, previousSlideIndex: null })
+  startPresentation: (options?: { autoplay?: boolean; mode?: PresentationDisplayMode; startSlideIndex?: number }) => {
+    const targetSlideIndex = options?.startSlideIndex ?? 0
+    set({
+      isPresenting: true,
+      presentationMode: options?.mode ?? 'standard',
+      selectedElementIds: [],
+      activeSlideIndex: targetSlideIndex,
+      previousSlideIndex: null,
+    })
     if (options?.autoplay !== undefined) {
       get().updatePlaybackSettings({ autoplay: options.autoplay })
     }
   },
 
+  setPresentationMode: (mode) => {
+    set({ presentationMode: mode })
+  },
+
   stopPresentation: () => {
-    set({ isPresenting: false })
+    set({ isPresenting: false, presentationMode: 'standard' })
   },
 
   updatePlaybackSettings: (updates) => {

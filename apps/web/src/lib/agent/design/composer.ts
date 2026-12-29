@@ -45,10 +45,10 @@ export function composer(slide: { id: string; title: string }, direction: Design
     }
   }
 
-  function push(role: string, value: string, box: Box, size: number, color: string, display: boolean, lineHeight: number) {
+  function push(role: string, value: string, box: Box, size: number, color: string, display: boolean, lineHeight: number, align: TextContent['align'] = 'left') {
     elements.push({ ...base(`ms-compose-${slide.id}-${role}`, 'text', box, {
       value, fontSize: size, fontFamily: display ? direction.headingFont : direction.bodyFont,
-      fontWeight: display ? 'bold' : 'normal', fontStyle: 'normal', color, align: 'left',
+      fontWeight: display ? 'bold' : 'normal', fontStyle: 'normal', color, align,
       lineHeight, letterSpacing: display ? '-0.02em' : '0em',
     } satisfies TextContent), designRole: role === 'source' || role === 'kicker' || role.startsWith('caption') ? 'caption' : display ? 'heading' : 'body' })
   }
@@ -63,12 +63,12 @@ export function composer(slide: { id: string; title: string }, direction: Design
   }
 
   /** Text pinned to a frame. Large display copy is balanced so it never ends on a one-word runt. */
-  function text(role: string, value: string | undefined, box: Box, size: number, color = direction.ink, display = false) {
+  function text(role: string, value: string | undefined, box: Box, size: number, color = direction.ink, display = false, align: TextContent['align'] = 'left') {
     if (!value) return
     const { lineHeight } = fit(role, value, box, size, display)
     const isKpiValue = role === 'value' || role.endsWith('-value') || value.trim().split(/\s+/).length < 2
-    const width = display && size >= 40 && !isKpiValue ? balanceFrameWidth(value, box[2], size, metricsFor(display)) : box[2]
-    push(role, value, [box[0], box[1], width, box[3]], size, color, display, lineHeight)
+    const width = align === 'left' && display && size >= 40 && !isKpiValue ? balanceFrameWidth(value, box[2], size, metricsFor(display)) : box[2]
+    push(role, value, [box[0], box[1], width, box[3]], size, color, display, lineHeight, align)
   }
 
   /** Text vertically centred inside a frame; the element is sized to its measured lines. */

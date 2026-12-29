@@ -72,7 +72,8 @@ function TourRoot({ children }: RootProps) {
     }
 
     updateRect()
-    element.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    element.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' })
+    const settleTimer = window.setTimeout(updateRect, 280)
 
     const observer = new ResizeObserver(updateRect)
     observer.observe(element)
@@ -82,10 +83,13 @@ function TourRoot({ children }: RootProps) {
       updateRect()
     }
     window.addEventListener('scroll', handleScroll, { capture: true, passive: true })
+    window.addEventListener('resize', updateRect, { passive: true })
 
     return () => {
+      window.clearTimeout(settleTimer)
       observer.disconnect()
       window.removeEventListener('scroll', handleScroll, { capture: true })
+      window.removeEventListener('resize', updateRect)
     }
   }, [isOnboardingActive, onboardingStep, onboardingTourType])
 

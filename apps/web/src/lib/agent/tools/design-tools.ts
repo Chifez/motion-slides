@@ -243,14 +243,48 @@ function composeEditorial(slide: ComposedSlide, d: DesignDirection): Pick<Slide,
       text('title', slide.title, [80, 160, 660, 280], fitDisplaySize(slide.title, 660, 280, d.headingFont, [64, 56]), d.ink, true)
       text('subtitle', slide.subtitle, [80, 468, 640, 152], 26, d.muted)
       sourceWidth = 660
+    } else if (dark && d.canvasTexture === 'spotlight' && d.headingFont === 'Outfit') {
+      // Studio / Keynote centered stage: centered accent rule, oversized centered headline, zero slabs.
+      field('rule', [604, 154, 72, 4], d.accent)
+      text('kicker', slide.kicker, [160, 102, 960, 32], 18, d.muted, false, 'center')
+      text('title', slide.title, [120, 192, 1040, 270], fitDisplaySize(slide.title, 1040, 270, d.headingFont, [74, 62, 54]), d.ink, true, 'center')
+      text('subtitle', slide.subtitle, [200, 488, 880, 130], 26, d.muted, false, 'center')
+      sourceWidth = 960
     } else if (dark) {
-      // Keynote-style opener: oversized tight headline on an atmospheric canvas, no color slab.
+      // Technical Keynote opener: oversized tight headline on an obsidian dot-grid canvas.
       field('rule', [80, 124, 72, 4], d.accent)
       text('kicker', slide.kicker, [80, 76, 1000, 32], 18, d.muted)
       text('title', slide.title, [80, 160, 1040, 280], fitDisplaySize(slide.title, 1040, 280, d.headingFont, [76, 64, 56]), d.ink, true)
       text('subtitle', slide.subtitle, [80, 470, 880, 152], 28, d.muted)
       sourceWidth = 960
+    } else if (d.cardStyle === 'elevated') {
+      // Vibrant launch poster: framed bold saturated hero card floating inside warm cream.
+      field('inset', [48, 44, 1184, 610], d.accent, true, { cornerRadius: 28, shadow: 'none', stroke: 'transparent', strokeWidth: 0 })
+      field('rule', [108, 154, 84, 6], d.secondary, false, { zIndex: 1 })
+      text('kicker', slide.kicker, [108, 104, 960, 32], 18, d.accentInk)
+      text('title', slide.title, [108, 190, 1020, 260], fitDisplaySize(slide.title, 1020, 260, d.headingFont, [72, 60, 52]), d.accentInk, true)
+      text('subtitle', slide.subtitle, [108, 474, 920, 130], 26, d.accentInk)
+      sourceWidth = 1040
+    } else if (d.headingFont === 'Inter' && d.cardStyle === 'hairline') {
+      // Minimal Swiss grid: crisp full-bleed top accent bar + clean white canvas + structured subtitle card.
+      field('accent-band', [0, 0, 1280, 10], d.accent)
+      text('kicker', slide.kicker, [80, 74, 960, 32], 16, d.accent, true)
+      text('title', slide.title, [80, 128, 790, 290], fitDisplaySize(slide.title, 790, 290, d.headingFont, [68, 56]), d.ink, true)
+      if (slide.subtitle) {
+        field('inset', [80, 472, 1120, 152], d.surface, true, { cornerRadius: 12, accentBar: 'left', accentColor: d.accent, stroke: d.border, strokeWidth: 1, shadow: 'none' })
+        text('subtitle', slide.subtitle, [112, 504, 1040, 96], 24, d.muted)
+      }
+      sourceWidth = 1120
+    } else if (d.headingFont === 'Playfair Display' && (d.cardRadius ?? 0) >= 14) {
+      // Botanical gallery frame: centered matte card on soft sage with warm ochre divider.
+      field('inset', [72, 56, 1136, 588], d.surface, true, { cornerRadius: 22, stroke: d.border, strokeWidth: 1, shadow: 'none' })
+      field('rule', [596, 168, 88, 5], d.secondary, false, { zIndex: 1 })
+      text('kicker', slide.kicker, [160, 116, 960, 32], 16, d.muted, false, 'center')
+      text('title', slide.title, [140, 204, 1000, 250], fitDisplaySize(slide.title, 1000, 250, d.headingFont, [64, 54]), d.ink, true, 'center')
+      text('subtitle', slide.subtitle, [200, 474, 880, 128], 24, d.muted, false, 'center')
+      sourceWidth = 1040
     } else {
+      // Editorial paper magazine cover: asymmetric serif typography beside bold terracotta color field.
       field('accent-band', [956, 0, 24, 720], d.secondary)
       field('color-field', [980, 0, 300, 720], d.accent)
       field('rule', [80, 124, 88, 5], d.accent)
