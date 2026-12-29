@@ -218,4 +218,51 @@ describe('buildChatTools', () => {
     }
     expect(() => ComposeDeckSchema.parse(sample)).not.toThrow()
   })
+
+  it('auto-heals items[].content without heading, verbose subtitles, and multiple codeBlocks on one slide', async () => {
+    const project = createDefaultProject('PDF Deck Test', true, 'u1', 'l1')
+    const outcome = await applyAgentTool({ project, activeSlideIndex: 0 }, 'composeDeck', {
+      documentTitle: 'Migration Guide',
+      brief: {
+        direction: 'technical',
+        audience: 'Engineers',
+        purpose: 'Summarize PDF upload guide',
+        tone: 'Concise',
+        rationale: 'Dark technical',
+      },
+      transitions: 'magic-move',
+      slides: [
+        {
+          id: 'overview',
+          title: 'Upload Guide',
+          subtitle: 'A very long subtitle describing every single aspect of migrating repositories from GitHub and GitLab through the automated archive API pipeline without missing any details.',
+          layout: 'hero',
+        },
+        {
+          id: 'capabilities',
+          title: 'Core Capabilities',
+          layout: 'bento',
+          items: [
+            { type: 'text', content: 'GitHub Export: Stream repository archives via REST API.' },
+            { type: 'text', content: 'GitLab Export: Schedule and download tarball bundles.' },
+            { type: 'text', content: 'Secure Upload: Signed HTTPS upload with checksum validation.' },
+          ],
+        },
+        {
+          id: 'getting-started',
+          title: 'Getting Started',
+          layout: 'code',
+          codeBlocks: [
+            { title: 'GitHub Export', language: 'bash', value: 'curl -X POST https://api.github.com/orgs/demo/migrations' },
+            { title: 'GitLab Export', language: 'bash', value: 'curl -X POST https://gitlab.com/api/v4/projects/1/export' },
+          ],
+        },
+      ],
+    })
+
+    expect(outcome.result.success, JSON.stringify(outcome.result)).toBe(true)
+    expect(outcome.project.slides).toHaveLength(3)
+    const codeSlide = outcome.project.slides[2]
+    expect(codeSlide.elements.filter((el) => el.type === 'code')).toHaveLength(1)
+  })
 })

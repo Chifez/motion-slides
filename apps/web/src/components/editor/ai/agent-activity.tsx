@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, ChevronRight } from 'lucide-react'
 import { useEditorStore } from '@/store/editor-store'
+import { formatToolStepError } from '@/lib/agent/chat-errors'
 import { getSubOperations, getToolMeta } from './agent-tool-meta'
 import { formatWorkedDuration, useElapsedSeconds } from './use-elapsed-seconds'
 
@@ -227,7 +228,8 @@ function ToolStep({ toolPart, status, pendingApproval, onApprove }: ToolStepProp
 
   const label =
     status === 'done' ? meta.completedLabel : status === 'error' ? `${meta.activeLabel} failed` : meta.activeLabel
-  const errorText = status === 'error' ? String(output?.error ?? toolPart.errorText ?? '') : ''
+  const rawError = status === 'error' ? (output?.error ?? toolPart.errorText ?? '') : ''
+  const errorText = status === 'error' && rawError ? formatToolStepError(rawError) : ''
 
   return (
     <div className="flex items-start gap-2.5">

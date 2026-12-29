@@ -15,13 +15,15 @@ import { serverMediaTools } from '@/lib/media/agent-tools'
 import { getDesignMemoryPrompt } from '@/lib/agent/design/design-memory'
 import { resolveOllamaOrigin } from '@/lib/agent/ollama'
 import { resolveAutoModel } from '@/lib/agent/auto-model-router'
+import { formatUserFacingChatError } from '@/lib/agent/chat-errors'
 
 const COMPACT_OPEN_SOURCE_SYSTEM_PROMPT = `You are MotionSlides Copilot, an expert technical presentation designer and diagram engineer.
-- For new multi-slide decks, call \`composeDeck\` with a cohesive direction ("technical" dark #09090b or "editorial" light), crisp slide copy (<=45 words/slide), and transitions="magic-move".
+- For new multi-slide decks, call \`composeDeck\` with a cohesive direction ("technical" dark #09090b or "editorial" light), crisp slide copy (<=45 words/slide, subtitle <=90 chars), and transitions="magic-move".
 - Required slide shapes inside \`composeDeck\`:
   * layout="architecture": include \`nodes: [{id, shapeType, label, layer}]\` and \`edges: [{from, to, label}]\` (plus optional \`sections: [{label, layer}]\`).
-  * layout="code": include \`codeBlocks: [{title, language, value}]\` (use key \`value\`, 4–10 short lines, <=65 chars per line).
-  * layout="table": include \`tables: [{columns: [{header}], rows: [{cells: ["..."]}]}]\` (keep cells short so columns never wrap).
+  * layout="code": include AT MOST ONE block in \`codeBlocks: [{title, language, value}]\` (use key \`value\`, 4–10 short lines, <=65 chars per line).
+  * layout="table": include AT MOST ONE table in \`tables: [{columns: [{header}], rows: [{cells: ["..."]}]}]\` (keep cells short so columns never wrap).
+  * Any \`items\` list must use \`[{heading, body}]\` (never \`type\` or \`content\`).
 - For architecture diagrams on the current slide, call \`generateDiagram\` with layered sections, clear node labels, and labeled edges.
 - Always omit unused optional keys (never emit null or empty placeholders). Never invent external image URLs. Always preserve existing user content unless asked to replace it.`
 
@@ -260,14 +262,14 @@ export const Route = createFileRoute('/api/chat')({
         // ── Key Validation ─────────────────────────────────────────────
         if (isAnthropicModel && !anthropicApiKey) {
           return new Response(
-            JSON.stringify({ error: 'Claude models require an Anthropic API key. Please add your key in Settings.' }),
+            JSON.stringify({ error: 'This model requires an Anthropic API key. Add your key in Settings or switch to Auto.' }),
             { status: 400, headers: { 'Content-Type': 'application/json' } }
           )
         }
 
         if (isOpenAIModel && !openaiApiKey) {
           return new Response(
-            JSON.stringify({ error: 'OpenAI models require an API key. Please add your key in Settings or configure OPENAI_API_KEY.' }),
+            JSON.stringify({ error: 'This model requires an OpenAI API key. Add your key in Settings or switch to Auto.' }),
             { status: 400, headers: { 'Content-Type': 'application/json' } }
           )
         }
@@ -275,7 +277,7 @@ export const Route = createFileRoute('/api/chat')({
         // ── User Auth & Premium Quota Gating ──────────────────────────
         if (!isBYOK && !session?.user?.id) {
           return new Response(
-            JSON.stringify({ error: 'Please log in to use AI assistant features.' }),
+            JSON.stringify({ error: 'Please sign in to use Copilot.' }),
             { status: 401, headers: { 'Content-Type': 'application/json' } }
           )
         }
@@ -283,7 +285,7 @@ export const Route = createFileRoute('/api/chat')({
         if (usesPlatformPremiumQuota && !quotaBypassed && tokenBalance <= 0) {
           return new Response(
             JSON.stringify({
-              error: `Monthly Premium AI token quota exceeded (${defaultQuota.toLocaleString()} tokens). Switch to Auto or a Free-tier model to keep editing, or add your own OpenAI or Anthropic API key in Settings for unlimited Premium access.`,
+              error: "You've reached your monthly Premium limit. Switch to Auto to keep editing on the free tier, or add your own API key in Settings.",
             }),
             { status: 429, headers: { 'Content-Type': 'application/json' } }
           )
@@ -299,20 +301,27 @@ export const Route = createFileRoute('/api/chat')({
 
         // ── Stream the response with registered tools & maxSteps ─────
         const userId = session?.user?.id
-        const designMemory = userId ? await getDesignMemoryPrompt(userId, typeof raw.projectId === 'string' ? raw.projectId : undefined).catch(() => '') : ''
+        const isCompactProvider = providerName === 'groq' || providerName === 'ollama'
+        // Skip design memory DB lookups and media tool instantiation on compact providers
+        // (Groq/Ollama) where neither is attached, avoiding unnecessary Worker CPU & DB load.
+        const designMemory =
+          !isCompactProvider && userId
+            ? await getDesignMemoryPrompt(userId, typeof raw.projectId === 'string' ? raw.projectId : undefined).catch(() => '')
+            : ''
         const modeDirective =
           requestedMode === 'deck'
             ? '\n\n## Active Intent Mode: Deck\nThe user selected Deck mode. Strongly prefer `composeDeck` combining Gamma-style composable `blocks`, ELK `architecture`, and `multi-metric` layouts to build a cohesive multi-slide presentation.'
             : requestedMode === 'diagram'
               ? '\n\n## Active Intent Mode: Diagram\nThe user selected Diagram mode. Strongly prefer `generateDiagram` (for a new topology) or `patchDiagram` (when updating an existing diagram) on the active slide with Eraser-style layered topology rather than replacing the full deck.'
               : ''
-        const isCompactProvider = providerName === 'groq' || providerName === 'ollama'
         const baseSystemPrompt =
           isCompactProvider ? COMPACT_OPEN_SOURCE_SYSTEM_PROMPT : MOTION_SLIDES_ART_DIRECTION_PROMPT
         const activeTools = buildChatTools(
           requestedMode,
           providerName,
-          session?.user?.id ? serverMediaTools(request, userHasOpenAIKey ? openaiApiKey : undefined) : undefined,
+          !isCompactProvider && session?.user?.id
+            ? serverMediaTools(request, userHasOpenAIKey ? openaiApiKey : undefined)
+            : undefined,
         )
         const result = streamText({
           model: providerModel,
@@ -356,24 +365,14 @@ export const Route = createFileRoute('/api/chat')({
             'x-ai-quota-bypassed': quotaBypassed ? 'true' : 'false',
           },
           onError: (error) => {
+            // Keep full technical details strictly in server logs; return only clean user-facing copy.
             console.error('[api/chat] stream error:', error)
             if (NoSuchToolError.isInstance(error)) {
-              return "The model tried to call a tool that doesn't exist. Smaller/local models often struggle with this — try a larger model like GPT-4.1 or Claude for complex editing tasks."
+              return 'Copilot had trouble structuring that change. Click Continue or try rephrasing your request.'
             }
-            const { toolName, issues, message, statusCode, errorCode } = extractValidationDetails(error)
+            const { issues, message, statusCode, errorCode } = extractValidationDetails(error)
             if (InvalidToolInputError.isInstance(error) || issues) {
-              const toolLabel = toolName ? ` for ${toolName}` : ''
-              const issueSummary = issues
-                ?.slice(0, 2)
-                .map((issue) => {
-                  const path = Array.isArray(issue.path) && issue.path.length ? issue.path.join('.') : 'input'
-                  return `${path}: ${issue.message ?? 'invalid value'}`
-                })
-                .join('; ')
-              if (issueSummary) {
-                return `Invalid tool arguments${toolLabel}: ${issueSummary}`
-              }
-              return `Invalid tool arguments${toolLabel}: ${message || 'check required fields and length limits.'}`
+              return 'Copilot had trouble formatting that slide update. Click Continue or try breaking the request into smaller steps.'
             }
             if (
               errorCode === 'insufficient_quota' ||
@@ -381,38 +380,30 @@ export const Route = createFileRoute('/api/chat')({
               message?.toLowerCase().includes('no credits remaining') ||
               message?.toLowerCase().includes('insufficient_quota')
             ) {
-              return `The ${providerName} API key has no credits remaining. Add billing credits, switch models, or configure your own API key in Settings.`
+              return "This model isn't available right now. Switch to Auto or check your API key in Settings."
             }
             if (
               errorCode === 'tool_use_failed' ||
               message?.toLowerCase().includes('failed to call a function')
             ) {
-              return `${providerName} failed to format a tool call (tool_use_failed). Try retrying or breaking the request into fewer slides at once.`
+              return 'Copilot had trouble structuring that change. Click Continue or try breaking the request into smaller steps.'
             }
             if (statusCode === 413 || message?.toLowerCase().includes('request too large')) {
-              return `Request exceeded ${providerName}'s token limit. Try a shorter prompt or switch to GPT-4.1 or Claude.`
+              return 'Your document or message is too large to process at once. Try shortening it or breaking the request into smaller steps.'
             }
             if (statusCode === 401 || statusCode === 403) {
-              return `The ${providerName} API key was rejected (${statusCode}). Update your key in Settings or switch models.`
+              return "Your API key couldn't be verified. Check your key in Settings or switch to Auto."
             }
             if (statusCode === 404) {
-              return `Model "${model}" is not available for this ${providerName} key. Try switching models.`
+              return "The selected model isn't available right now. Try switching to Auto."
             }
             if (statusCode === 429) {
-              return `Rate limit or quota reached on ${providerName}. Wait a moment or switch models.`
-            }
-            const cleanMessage = sanitizeProviderMessage(message)
-            const codeSuffix = errorCode ? ` (${errorCode})` : statusCode ? ` (${statusCode})` : ''
-            if (statusCode === 400) {
-              return `${providerName} rejected the request (400${errorCode ? ` / ${errorCode}` : ''})${cleanMessage ? `: ${cleanMessage}` : '.'}`
+              return 'Too many requests right now. Please wait a few seconds and try again.'
             }
             if (statusCode && statusCode >= 500) {
-              return `${providerName} returned an upstream error (${statusCode})${cleanMessage ? `: ${cleanMessage}` : '.'}`
+              return 'The assistant is temporarily busy. Please try again in a moment.'
             }
-            if (cleanMessage) {
-              return `${providerName} error${codeSuffix}: ${cleanMessage}`
-            }
-            return 'Something went wrong processing that request.'
+            return formatUserFacingChatError(sanitizeProviderMessage(message))
           },
         })
       },

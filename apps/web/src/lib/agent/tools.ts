@@ -64,15 +64,44 @@ const VALID_TABLE_VARIANTS = new Set(['bordered', 'striped', 'minimal'])
 const VALID_ALIGNMENTS = new Set(['left', 'center', 'right'])
 const VALID_CHART_TYPES = new Set(['bar', 'line', 'pie', 'area'])
 
+function trimSubtitleToBudget(text: string, maxChars = 110): string {
+  const clean = text.replace(/\s+/g, ' ').trim()
+  if (clean.length <= maxChars) return clean
+  // Prefer ending at a clean sentence boundary if one exists past half the budget
+  const slice = clean.slice(0, maxChars - 1)
+  const sentenceEnd = Math.max(slice.lastIndexOf('. '), slice.lastIndexOf('! '), slice.lastIndexOf('? '))
+  if (sentenceEnd >= Math.floor(maxChars * 0.45)) {
+    return slice.slice(0, sentenceEnd + 1).trim()
+  }
+  const wordEnd = slice.lastIndexOf(' ')
+  return `${(wordEnd > 40 ? slice.slice(0, wordEnd) : slice).trim().replace(/[,;:-]+$/, '')}…`
+}
+
+function deriveFallbackHeading(body: string, index: number): string {
+  const clean = body.replace(/\s+/g, ' ').trim()
+  if (!clean) return `Point ${index + 1}`
+  const colonIdx = clean.indexOf(':')
+  if (colonIdx >= 3 && colonIdx <= 42) {
+    return clean.slice(0, colonIdx).trim()
+  }
+  const words = clean.split(' ').slice(0, 5).join(' ')
+  return words.length <= 44 ? words.replace(/[,;.:-]+$/, '') : `${words.slice(0, 41).trim()}…`
+}
+
 /**
  * Normalizes common open-weight model shorthand aliases (`codeBlocks[].code` -> `value`,
  * `tables[].headers` -> `columns`, `tables[].columns: string[]` -> `{ header }`,
  * `tables[].rows: string[][]` -> `{ cells }`, unknown `shapeType` -> `'rounded-rectangle'`,
- * etc.) on `composeDeck` / `recomposeSlide` before strict Zod validation runs.
+ * `items[].content` -> `body` + derived `heading`, multi-`codeBlocks` merge, verbose `subtitle` clamp)
+ * on `composeDeck` / `recomposeSlide` before strict Zod validation runs.
  */
 function normalizeSlideAliases(slide: unknown): unknown {
   if (!slide || typeof slide !== 'object' || Array.isArray(slide)) return slide
   const s = { ...(slide as Record<string, unknown>) }
+
+  if (typeof s.subtitle === 'string' && s.subtitle.length > 110) {
+    s.subtitle = trimSubtitleToBudget(s.subtitle, 110)
+  }
 
   if (Array.isArray(s.nodes)) {
     s.nodes = s.nodes.map((node) => {
@@ -115,23 +144,35 @@ function normalizeSlideAliases(slide: unknown): unknown {
   }
 
   if (Array.isArray(s.items)) {
-    s.items = s.items.map((item) => {
+    s.items = s.items.map((item, idx) => {
+      if (typeof item === 'string') {
+        const heading = deriveFallbackHeading(item, idx)
+        return { heading, body: item }
+      }
       if (!item || typeof item !== 'object' || Array.isArray(item)) return item
       const it = { ...(item as Record<string, unknown>) }
-      if (typeof it.heading !== 'string') {
-        const fallbackHeading = it.title ?? it.label ?? it.name
-        if (typeof fallbackHeading === 'string') it.heading = fallbackHeading
-      }
       if (typeof it.body !== 'string') {
-        const fallbackBody = it.description ?? it.text ?? it.subtitle
+        const fallbackBody = it.description ?? it.content ?? it.text ?? it.subtitle
         if (typeof fallbackBody === 'string') it.body = fallbackBody
+      }
+      if (typeof it.heading !== 'string' || !it.heading.trim()) {
+        const fallbackHeading = it.title ?? it.label ?? it.name
+        if (typeof fallbackHeading === 'string' && fallbackHeading.trim()) {
+          it.heading = fallbackHeading
+        } else if (typeof it.body === 'string' && it.body.trim()) {
+          it.heading = deriveFallbackHeading(it.body, idx)
+        } else {
+          it.heading = `Point ${idx + 1}`
+        }
       }
       delete it.title
       delete it.label
       delete it.name
       delete it.description
+      delete it.content
       delete it.text
       delete it.subtitle
+      delete it.type
       return it
     })
   }
@@ -169,7 +210,7 @@ function normalizeSlideAliases(slide: unknown): unknown {
   }
 
   if (Array.isArray(s.codeBlocks)) {
-    s.codeBlocks = s.codeBlocks.map((block) => {
+    const normalizedBlocks = s.codeBlocks.map((block) => {
       if (!block || typeof block !== 'object' || Array.isArray(block)) return block
       const b = { ...(block as Record<string, unknown>) }
       const rawCode = b.value !== undefined ? b.value : b.code
@@ -183,6 +224,37 @@ function normalizeSlideAliases(slide: unknown): unknown {
       delete b.code
       return b
     })
+    // Open-weight models often emit 2 short code snippets (e.g. GitHub + GitLab commands) on one
+    // `code` slide. Merge them cleanly into a single legible block instead of rejecting the deck.
+    if (normalizedBlocks.length > 1) {
+      const first = (normalizedBlocks[0] as Record<string, unknown>) ?? {}
+      const lang = typeof first.language === 'string' && first.language.trim() ? first.language.trim() : 'bash'
+      const commentPrefix = ['bash', 'sh', 'shell', 'python', 'py', 'yaml', 'yml', 'ruby'].includes(lang.toLowerCase())
+        ? '#'
+        : '//'
+      const mergedLines = normalizedBlocks
+        .map((blk) => {
+          const b = blk as Record<string, unknown>
+          const code = typeof b.value === 'string' ? b.value.trim() : ''
+          const title = typeof b.title === 'string' ? b.title.trim() : ''
+          if (!code) return ''
+          return title ? `${commentPrefix} ${title}\n${code}` : code
+        })
+        .filter(Boolean)
+        .join('\n\n')
+        .split('\n')
+        .slice(0, 18)
+        .join('\n')
+      s.codeBlocks = [
+        {
+          title: typeof first.title === 'string' && first.title.trim() ? first.title.trim() : 'Example',
+          language: lang,
+          value: mergedLines,
+        },
+      ]
+    } else {
+      s.codeBlocks = normalizedBlocks
+    }
   }
 
   if (Array.isArray(s.tables)) {

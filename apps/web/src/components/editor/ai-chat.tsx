@@ -23,6 +23,7 @@ import { createAgentChatTransport } from '@/lib/agent/chat-transport'
 import { useIsMobile } from '@/hooks/use-media-query'
 import { useChatDraft } from '@/hooks/use-chat-draft'
 import { USER_QUOTA_QUERY_KEY } from '@/hooks/use-user-quota'
+import { formatUserFacingChatError } from '@/lib/agent/chat-errors'
 import { CHAT_PANEL_DEFAULT_WIDTH, CHAT_PANEL_MAX_WIDTH, CHAT_PANEL_MIN_WIDTH } from '@/store/slices/ai-slice'
 import {
   getProjectThreads,
@@ -495,7 +496,7 @@ export function AIChat() {
               <div className="min-w-0 flex-1">
                 <p className="text-[13px] leading-5 font-medium text-(--ms-text-primary)">Copilot couldn’t finish that</p>
                 <p className="mt-0.5 text-xs leading-4 wrap-break-word text-(--ms-text-secondary)">
-                  {error.message || 'An error occurred during generation.'}
+                  {formatUserFacingChatError(error)}
                 </p>
                 <p className="mt-1 text-xs text-(--ms-text-secondary)">Completed changes remain in the current deck. Continue to review the current state and finish the remaining work.</p>
               </div>
