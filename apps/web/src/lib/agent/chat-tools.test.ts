@@ -265,4 +265,52 @@ describe('buildChatTools', () => {
     const codeSlide = outcome.project.slides[2]
     expect(codeSlide.elements.filter((el) => el.type === 'code')).toHaveLength(1)
   })
+
+  it('auto-maps item-count layout mismatches (statement/split/section with items -> bento/split) and strips technical kicker', async () => {
+    const project = createDefaultProject('Layout Auto-Map Test', true, 'u1', 'l1')
+    const outcome = await applyAgentTool({ project, activeSlideIndex: 0 }, 'composeDeck', {
+      documentTitle: 'Coding Pilot',
+      brief: {
+        direction: 'technical',
+        audience: 'Engineers',
+        purpose: 'Test layout auto-mapping',
+        tone: 'Concise',
+        rationale: 'Dark technical',
+      },
+      transitions: 'magic-move',
+      slides: [
+        {
+          id: 'caps-3',
+          title: 'Core Capabilities',
+          layout: 'statement',
+          items: [
+            { heading: 'GitHub Export', body: 'Stream org archives via REST API.' },
+            { heading: 'GitLab Export', body: 'Download project export tarballs.' },
+            { heading: 'Signed Upload', body: 'Transfer archives via presigned URLs.' },
+          ],
+        },
+        {
+          id: 'caps-2',
+          title: 'Two Modes',
+          layout: 'section',
+          items: [
+            { heading: 'Automated', body: 'Schedule export jobs via API.' },
+            { heading: 'Manual', body: 'Upload archives through CLI.' },
+          ],
+        },
+        {
+          id: 'code-kicker',
+          title: 'Quickstart',
+          kicker: 'CLI EXAMPLE',
+          layout: 'code',
+          codeBlocks: [{ title: 'upload.sh', language: 'bash', value: 'curl -X POST https://example.com/upload' }],
+        },
+      ],
+    })
+
+    expect(outcome.result.success, JSON.stringify(outcome.result)).toBe(true)
+    expect(outcome.project.slides).toHaveLength(3)
+    expect(outcome.project.slides[0].design?.layout).toBe('bento')
+    expect(outcome.project.slides[1].design?.layout).toBe('split')
+  })
 })

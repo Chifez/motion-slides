@@ -1,8 +1,14 @@
 import { convertToModelMessages, type UIMessage } from 'ai'
 
-const MAX_FAILED_TOOL_INPUT_CHARS = 400
+const MAX_HISTORICAL_TOOL_INPUT_CHARS = 400
 
-function compactFailedToolInputs(messages: UIMessage[]): UIMessage[] {
+/**
+ * Strips oversized serialized `input` objects from already-completed or failed tool calls
+ * (e.g. multi-KB `composeDeck` / `generateDiagram` payloads) on subsequent turns while
+ * keeping the tool's `output` summary/error intact. This keeps wrap-up and retry requests
+ * tiny so Cloudflare Workers and rate-limited providers never hit payload/CPU ceilings.
+ */
+export function compactHistoricalToolInputs(messages: UIMessage[]): UIMessage[] {
   return messages.map((msg) => {
     if (msg.role !== 'assistant' || !Array.isArray(msg.parts)) return msg
     let changed = false
@@ -13,10 +19,8 @@ function compactFailedToolInputs(messages: UIMessage[]): UIMessage[] {
       if (!isToolPart || !('input' in p) || p.input == null) return part
 
       const state = String(p.state ?? '')
-      const output = p.output as Record<string, unknown> | undefined
-      const isFailed =
-        state === 'output-error' || (state === 'output-available' && output?.success === false)
-      if (!isFailed) return part
+      const isFinished = state === 'output-error' || state === 'output-available'
+      if (!isFinished) return part
 
       const serializedLen = (() => {
         try {
@@ -25,12 +29,12 @@ function compactFailedToolInputs(messages: UIMessage[]): UIMessage[] {
           return 0
         }
       })()
-      if (serializedLen <= MAX_FAILED_TOOL_INPUT_CHARS) return part
+      if (serializedLen <= MAX_HISTORICAL_TOOL_INPUT_CHARS) return part
 
       changed = true
       return {
         ...p,
-        input: { _omittedFailedArgs: true },
+        input: { _omittedArgs: true },
       } as typeof part
     })
     return changed ? { ...msg, parts: nextParts } : msg
@@ -39,9 +43,8 @@ function compactFailedToolInputs(messages: UIMessage[]): UIMessage[] {
 
 export function prepareChatMessages(messages: UIMessage[]) {
   // Preserve completed results when continuing after a broken stream, and strip
-  // oversized inputs from previously failed tool attempts so retries never blow
-  // provider token budgets (especially Groq's 7k–8k ITPM limit).
-  return convertToModelMessages(compactFailedToolInputs(messages), {
+  // oversized inputs from finished/failed tool attempts so wrap-ups and retries stay fast and lean.
+  return convertToModelMessages(compactHistoricalToolInputs(messages), {
     ignoreIncompleteToolCalls: true,
   })
 }

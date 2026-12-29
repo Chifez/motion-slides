@@ -236,17 +236,24 @@ export async function executeAgentTool(
   if (toolName === 'composeDeck' && outcome.result.success && outcome.project.slides.length > 0) {
     void saveGeneratedDesignBaseline(outcome.project).catch(() => {})
     const sceneGraph = { project: outcome.project, playbackSettings: useEditorStore.getState().playbackSettings }
-    void fetch('/api/design/visual-review', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sceneGraph, model: useEditorStore.getState().selectedModel }),
-    }).then(async response => {
-      if (!response.ok) return
-      const data = await response.json()
-      if (data.repairedProject && useEditorStore.getState().activeProject() === outcome.project) {
-        useEditorStore.getState().pushSnapshot()
-        useEditorStore.setState(state => ({ projects: state.projects.map(p => p.id === outcome.project.id ? data.repairedProject : p) }))
-      }
-      if (data.report) await saveEvaluationReport(outcome.project.id, data.report)
-    }).catch(() => {})
+    // Stagger background visual review so it never collides with the immediate Copilot wrap-up
+    // /api/chat turn and project DB sync on the same Cloudflare Worker isolate.
+    setTimeout(() => {
+      if (useEditorStore.getState().activeProject() !== outcome.project) return
+      void fetch('/api/design/visual-review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sceneGraph, model: useEditorStore.getState().selectedModel }),
+      }).then(async response => {
+        if (!response.ok) return
+        const data = await response.json()
+        if (data.repairedProject && useEditorStore.getState().activeProject() === outcome.project) {
+          useEditorStore.getState().pushSnapshot()
+          useEditorStore.setState(state => ({ projects: state.projects.map(p => p.id === outcome.project.id ? data.repairedProject : p) }))
+        }
+        if (data.report) await saveEvaluationReport(outcome.project.id, data.report)
+      }).catch(() => {})
+    }, 3000)
   }
   if (toolName === 'recomposeSlide' && outcome.result.success) {
     void saveRecomposedDesignBaseline(outcome.project, outcome.activeSlideIndex).catch(() => {})

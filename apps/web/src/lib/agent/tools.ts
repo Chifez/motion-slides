@@ -177,6 +177,53 @@ function normalizeSlideAliases(slide: unknown): unknown {
     })
   }
 
+  // Strip stray kicker on technical layouts (architecture/chart/table/code disallow kicker)
+  if (typeof s.layout === 'string' && ['architecture', 'chart', 'table', 'code'].includes(s.layout) && s.kicker) {
+    if (typeof s.subtitle !== 'string' || !s.subtitle.trim()) {
+      s.subtitle = trimSubtitleToBudget(String(s.kicker), 110)
+    }
+    delete s.kicker
+  }
+
+  // Auto-align non-value `items` arrays with a matching layout so open-weight models don't
+  // waste 3–4 retries guessing exact item bounds (hero/statement/section=0, split=2, bento=3, roadmap=2-4).
+  if (
+    Array.isArray(s.items) &&
+    s.items.length > 0 &&
+    !s.nodes &&
+    !s.charts &&
+    !s.tables &&
+    !s.codeBlocks &&
+    !s.blocks &&
+    !s.grid &&
+    !s.image &&
+    !s.images
+  ) {
+    const hasValues = s.items.some(
+      (item) => item && typeof item === 'object' && typeof (item as Record<string, unknown>).value === 'string' && ((item as Record<string, unknown>).value as string).trim().length > 0,
+    )
+    const layout = typeof s.layout === 'string' ? s.layout : ''
+    if (!hasValues) {
+      const zeroItemLayouts = new Set(['statement', 'section', 'hero', 'closing'])
+      if (zeroItemLayouts.has(layout) || (layout === 'split' && s.items.length !== 2) || (layout === 'bento' && s.items.length !== 3)) {
+        if (s.items.length === 1 && zeroItemLayouts.has(layout)) {
+          const only = s.items[0] as Record<string, unknown>
+          if ((typeof s.subtitle !== 'string' || !s.subtitle.trim()) && typeof only.body === 'string') {
+            s.subtitle = trimSubtitleToBudget(only.body, 110)
+          }
+          delete s.items
+        } else if (s.items.length === 2) {
+          s.layout = 'split'
+        } else if (s.items.length === 3) {
+          s.layout = 'bento'
+        } else if (s.items.length >= 4) {
+          s.items = s.items.slice(0, 4)
+          s.layout = 'roadmap'
+        }
+      }
+    }
+  }
+
   if (Array.isArray(s.charts)) {
     s.charts = s.charts.map((chart) => {
       if (!chart || typeof chart !== 'object' || Array.isArray(chart)) return chart

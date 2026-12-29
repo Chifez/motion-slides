@@ -64,6 +64,7 @@ export function AIChat() {
   const turnStartedAtRef = useRef<number | null>(null)
   const messageDurationMap = useRef<Record<string, number>>({})
   const [activeToolCalls, setActiveToolCalls] = useState(0)
+  const [isTurnActive, setIsTurnActive] = useState(false)
   const [pendingApprovals, setPendingApprovals] = useState<Record<string, { toolName: string; args: any }>>({})
 
   // Thread management state
@@ -142,12 +143,16 @@ export function AIChat() {
         )
       }
       persistActiveThread(finalMsgs)
+      if (!lastAssistantMessageIsCompleteWithToolCalls({ messages: finalMsgs })) {
+        setIsTurnActive(false)
+      }
       void queryClient.invalidateQueries({ queryKey: USER_QUOTA_QUERY_KEY })
     },
     onError: (err) => {
       console.error('[MotionSlide Copilot] Chat error:', err)
       // Completed tool changes and subsequent user edits remain intact on stream failure.
       // The message's explicit Undo action still owns its saved snapshot.
+      setIsTurnActive(false)
       currentSnapshotRef.current = null
     },
   })
@@ -165,6 +170,7 @@ export function AIChat() {
 
       if (loaded.length > 0) {
         const targetThread = loaded[0]
+        setIsTurnActive(false)
         setActiveThreadId(targetThread.id)
         setMessages(targetThread.messages)
         messageSnapshotMap.current = targetThread.messageSnapshotMap || {}
@@ -172,6 +178,7 @@ export function AIChat() {
       } else {
         const fresh = await createNewThread(activeProjectId)
         if (!isMounted) return
+        setIsTurnActive(false)
         setThreads([fresh])
         setActiveThreadId(fresh.id)
         setMessages([])
@@ -244,11 +251,17 @@ export function AIChat() {
     status === 'streaming' ||
     status === 'submitted' ||
     activeToolCalls > 0 ||
-    (status !== 'error' && lastAssistantMessageIsCompleteWithToolCalls({ messages }))
+    (isTurnActive && status !== 'error' && lastAssistantMessageIsCompleteWithToolCalls({ messages }))
   const designQuestions = pendingDesignQuestions(messages)
+
+  function handleStop() {
+    setIsTurnActive(false)
+    stop()
+  }
 
   function answerDesignQuestion(toolCallId: string, answer: string) {
     turnStartedAtRef.current = Date.now()
+    setIsTurnActive(true)
     addToolOutput({ toolCallId, tool: 'requestDesignInput', output: { success: true, status: 'answered', answer } })
   }
 
@@ -256,6 +269,7 @@ export function AIChat() {
   const handleSelectThread = async (threadId: string) => {
     const target = threads.find((t) => t.id === threadId)
     if (!target) return
+    setIsTurnActive(false)
     setActiveThreadId(target.id)
     setMessages(target.messages)
     messageSnapshotMap.current = target.messageSnapshotMap || {}
@@ -265,6 +279,7 @@ export function AIChat() {
   const handleNewThread = async () => {
     if (!activeProjectId) return
     const fresh = await createNewThread(activeProjectId)
+    setIsTurnActive(false)
     setThreads((prev) => [fresh, ...prev])
     setActiveThreadId(fresh.id)
     setMessages([])
@@ -279,6 +294,7 @@ export function AIChat() {
     setThreads(remaining)
 
     if (activeThreadId === threadId) {
+      setIsTurnActive(false)
       if (remaining.length > 0) {
         const next = remaining[0]
         setActiveThreadId(next.id)
@@ -306,6 +322,7 @@ export function AIChat() {
     const content = text
     setInput('')
     turnStartedAtRef.current = Date.now()
+    setIsTurnActive(true)
     currentSnapshotRef.current = useEditorStore.getState().pushSnapshot()
     await sendMessage({ text: content })
   }
@@ -319,6 +336,7 @@ export function AIChat() {
       return next
     })
 
+    setIsTurnActive(true)
     if (approved) {
       try {
         const res = await executeAgentTool(pending.toolName as AgentToolName, pending.args)
@@ -543,7 +561,7 @@ export function AIChat() {
           e.preventDefault()
           handleSendMessage(message)
         }}
-        onStop={stop}
+        onStop={handleStop}
         onToggleOutlineBuilder={() => setOutlineBuilderOpen((open) => !open)}
         isOutlineBuilderOpen={outlineBuilderOpen}
       />
