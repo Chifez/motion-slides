@@ -75,8 +75,9 @@ async function resolveProvider(modelId: string, openaiKey: string, anthropicKey:
   }
 
   if (modelId.startsWith('claude')) {
+    // Claude is strictly BYOK-only (never falls back to a platform Anthropic key).
     const anthropicProvider = createAnthropic({
-      apiKey: anthropicKey || process.env.ANTHROPIC_API_KEY || '',
+      apiKey: anthropicKey,
     })
     return {
       model: anthropicProvider(modelId as Parameters<ReturnType<typeof createAnthropic>>[0]),
@@ -181,7 +182,8 @@ export async function handleChatPost(request: Request): Promise<Response> {
         let userHasOpenAIKey = false
 
         let openaiApiKey = process.env.OPENAI_API_KEY ?? ''
-        let anthropicApiKey = process.env.ANTHROPIC_API_KEY ?? ''
+        // Claude is strictly BYOK-only so platform billing only manages OpenAI + Groq.
+        let anthropicApiKey = ''
 
         if (session?.user?.id) {
           try {
@@ -230,7 +232,7 @@ export async function handleChatPost(request: Request): Promise<Response> {
           userHasAnthropicKey,
           userHasOpenAIKey,
           hasPlatformOpenAI: Boolean(process.env.OPENAI_API_KEY),
-          hasPlatformAnthropic: Boolean(process.env.ANTHROPIC_API_KEY),
+          hasPlatformAnthropic: false,
           hasGroq: Boolean(process.env.GROQ_API_KEY),
           tokenBalance,
           quotaBypassed,
@@ -259,7 +261,7 @@ export async function handleChatPost(request: Request): Promise<Response> {
         // ── Key Validation ─────────────────────────────────────────────
         if (isAnthropicModel && !anthropicApiKey) {
           return new Response(
-            JSON.stringify({ error: 'This model requires an Anthropic API key. Add your key in Settings or switch to Auto.' }),
+            JSON.stringify({ error: 'Claude models are BYOK only. Add your own Anthropic API key in Settings, or switch to Auto.' }),
             { status: 400, headers: { 'Content-Type': 'application/json' } }
           )
         }
@@ -320,9 +322,22 @@ export async function handleChatPost(request: Request): Promise<Response> {
             ? serverMediaTools(request, userHasOpenAIKey ? openaiApiKey : undefined)
             : undefined,
         )
+        const systemPromptText = baseSystemPrompt + (isCompactProvider ? '' : designMemory) + modeDirective
+        // Cache the large art-direction system prompt on Anthropic so multi-step tool loops
+        // pay ~10% cache-read input pricing instead of full input tokens on every step.
+        const system =
+          providerName === 'anthropic'
+            ? {
+                role: 'system' as const,
+                content: systemPromptText,
+                providerOptions: {
+                  anthropic: { cacheControl: { type: 'ephemeral' as const } },
+                },
+              }
+            : systemPromptText
         const result = streamText({
           model: providerModel,
-          system: baseSystemPrompt + (isCompactProvider ? '' : designMemory) + modeDirective,
+          system,
           messages: modelMessages,
           tools: activeTools,
           // Clarification and dependent mutations must occupy separate tool steps.

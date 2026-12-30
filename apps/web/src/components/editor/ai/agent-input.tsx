@@ -13,20 +13,21 @@ import { buildDocumentPrompt, DocumentExtractionError, extractDocumentContent, t
 interface ModelDef {
   id: string
   label: string
-  provider: 'auto' | 'cloud' | 'local' | 'ollama'
+  provider: 'auto' | 'cloud' | 'byok' | 'local' | 'ollama'
   desc: string
 }
 
 const MODELS: ModelDef[] = [
-  { id: 'auto',                       label: 'Auto',              provider: 'auto',  desc: 'Picks the best model automatically' },
-  { id: 'claude-sonnet-4-5-20250929', label: 'Claude Sonnet 4.5', provider: 'cloud', desc: 'Best visual design & large decks' },
-  { id: 'gpt-4.1',                    label: 'GPT-4.1',           provider: 'cloud', desc: 'Large decks (10+ slides) & long docs' },
-  { id: 'gpt-5',                      label: 'GPT-5',             provider: 'cloud', desc: 'Frontier reasoning & large docs' },
-  { id: 'claude-opus-4-1-20250805',   label: 'Claude Opus 4.1',   provider: 'cloud', desc: 'Deepest architecture & long docs' },
-  { id: 'gpt-4o',                     label: 'GPT-4o',            provider: 'cloud', desc: 'Legacy fast multimodal' },
-  { id: 'openai/gpt-oss-120b',        label: 'GPT-OSS 120B',      provider: 'local', desc: 'Free tier · Best for 1–6 slides' },
-  { id: 'qwen/qwen3.8-27b',           label: 'Qwen 3.8 27B',      provider: 'local', desc: 'Free tier · Short prompts & code' },
-  { id: 'openai/gpt-oss-20b',         label: 'GPT-OSS 20B',       provider: 'local', desc: 'Free tier · Fast quick edits' },
+  { id: 'auto',                 label: 'Auto',              provider: 'auto',  desc: 'Picks the best model automatically' },
+  { id: 'gpt-4.1-mini',         label: 'GPT-4.1 mini',      provider: 'cloud', desc: 'Fast & budget-friendly · 1M context' },
+  { id: 'gpt-4.1',              label: 'GPT-4.1',           provider: 'cloud', desc: 'Large decks (10+ slides) & long docs' },
+  { id: 'gpt-5.4-mini',         label: 'GPT-5.4 mini',      provider: 'cloud', desc: 'Fast frontier reasoning & large docs' },
+  { id: 'gpt-5.4',              label: 'GPT-5.4',           provider: 'cloud', desc: 'Frontier reasoning & complex decks' },
+  { id: 'claude-haiku-5-5',     label: 'Claude Haiku 5.5',  provider: 'byok',  desc: 'BYOK · Fast & ultra-low cost Claude' },
+  { id: 'claude-sonnet-5-6',    label: 'Claude Sonnet 5.6', provider: 'byok',  desc: 'BYOK · High-craft design & large decks' },
+  { id: 'openai/gpt-oss-120b',  label: 'GPT-OSS 120B',      provider: 'local', desc: 'Free tier · Best for 1–6 slides' },
+  { id: 'qwen/qwen3.8-27b',     label: 'Qwen 3.8 27B',      provider: 'local', desc: 'Free tier · Short prompts & code' },
+  { id: 'openai/gpt-oss-20b',   label: 'GPT-OSS 20B',       provider: 'local', desc: 'Free tier · Fast quick edits' },
 ]
 
 // Groq free-tier on-demand models cap around ~7,000 input tokens/min (~3,600 used by tools),
@@ -35,7 +36,8 @@ const GROQ_LONG_PROMPT_CHAR_THRESHOLD = 7_500
 
 const MODEL_GROUPS: Array<{ title: string; provider: ModelDef['provider'] }> = [
   { title: 'Recommended', provider: 'auto' },
-  { title: 'Premium (Quota / BYOK)', provider: 'cloud' },
+  { title: 'OpenAI (Quota / BYOK)', provider: 'cloud' },
+  { title: 'Claude (BYOK only)', provider: 'byok' },
   { title: 'Fast & Free (Groq)', provider: 'local' },
 ]
 
@@ -133,6 +135,8 @@ export function AgentInput({
   const promptChars = input.length + (attachedFile?.doc.summaryBriefing.length ?? 0)
   const showGroqLengthWarning =
     activeModel.provider === 'local' && promptChars > GROQ_LONG_PROMPT_CHAR_THRESHOLD
+  const showClaudeByokNotice =
+    activeModel.provider === 'byok' && Boolean(userQuota) && !userQuota?.hasAnthropicKey
 
   useEffect(() => {
     return () => {
@@ -427,6 +431,38 @@ export function AgentInput({
             )}
           </AnimatePresence>
 
+          {/* Claude BYOK-only reminder when user has not saved an Anthropic API key */}
+          <AnimatePresence initial={false}>
+            {showClaudeByokNotice && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+                className="overflow-hidden"
+              >
+                <div
+                  role="status"
+                  className="flex items-center justify-between gap-2 border-b border-amber-500/20 bg-amber-500/8 px-3 py-1.5 text-[11px] leading-4 text-amber-300"
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <AlertTriangle size={12} className="shrink-0 text-amber-400" />
+                    <span className="truncate">
+                      Claude is BYOK only — add your Anthropic API key in Settings.
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedModel('auto')}
+                    className="ms-focus-ring shrink-0 cursor-pointer rounded border border-amber-400/30 bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-200 transition-colors hover:bg-amber-500/25"
+                  >
+                    Use Auto
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           {/* Proactive Groq free-tier input length guard */}
           <AnimatePresence initial={false}>
             {showGroqLengthWarning && (
@@ -444,7 +480,7 @@ export function AgentInput({
                   <span className="flex min-w-0 items-center gap-1.5">
                     <AlertTriangle size={12} className="shrink-0 text-amber-400" />
                     <span className="truncate">
-                      Long prompt for {activeModel.label} — split into steps or use GPT-4.1 / Claude.
+                      Long prompt for {activeModel.label} — split into steps or use GPT-4.1.
                     </span>
                   </span>
                   <button
@@ -552,7 +588,13 @@ export function AgentInput({
                                   <span className="text-xs leading-4 text-(--ms-text-primary)">{m.label}</span>
                                   <span className="text-[11px] leading-4 text-(--ms-text-muted)">{m.desc}</span>
                                 </span>
-                                {isSelected && <Check size={12} className="shrink-0 text-(--ms-text-primary)" />}
+                                {isSelected ? (
+                                  <Check size={12} className="shrink-0 text-(--ms-text-primary)" />
+                                ) : m.provider === 'byok' && !userQuota?.hasAnthropicKey ? (
+                                  <span className="shrink-0 rounded border border-(--ms-border) px-1 py-0.5 text-[10px] leading-3 text-(--ms-text-muted)">
+                                    Key
+                                  </span>
+                                ) : null}
                               </button>
                             )
                           })}

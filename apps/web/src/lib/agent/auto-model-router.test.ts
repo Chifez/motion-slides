@@ -19,19 +19,39 @@ function baseInput(overrides: Partial<AutoModelRouteInput> = {}): AutoModelRoute
 }
 
 describe('resolveAutoModel', () => {
-  it('passes through explicitly selected models untouched', () => {
-    const res = resolveAutoModel(baseInput({ requestedModel: 'claude-opus-4-1-20250805' }))
-    expect(res).toEqual({
-      resolvedModel: 'claude-opus-4-1-20250805',
+  it('passes through explicitly selected active models and remaps retired legacy aliases', () => {
+    const active = resolveAutoModel(baseInput({ requestedModel: 'claude-haiku-5-5' }))
+    expect(active).toEqual({
+      resolvedModel: 'claude-haiku-5-5',
+      isAuto: false,
+      reason: 'explicit',
+    })
+
+    const retiredOpus = resolveAutoModel(baseInput({ requestedModel: 'claude-opus-4-1-20250805' }))
+    expect(retiredOpus).toEqual({
+      resolvedModel: 'claude-sonnet-5-6',
+      isAuto: false,
+      reason: 'explicit',
+    })
+
+    const deprecatedGpt5 = resolveAutoModel(baseInput({ requestedModel: 'gpt-5' }))
+    expect(deprecatedGpt5).toEqual({
+      resolvedModel: 'gpt-5.4',
       isAuto: false,
       reason: 'explicit',
     })
   })
 
-  it('always routes Auto to user BYOK keys when configured', () => {
-    const anthropic = resolveAutoModel(baseInput({ userHasAnthropicKey: true, userHasOpenAIKey: true }))
-    expect(anthropic.resolvedModel).toBe('claude-sonnet-4-5-20250929')
-    expect(anthropic.reason).toBe('byok-anthropic')
+  it('cost-tiers BYOK Anthropic (Haiku 5.5 for quick edits, Sonnet 5.6 for heavy decks) and routes BYOK OpenAI', () => {
+    const quickAnthropic = resolveAutoModel(baseInput({ userHasAnthropicKey: true, userHasOpenAIKey: true }))
+    expect(quickAnthropic.resolvedModel).toBe('claude-haiku-5-5')
+    expect(quickAnthropic.reason).toBe('byok-anthropic')
+
+    const heavyAnthropic = resolveAutoModel(
+      baseInput({ userHasAnthropicKey: true, requestedMode: 'deck' }),
+    )
+    expect(heavyAnthropic.resolvedModel).toBe('claude-sonnet-5-6')
+    expect(heavyAnthropic.reason).toBe('byok-anthropic-heavy')
 
     const openai = resolveAutoModel(baseInput({ userHasOpenAIKey: true }))
     expect(openai.resolvedModel).toBe('gpt-4.1')
@@ -78,9 +98,20 @@ describe('resolveAutoModel', () => {
     expect(res.reason).toBe('groq-quota-fallback')
   })
 
-  it('stays safely on Groq when AUTO_PREMIUM_MODEL is not enabled yet', () => {
-    const res = resolveAutoModel(baseInput({ requestedMode: 'deck', autoPremiumModel: undefined }))
-    expect(res.resolvedModel).toBe('openai/gpt-oss-120b')
-    expect(res.reason).toBe('groq-platform-default')
+  it('defaults platform heavy tasks to OpenAI gpt-4.1 and never routes platform tier to Claude', () => {
+    const openaiDefault = resolveAutoModel(baseInput({ requestedMode: 'deck', autoPremiumModel: undefined }))
+    expect(openaiDefault.resolvedModel).toBe('gpt-4.1')
+    expect(openaiDefault.reason).toBe('premium-deck')
+
+    const neverPlatformAnthropic = resolveAutoModel(
+      baseInput({
+        requestedMode: 'deck',
+        autoPremiumModel: 'claude-haiku-5-5',
+        hasPlatformOpenAI: false,
+        hasPlatformAnthropic: true,
+      }),
+    )
+    expect(neverPlatformAnthropic.resolvedModel).toBe('openai/gpt-oss-120b')
+    expect(neverPlatformAnthropic.reason).toBe('groq-platform-default')
   })
 })

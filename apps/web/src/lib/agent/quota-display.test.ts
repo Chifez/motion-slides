@@ -57,4 +57,22 @@ describe('getQuotaDisplayState', () => {
     expect(state.footerLabel).toBe('Free tier')
     expect(state.tone).toBe('muted')
   })
+
+  it('flags BYOK-only Claude models when user has not added an Anthropic key', () => {
+    const missing = getQuotaDisplayState(baseQuota({ hasAnthropicKey: false }), {
+      id: 'claude-haiku-5-5',
+      provider: 'byok',
+    })
+    expect(missing.footerLabel).toBe('BYOK key needed')
+    expect(missing.tone).toBe('warning')
+    expect(missing.isBYOKActive).toBe(false)
+
+    const configured = getQuotaDisplayState(baseQuota({ hasAnthropicKey: true }), {
+      id: 'claude-haiku-5-5',
+      provider: 'byok',
+    })
+    expect(configured.footerLabel).toBe('BYOK')
+    expect(configured.tone).toBe('unlimited')
+    expect(configured.isBYOKActive).toBe(true)
+  })
 })

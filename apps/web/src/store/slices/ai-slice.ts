@@ -23,11 +23,12 @@ function readPersistedCopilotMode(): CopilotMode {
 
 const VALID_COPILOT_MODELS = new Set([
   'auto',
+  'claude-haiku-5-5',
+  'claude-sonnet-5-6',
+  'gpt-4.1-mini',
   'gpt-4.1',
-  'gpt-5',
-  'claude-sonnet-4-5-20250929',
-  'claude-opus-4-1-20250805',
-  'gpt-4o',
+  'gpt-5.4-mini',
+  'gpt-5.4',
   'openai/gpt-oss-120b',
   'qwen/qwen3.8-27b',
   'openai/gpt-oss-20b',

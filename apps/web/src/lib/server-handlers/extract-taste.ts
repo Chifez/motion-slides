@@ -47,7 +47,8 @@ export async function handleExtractTastePost(request: Request): Promise<Response
         const personalOpenAI = account?.encryptedOpenAIKey ? decrypt(account.encryptedOpenAIKey) : ''
         const personalAnthropic = account?.encryptedAnthropicKey ? decrypt(account.encryptedAnthropicKey) : ''
         const openaiKey = personalOpenAI || process.env.OPENAI_API_KEY || ''
-        const anthropicKey = personalAnthropic || process.env.ANTHROPIC_API_KEY || ''
+        // Claude is strictly BYOK-only — never read a platform ANTHROPIC_API_KEY.
+        const anthropicKey = personalAnthropic
         const useAnthropic = !openaiKey && Boolean(anthropicKey)
         const key = useAnthropic ? anthropicKey : openaiKey
         const isPersonalKey = Boolean(useAnthropic ? personalAnthropic : personalOpenAI)
@@ -58,7 +59,7 @@ export async function handleExtractTastePost(request: Request): Promise<Response
 
         try {
           const visionModel = useAnthropic
-            ? createAnthropic({ apiKey: key })('claude-sonnet-4-5-20250929')
+            ? createAnthropic({ apiKey: key })('claude-haiku-5-5')
             : createOpenAI({ apiKey: key })('gpt-4.1')
 
           const { object, usage } = await generateObject({

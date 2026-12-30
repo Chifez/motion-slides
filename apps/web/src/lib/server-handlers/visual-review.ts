@@ -29,12 +29,12 @@ export async function handleVisualReviewPost(request: Request): Promise<Response
     const snapshot = await requestRenderedSnapshots(sceneGraph, deadline)
     if (!snapshot) return Response.json({ report: fallback, renderReviewed: false })
     const account = await db.query.user.findFirst({ where: eq(user.id, session.user.id) })
-    const selectedModel = typeof body?.model === 'string' && /^(claude-[a-z0-9.-]{1,60}|gpt-4o|gpt-4\.1|gpt-5(?:-[a-z0-9.-]+)?)$/.test(body.model) ? body.model : 'gpt-4.1'
+    const selectedModel = typeof body?.model === 'string' && /^(claude-[a-z0-9.-]{1,60}|gpt-4o|gpt-4\.1(?:-[a-z0-9.-]+)?|gpt-5(?:\.[0-9]+)?(?:-[a-z0-9.-]+)?)$/.test(body.model) ? body.model : 'gpt-4.1'
     const anthropic = selectedModel.startsWith('claude-')
     const personalKey = anthropic
       ? account?.encryptedAnthropicKey ? decrypt(account.encryptedAnthropicKey) : ''
       : account?.encryptedOpenAIKey ? decrypt(account.encryptedOpenAIKey) : ''
-    const key = personalKey || (anthropic ? process.env.ANTHROPIC_API_KEY : process.env.OPENAI_API_KEY)
+    const key = personalKey || (anthropic ? '' : process.env.OPENAI_API_KEY)
     if (!key || (!personalKey && !isDevelopmentQuotaBypass() && (account?.tokenBalance ?? 0) <= 0)) {
       return Response.json({ report: fallback, renderReviewed: false, reason: 'Vision model or token quota unavailable.' })
     }

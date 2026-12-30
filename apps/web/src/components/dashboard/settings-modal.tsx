@@ -146,7 +146,7 @@ export function SettingsModal({ isOpen, onClose }: Props) {
                   <div className="space-y-4">
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <label className="text-xs font-medium text-(--ms-text-secondary)">OpenAI API Key (GPT-4o)</label>
+                        <label className="text-xs font-medium text-(--ms-text-secondary)">OpenAI API Key (GPT-4.1 / GPT-5.4 — optional, bypasses quota)</label>
                         {keyStatus?.hasOpenAI && (
                           <div className="flex items-center gap-2">
                             <span className="text-[10px] text-emerald-400 font-medium flex items-center gap-1">
@@ -173,7 +173,7 @@ export function SettingsModal({ isOpen, onClose }: Props) {
 
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <label className="text-xs font-medium text-(--ms-text-secondary)">Anthropic API Key (Claude 3.5 Sonnet)</label>
+                        <label className="text-xs font-medium text-(--ms-text-secondary)">Anthropic API Key (Claude Haiku 5.5 / Sonnet 5.6 — BYOK only)</label>
                         {keyStatus?.hasAnthropic && (
                           <div className="flex items-center gap-2">
                             <span className="text-[10px] text-emerald-400 font-medium flex items-center gap-1">

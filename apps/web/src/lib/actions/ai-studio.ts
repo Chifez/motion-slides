@@ -60,7 +60,8 @@ async function resolveAndMigrateKeys(userRecord: typeof user.$inferSelect): Prom
 
   return {
     openai: values.openai || process.env.OPENAI_API_KEY || '',
-    anthropic: values.anthropic || process.env.ANTHROPIC_API_KEY || '',
+    // Claude is strictly BYOK-only — never fall back to a platform ANTHROPIC_API_KEY.
+    anthropic: values.anthropic || '',
     elevenlabs: values.elevenlabs || process.env.ELEVENLABS_API_KEY || '',
     hasOpenAIKey: Boolean(values.openai),
     hasAnthropicKey: Boolean(values.anthropic),

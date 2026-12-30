@@ -40,7 +40,7 @@ export function formatCompactTokens(tokens: number): string {
 
 export function getQuotaDisplayState(
   quota: UserQuotaInfo,
-  activeModel: { id: string; provider: 'auto' | 'cloud' | 'local' | 'ollama' },
+  activeModel: { id: string; provider: 'auto' | 'cloud' | 'byok' | 'local' | 'ollama' },
 ): QuotaDisplayState {
   const safeQuota = Math.max(1, quota.tokenQuota)
   const safeBalance = Math.max(0, quota.tokenBalance)
@@ -84,6 +84,19 @@ export function getQuotaDisplayState(
       formattedBalance,
       formattedQuota,
       dropdownHint: `Using your personal ${providers} API key.`,
+    }
+  }
+
+  if (activeModel.provider === 'byok' && !quota.hasAnthropicKey) {
+    return {
+      footerLabel: 'BYOK key needed',
+      tooltip: 'Claude models are BYOK only. Add your Anthropic API key in Settings or switch to Auto / OpenAI.',
+      tone: 'warning',
+      percentRemaining,
+      isBYOKActive: false,
+      formattedBalance,
+      formattedQuota,
+      dropdownHint: 'Claude is BYOK only — add your Anthropic API key in Settings.',
     }
   }
 
