@@ -2,7 +2,7 @@ import type { StateCreator } from 'zustand'
 import type { EditorState } from '../editor-store'
 import type { Project } from '@motionslides/shared'
 import { authClient } from '@/lib/auth-client'
-import { syncProjectsAction, listRemoteProjectsAction } from '@/lib/actions/project'
+import { syncProjectsAction, listRemoteProjectsAction, getRemoteProjectAction } from '@/lib/actions/project'
 import { get as getIdb } from 'idb-keyval'
 
 /** Stable JSON (sorted keys) so Postgres JSONB key reordering never defeats equality checks. */
@@ -40,15 +40,26 @@ export interface AppUser {
 
 export type SessionStatus = 'loading' | 'authenticated' | 'unauthenticated'
 
+export interface SyncConflictInfo {
+  id: string
+  name: string
+  localUpdatedAt: number
+  serverRevision: number
+  serverUpdatedAt: number
+  remoteProject?: Project
+}
+
 export interface AuthSlice {
   user: AppUser | null
   sessionStatus: SessionStatus
   isSyncing: boolean
   syncError: string | null
+  syncConflicts: SyncConflictInfo[]
   setSyncing: (isSyncing: boolean) => void
   checkSession: () => Promise<void>
   logout: () => Promise<void>
   syncProjects: () => Promise<void>
+  resolveSyncConflict: (projectId: string, strategy: 'accept-remote' | 'keep-local') => Promise<void>
   clearSyncError: () => void
 }
 
@@ -62,9 +73,10 @@ export const createAuthSlice: StateCreator<
   sessionStatus: 'loading',
   isSyncing: false,
   syncError: null,
+  syncConflicts: [],
 
   setSyncing: (isSyncing) => set({ isSyncing }),
-  clearSyncError: () => set({ syncError: null }),
+  clearSyncError: () => set({ syncError: null, syncConflicts: [] }),
 
   checkSession: async () => {
     set({ sessionStatus: 'loading' })
@@ -113,6 +125,7 @@ export const createAuthSlice: StateCreator<
         user: null,
         sessionStatus: 'unauthenticated',
         syncError: null,
+        syncConflicts: [],
         projects: state.projects.filter(p => !p.ownerId || p.localAuthorId === localAuthorId)
       }))
     },
@@ -186,16 +199,35 @@ export const createAuthSlice: StateCreator<
             }
             const conflicts = result.conflicts ?? []
             if (conflicts.length > 0) {
-              const conflictedIds = new Set(conflicts.map(conflict => conflict.id))
-              for (const id of conflictedIds) {
-                const idx = updatedLocal.findIndex(project => project.id === id)
+              const conflictDetails: SyncConflictInfo[] = []
+              for (const conflict of conflicts) {
+                const idx = updatedLocal.findIndex(project => project.id === conflict.id)
+                const localProject = idx !== -1 ? updatedLocal[idx] : undefined
                 if (idx !== -1) updatedLocal[idx] = { ...updatedLocal[idx], synced: false }
+                const remoteMatch = remoteProjects.find((r: Project) => r.id === conflict.id)
+                conflictDetails.push({
+                  id: conflict.id,
+                  name: localProject?.name || remoteMatch?.name || 'Untitled presentation',
+                  localUpdatedAt: localProject?.updatedAt ?? 0,
+                  serverRevision: conflict.serverRevision,
+                  serverUpdatedAt: conflict.serverUpdatedAt,
+                  remoteProject: remoteMatch,
+                })
               }
-              set({ syncError: 'A newer version of a project exists on another device. Open the project to review and accept the remote update.' })
+              const firstTitle = conflictDetails[0]?.name ?? 'a project'
+              const summary =
+                conflictDetails.length === 1
+                  ? `Sync conflict on "${firstTitle}" (server rev #${conflictDetails[0].serverRevision}).`
+                  : `Sync conflicts on ${conflictDetails.length} projects (including "${firstTitle}").`
+              set({ syncError: summary, syncConflicts: conflictDetails })
               localChanged = true
             } else if (!result.success) {
-              set({ syncError: result.error ?? result.errors?.[0]?.error ?? 'Server sync failed' })
+              set({ syncError: result.error ?? result.errors?.[0]?.error ?? 'Server sync failed', syncConflicts: [] })
+            } else {
+              set({ syncConflicts: [] })
             }
+          } else {
+            set({ syncConflicts: [] })
           }
 
           if (localChanged) {
@@ -208,5 +240,77 @@ export const createAuthSlice: StateCreator<
         } finally {
           setSyncing(false)
         }
-      }
+      },
+
+      resolveSyncConflict: async (projectId, strategy) => {
+        const { projects, syncConflicts, user, setSyncing } = get()
+        if (!user) return
+
+        const conflict = syncConflicts.find((c) => c.id === projectId)
+        const local = projects.find((p) => p.id === projectId)
+        setSyncing(true)
+        try {
+          if (strategy === 'accept-remote') {
+            const remote =
+              conflict?.remoteProject ??
+              (await getRemoteProjectAction({ data: { projectId, shareKey: local?.shareKey } }))
+            if (!remote) {
+              throw new Error('Could not load the server version of this project.')
+            }
+            const nextProjects = projects.map((p) =>
+              p.id === projectId
+                ? { ...remote, localAuthorId: p.localAuthorId, synced: true }
+                : p,
+            )
+            const remaining = syncConflicts.filter((c) => c.id !== projectId)
+            set({
+              projects: nextProjects,
+              syncConflicts: remaining,
+              syncError:
+                remaining.length > 0
+                  ? `Sync conflicts on ${remaining.length} ${remaining.length === 1 ? 'project' : 'projects'} (including "${remaining[0].name}").`
+                  : null,
+            })
+            return
+          }
+
+          // strategy === 'keep-local': push local edits on top of the server's latest revision
+          if (!local) return
+          const baseRevision = conflict?.serverRevision ?? local.revision ?? 1
+          const nextUpdatedAt = Math.max(local.updatedAt, (conflict?.serverUpdatedAt ?? 0) + 1)
+          const payload = {
+            ...local,
+            updatedAt: nextUpdatedAt,
+            revision: baseRevision,
+            baseRevision,
+          }
+          const result = await syncProjectsAction({
+            data: [payload] as Parameters<typeof syncProjectsAction>[0]['data'],
+          })
+          const uploaded = result.synced?.find((s) => s.id === projectId)
+          if (!uploaded) {
+            throw new Error(result.error ?? 'Could not save your local version to the server.')
+          }
+          const nextProjects = projects.map((p) =>
+            p.id === projectId
+              ? { ...p, revision: uploaded.revision, updatedAt: uploaded.updatedAt, synced: true }
+              : p,
+          )
+          const remaining = syncConflicts.filter((c) => c.id !== projectId)
+          set({
+            projects: nextProjects,
+            syncConflicts: remaining,
+            syncError:
+              remaining.length > 0
+                ? `Sync conflicts on ${remaining.length} ${remaining.length === 1 ? 'project' : 'projects'} (including "${remaining[0].name}").`
+                : null,
+          })
+        } catch (error: unknown) {
+          const message = error instanceof Error ? error.message : 'Failed to resolve sync conflict'
+          console.error('Failed to resolve sync conflict:', message)
+          set({ syncError: message })
+        } finally {
+          setSyncing(false)
+        }
+      },
   })

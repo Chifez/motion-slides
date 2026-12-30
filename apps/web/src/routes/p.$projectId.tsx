@@ -1,11 +1,18 @@
+import { lazy, Suspense } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { storeHydrationPromise } from '@/store/editor-store'
 import { HydrationGuard } from '@/components/editor/hydration-guard'
 import { PermissionProvider } from '@/context/permission-context'
 import { LoadingPage } from '@/components/ui/loading-page'
 import { loadProjectForRoute } from '@/lib/loaders/project-loader'
-import { ProjectContainer } from '@/components/editor/project-container'
 import { z } from 'zod'
+
+// Keep the full client editor (xyflow, recharts, shiki, framer-motion, AI hooks) out of the
+// Cloudflare Worker SSR bundle — HydrationGuard renders LoadingPage during SSR anyway, and
+// evaluating 6+ MB of editor modules on cold start triggers Cloudflare Error 1102.
+const ProjectContainer = lazy(() =>
+  import('@/components/editor/project-container').then((m) => ({ default: m.ProjectContainer })),
+)
 
 const projectSearchSchema = z.object({
   mode: z.enum(['edit', 'view', 'present']).optional().catch('edit'),
@@ -52,7 +59,9 @@ function ProjectPage() {
   return (
     <HydrationGuard>
       <PermissionProvider>
-        <ProjectContainer />
+        <Suspense fallback={<LoadingPage />}>
+          <ProjectContainer />
+        </Suspense>
       </PermissionProvider>
     </HydrationGuard>
   )

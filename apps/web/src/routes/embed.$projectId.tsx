@@ -1,12 +1,19 @@
+import { lazy, Suspense } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 import type { Project } from '@motionslides/shared'
 import { useEditorStore } from '@/store/editor-store'
+import { HydrationGuard } from '@/components/editor/hydration-guard'
 import { PermissionProvider } from '@/context/permission-context'
 import { LoadingPage } from '@/components/ui/loading-page'
 import { getEmbedProjectAction } from '@/lib/actions/project'
 import { toPublicEmbedProject } from '@/lib/embed-dto'
-import { EmbedContainer, type EmbedSettings } from '@/components/editor/embed/embed-container'
+import type { EmbedSettings } from '@/components/editor/embed/embed-container'
+
+// Lazy-load the client canvas player so SSR only handles metadata/loader and stays lean on Workers.
+const EmbedContainer = lazy(() =>
+  import('@/components/editor/embed/embed-container').then((m) => ({ default: m.EmbedContainer })),
+)
 
 const booleanQueryParam = z
   .union([z.boolean(), z.enum(['true', 'false'])])
@@ -119,14 +126,18 @@ function EmbedPage() {
   return (
     <>
       <title>{title}</title>
-      <PermissionProvider value={EMBED_ACCESS}>
-        <EmbedContainer
-          projectId={projectId}
-          loaderProject={loaderData.project}
-          accessDenied={loaderData.accessDenied}
-          previewSettings={settings}
-        />
-      </PermissionProvider>
+      <HydrationGuard>
+        <PermissionProvider value={EMBED_ACCESS}>
+          <Suspense fallback={<LoadingPage />}>
+            <EmbedContainer
+              projectId={projectId}
+              loaderProject={loaderData.project}
+              accessDenied={loaderData.accessDenied}
+              previewSettings={settings}
+            />
+          </Suspense>
+        </PermissionProvider>
+      </HydrationGuard>
     </>
   )
 }

@@ -1,10 +1,15 @@
+import { lazy, Suspense } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { useEditorStore } from '@/store/editor-store'
-import { MotionStage } from '@/components/editor/motion-stage'
+import { HydrationGuard } from '@/components/editor/hydration-guard'
 import { getCanvasDimensions } from '@motionslides/shared'
 import { PermissionProvider } from '@/context/permission-context'
 import type { AccessControl } from '@/hooks/use-access-control'
 import { getSlideBackgroundStyle } from '@/lib/canvas-background'
+
+const MotionStage = lazy(() =>
+  import('@/components/editor/motion-stage').then((m) => ({ default: m.MotionStage })),
+)
 
 export const Route = createFileRoute('/export-view')({
   component: ExportView,
@@ -79,13 +84,17 @@ function ExportView() {
             overflow: 'hidden',
           }}
         >
-          <MotionStage
-            mode="presentation"
-            slide={activeSlide}
-            previousSlide={previousSlide}
-            settings={playbackSettings}
-            activeTransition={activeTransition}
-          />
+          <HydrationGuard>
+            <Suspense fallback={null}>
+              <MotionStage
+                mode="presentation"
+                slide={activeSlide}
+                previousSlide={previousSlide}
+                settings={playbackSettings}
+                activeTransition={activeTransition}
+              />
+            </Suspense>
+          </HydrationGuard>
         </div>
       </div>
     </PermissionProvider>
