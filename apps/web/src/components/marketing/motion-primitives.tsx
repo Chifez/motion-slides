@@ -78,6 +78,7 @@ export function MaskedLineReveal({
             }}
           >
             {line}
+            {idx < lines.length - 1 ? ' ' : null}
           </motion.span>
         </span>
       ))}

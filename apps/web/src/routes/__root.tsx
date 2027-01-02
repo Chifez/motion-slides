@@ -32,15 +32,23 @@ export const Route = createRootRoute({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'MotionSlides' },
-      { name: 'description', content: 'Cinematic, motion-first presentations for developers and designers.' },
+      { title: 'MotionSlides — Presentations for Systems, Code & Motion' },
+      {
+        name: 'description',
+        content:
+          'MotionSlides is an open-source, motion-first presentation engine for developers and teams. Build interactive diagrams, animated code slides, and keynote decks.',
+      },
 
       // Open Graph / Facebook
       { property: 'og:type', content: 'website' },
       { property: 'og:site_name', content: 'MotionSlides' },
       { property: 'og:url', content: 'https://motionslides.app' },
       { property: 'og:title', content: 'MotionSlides' },
-      { property: 'og:description', content: 'Cinematic, motion-first presentations for developers and designers.' },
+      {
+        property: 'og:description',
+        content:
+          'Open-source, motion-first presentation engine for developers and teams. Build interactive diagrams, animated code slides, and keynote decks.',
+      },
       { property: 'og:image', content: 'https://motionslides.app/og-image.png?v=2' },
       { property: 'og:image:width', content: '1200' },
       { property: 'og:image:height', content: '630' },
@@ -57,7 +65,11 @@ export const Route = createRootRoute({
       { name: 'twitter:card', content: 'summary_large_image' },
       { name: 'twitter:url', content: 'https://motionslides.app' },
       { name: 'twitter:title', content: 'MotionSlides' },
-      { name: 'twitter:description', content: 'Cinematic, motion-first presentations for developers and designers.' },
+      {
+        name: 'twitter:description',
+        content:
+          'Open-source, motion-first presentation engine for developers and teams. Build interactive diagrams, animated code slides, and keynote decks.',
+      },
       { name: 'twitter:image', content: 'https://motionslides.app/og-image.png?v=2' },
     ],
     links: [
